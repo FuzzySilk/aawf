@@ -1,0 +1,210 @@
+import asyncio
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
+
+from aawf import Budget, Controller, Decision, Features, Task, Usage
+from aawf.continuation import load_checkpoint, restore_controller
+from aawf.store import Store
+from aawf.tools import PolicyDenied, Registry, Tool
+
+
+class SequenceProvider:
+    def __init__(self, actions):
+        self.actions = actions
+        self.contexts = []
+
+    def estimate(self, context, max_output_tokens):
+        return Usage(5, 5, .01)
+
+    async def next(self, context, max_output_tokens):
+        self.contexts.append(context)
+        action, args = self.actions[context['agent']['step']]
+        return Decision(action, args, Usage(2, 2, .004))
+
+
+class ContinuationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_resume_preserves_host_requirement_contract(self):
+        from aawf.validation import requirements, contract_hash
+        self.task = replace(self.task, acceptance_criteria=('Example output is reproducible.',),
+                            context={'required_files': ['app.py', 'README.md']})
+        c, _, state = await self.paused()
+        next_c = self.controller([], task=replace(self.task, acceptance_criteria=('Try to replace criteria',)))
+        restore_controller(next_c, state, replace(self.task.budget, max_steps_per_agent=2))
+        self.assertEqual(requirements(next_c.task), requirements(c.task))
+        self.assertEqual(contract_hash(next_c.task), contract_hash(c.task))
+        self.assertEqual(next_c.task.context['required_files'], ['app.py', 'README.md'])
+        self.assertEqual(next_c.task.validation_version, 1)
+
+    async def asyncSetUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name) / 'trace.sqlite')
+        self.calls = []
+        self.registry = Registry([Tool('append', 'Side effect', lambda: self.calls.append('once'))])
+        self.task = Task('Persist work', budget=Budget(max_steps_per_agent=1),
+                         features=Features(mode='single', verification=False), require_verification=False)
+
+    async def asyncTearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def controller(self, actions, task=None):
+        return Controller(task or self.task, SequenceProvider(actions), self.store, self.registry)
+
+    async def paused(self):
+        c = self.controller([('call_tool', {'name': 'append', 'arguments': {}})])
+        result = await c.run()
+        self.assertEqual(result.status, 'paused')
+        return c, result, load_checkpoint(self.store, c.id)
+
+    async def test_resume_keeps_ids_history_charges_turns_without_replaying_tool(self):
+        c, first, state = await self.paused()
+        next_c = self.controller([('call_tool', {'name': 'append', 'arguments': {}}),
+                                  ('report_blocker', {'reason': 'Need input'})])
+        restore_controller(next_c, state, replace(self.task.budget, max_steps_per_agent=2, max_external_cost=6))
+        second = await next_c.run()
+        self.assertEqual(second.status, 'blocked')
+        self.assertEqual(second.task_id, first.task_id)
+        self.assertEqual(next_c.root_id, c.root_id)
+        self.assertEqual(self.calls, ['once'])
+        self.assertEqual(second.cost['total_tokens'], 8)
+        self.assertAlmostEqual(second.cost['external_cost'], .008)
+        self.assertEqual(second.cost['tool_calls'], 1)
+        self.assertEqual(next_c.agents[c.root_id].turns_used, 2)
+        context = next_c.provider.contexts[0]
+        self.assertEqual(context['recent_history'][0]['action'], 'call_tool')
+        self.assertTrue(context['last_result']['continuation'])
+        self.assertEqual(len([e for e in self.store.events(c.id) if e['event_type'] == 'AGENT_STARTED']), 1)
+        self.assertTrue(self.store.verify_integrity())
+
+    async def test_exhausted_turns_and_decreasing_limits_rejected(self):
+        _, _, state = await self.paused()
+        with self.assertRaisesRegex(ValueError, 'turns'):
+            restore_controller(self.controller([]), state, self.task.budget)
+        with self.assertRaisesRegex(ValueError, 'cannot be reduced'):
+            restore_controller(self.controller([]), state, replace(self.task.budget, max_external_cost=1))
+
+    async def test_total_wall_time_excludes_paused_time(self):
+        _, first, state = await self.paused()
+        state['elapsed'] = 10
+        c = self.controller([None, ('report_blocker', {'reason': 'Check'})])
+        restore_controller(c, state, replace(self.task.budget, max_steps_per_agent=2))
+        result = await c.run()
+        self.assertGreaterEqual(result.elapsed_time, 10)
+        self.assertLess(result.elapsed_time, 12)
+        state['elapsed'] = 121
+        with self.assertRaisesRegex(ValueError, 'time allowance'):
+            restore_controller(self.controller([]), state, replace(self.task.budget, max_steps_per_agent=2))
+
+    async def test_crash_after_checkpoint_is_not_automatically_resumed(self):
+        c, _, _ = await self.paused()
+        c.emit('MODEL_REQUESTED', {'reserved_tokens': 10, 'reserved_cost': .01})
+        with self.assertRaisesRegex(ValueError, 'did not stop cleanly'):
+            load_checkpoint(self.store, c.id)
+
+    async def test_audit_failure_and_unsettled_usage_rejected(self):
+        c, _, state = await self.paused()
+        with patch.object(self.store, 'verify_integrity', return_value=False):
+            with self.assertRaisesRegex(ValueError, 'integrity'):
+                load_checkpoint(self.store, c.id)
+        state['accounts'][c.root_id]['reserved_tokens'] = 10
+        self.store.put(c.id, 'checkpoint', state, 'CHECKPOINT_SAVED')
+        with self.assertRaisesRegex(ValueError, 'Unsettled'):
+            load_checkpoint(self.store, c.id)
+
+    async def test_ambiguous_external_side_effect_blocks_continuation(self):
+        def failed():
+            self.calls.append('happened')
+            raise OSError('Connection lost after action')
+        self.registry = Registry([Tool('external_send', 'External action', failed)])
+        c = self.controller([('call_tool', {'name': 'external_send', 'arguments': {}})])
+        result = await c.run()
+        self.assertEqual(result.status, 'failed')
+        with self.assertRaisesRegex(ValueError, 'unknown outcome'):
+            load_checkpoint(self.store, c.id)
+        self.assertEqual(self.calls, ['happened'])
+
+    async def test_pause_settles_inflight_usage_and_preserves_messages(self):
+        class Waiting(SequenceProvider):
+            async def next(self, context, max_output_tokens):
+                self.contexts.append(context)
+                await asyncio.sleep(10)
+        c = Controller(self.task, Waiting([]), self.store, self.registry)
+        runner = asyncio.create_task(c.run())
+        while not c.provider.contexts:
+            await asyncio.sleep(.001)
+        c.request_pause()
+        result = await runner
+        state = load_checkpoint(self.store, c.id)
+        self.assertEqual(result.status, 'paused')
+        self.assertEqual(result.cost['uncertain_calls'], 1)
+        self.assertEqual(result.cost['total_tokens'], 10)
+        self.assertAlmostEqual(result.cost['external_cost'], .01)
+        next_c = self.controller([None, ('report_blocker', {'reason': 'Check'})])
+        state['pending_messages'][c.root_id] = [{'id': 'saved-message', 'content': 'Preserved'}]
+        restore_controller(next_c, state, replace(self.task.budget, max_steps_per_agent=2))
+        later = await next_c.run()
+        self.assertEqual(next_c.provider.contexts[0]['messages'][0]['id'], 'saved-message')
+        self.assertEqual(later.cost['uncertain_calls'], 1)
+        self.assertEqual(later.cost['total_tokens'], 14)
+
+    async def test_legacy_clean_lead_run_reconciles_usage(self):
+        with patch('aawf.continuation.save_checkpoint'):
+            c = self.controller([('call_tool', {'name': 'append', 'arguments': {}})])
+            result = await c.run()
+        state = load_checkpoint(self.store, c.id)
+        self.assertEqual(state['accounts'][c.root_id]['tokens'], result.cost['total_tokens'])
+        self.assertEqual(state['agents'][0]['turns_used'], 1)
+        self.assertEqual(state['agents'][0]['history'][0]['action'], 'call_tool')
+
+    async def test_completed_run_cannot_continue(self):
+        c = self.controller([('publish_artifact', {'type': 'summary', 'title': 'Result', 'content': 'done'})])
+        _, _, state = await self.paused()
+        state['status'] = 'completed'
+        self.store.put(state['id'], 'checkpoint', state, 'CHECKPOINT_SAVED')
+        with self.assertRaisesRegex(ValueError, 'already completed'):
+            load_checkpoint(self.store, state['id'])
+
+    async def test_capabilities_cannot_disappear_or_remove_python_requirement(self):
+        _, _, state = await self.paused()
+        c = self.controller([])
+        c.tools = Registry()
+        budget = replace(self.task.budget, max_steps_per_agent=2)
+        with self.assertRaisesRegex(ValueError, 'capability is unavailable'):
+            restore_controller(c, state, budget)
+        state['task']['context']['python_sandbox'] = True
+        with self.assertRaisesRegex(ValueError, 'Cannot remove'):
+            restore_controller(self.controller([]), state, budget, python_sandbox=False)
+
+    async def test_verifier_denial_explains_its_actual_role(self):
+        from aawf.models import Agent
+        c = self.controller([])
+        verifier = Agent('reviewer', c.id, 'lead', 'Review', 'verifier', 1, (), {}, verification_target='candidate')
+        with self.assertRaisesRegex(PolicyDenied, 'You ARE the assigned verifier'):
+            c._verify(verifier, 'candidate')
+
+    async def test_completed_independent_review_survives_resume_and_legacy_import(self):
+        from tests.test_runtime import ReviewReservationProvider
+        for legacy in [False, True]:
+            task = Task('Review', budget=Budget(max_steps_per_agent=3))
+            c = Controller(task, ReviewReservationProvider(), self.store)
+            if legacy:
+                with patch('aawf.continuation.save_checkpoint'):
+                    before = await c.run()
+            else:
+                before = await c.run()
+            self.assertEqual(before.status, 'paused')
+            self.assertEqual(len(before.verification_summary), 1)
+            state = load_checkpoint(self.store, c.id)
+            resumed = Controller(task, ReviewReservationProvider(), self.store)
+            restore_controller(resumed, state, replace(task.budget, max_steps_per_agent=4))
+            after = await resumed.run()
+            self.assertEqual(after.status, 'completed')
+            self.assertTrue(after.verified)
+            self.assertEqual(after.agents_used, 2)
+            self.assertEqual(len(after.verification_summary), 1)
+            self.assertEqual(after.cost['total_tokens'], before.cost['total_tokens'] + 2)
+            with self.assertRaisesRegex(ValueError, 'already completed'):
+                load_checkpoint(self.store, c.id)

@@ -1,0 +1,214 @@
+"""Readable, offline reports assembled from saved records; no model calls.
+
+The deliberately small Markdown renderer never accepts raw HTML, images, or
+active links. Model-authored text is evidence to display, never executable UI.
+"""
+from html import escape
+import re
+
+
+def readable(value):
+    """Format structured artifacts as labeled prose instead of JSON."""
+    if isinstance(value, dict):
+        return "\n\n".join(f"**{str(k).replace('_', ' ').capitalize()}**\n\n{readable(v)}" for k, v in value.items())
+    if isinstance(value, list):
+        return "\n\n".join("- " + readable(v).replace("\n", "\n  ") for v in value)
+    if value is None:
+        return "Not recorded"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    return str(value)
+
+
+def report_markdown(data):
+    results = data.get("results") or []
+    result = results[-1] if results else {}
+    agents = data.get("agents", [])
+    artifacts = data.get("artifacts", [])
+    names = {a["id"]: f"{a.get('role', 'agent').replace('_', ' ').title()} {i + 1}" for i, a in enumerate(agents)}
+    answer = result.get("answer_or_artifact") or {}
+    summary = answer.get("summary", "No final summary was recorded.") if isinstance(answer, dict) else readable(answer)
+    final = answer.get("artifacts", []) if isinstance(answer, dict) else []
+    # Some historical records keep final artifacts only in the artifact store.
+    if not final:
+        final = [a for a in artifacts if a.get("id") in result.get("evidence", [])]
+    final_ids = {a.get("id") for a in final if isinstance(a, dict)}
+    objective = next((e.get("payload", {}).get("objective") for e in data.get("events", [])
+                      if e.get("event_type") == "TASK_STARTED"), None)
+    objective = objective or data.get("objective") or "Goal not recorded."
+    status = result.get("status", "No final result")
+    cost = result.get("cost") or {}
+    out = ["# AAWF — Run report", "## Final summary", readable(summary),
+           f"**Run status:** {status}",
+           "**Independent verification:** " + ("Reported as passed" if result.get("verified") else "Not recorded as passed")]
+    if status != "completed":
+        out.append("**Partial results:** This run has not completed. The material below is saved work, not a finished deliverable.")
+    out += [f"**Agents:** {len(agents)} · **Accounted API / tool cost:** ${cost.get('external_cost', 0):.6f} · **Tokens:** {cost.get('total_tokens', 0):,}",
+            f"**Active elapsed time:** {result.get('elapsed_time', 0):.1f} seconds · **Recorded tool calls:** {cost.get('tool_calls', 0)} · **Calls with uncertain usage:** {cost.get('uncertain_calls', 0)}",
+            "**Audit chain:** " + ("Intact" if data.get("integrity") else "Not confirmed intact"),
+            "This report presents the agents’ recorded conclusions. Verification is a review, not a guarantee. Recommendations and claimed tests are not proof that an action was executed; consult the trace and saved test evidence.",
+            "## Final deliverable" if status == "completed" else "## Saved deliverable / work in progress"]
+    deliverable_heading = out.pop()
+    out += ['## Acceptance checklist',
+            'Each checklist belongs to its reviewed artifact. Inspection is reviewer judgment; execution references recorded sandbox checks. Neither guarantees complete correctness. Superseded reviews do not establish acceptance of the final deliverable.']
+    reviews = data.get('verification') or result.get('verification_summary') or []
+    if not reviews:
+        out.append('**Unverified:** No independent requirement checklist has been recorded.')
+        task = next((e.get('payload', {}) for e in data.get('events', []) if e.get('event_type') == 'TASK_STARTED'), {})
+        pending = [('objective', objective)] + [(f'acceptance_{i+1}', value) for i, value in enumerate(task.get('acceptance_criteria', []))]
+        pending += [(f'constraint_{i+1}', value) for i, value in enumerate(task.get('constraints', []))]
+        for id_, criterion in pending:
+            out += [f'**{id_} — UNVERIFIED**', str(criterion)]
+    for review in reviews:
+        target = review.get('artifact_id', 'Not recorded')
+        out.append(f"### Checklist for {target}" + (' — final deliverable' if status == 'completed' and target in final_ids else ' — reviewed candidate'))
+        checks = review.get('criterion_checks') or []
+        if not checks:
+            out.append('**Unverified:** No requirement checklist was recorded in this review. A historical passing verdict is not a criterion-by-criterion assessment.')
+            continue
+        for row in checks:
+            out += [f"**{row.get('criterion_id', 'Unknown criterion')} — {row.get('status', 'unverified').upper()}**",
+                    readable(row.get('criterion', 'Requirement text not recorded.')),
+                    '**Method:** ' + {'inspection': 'Inspection (reviewer judgment)', 'execution': 'Execution (recorded sandbox check)', 'not_checked': 'Not checked'}.get(row.get('method'), 'Not recorded'),
+                    '**Assessment:** ' + str(row.get('rationale', 'No rationale recorded.')),
+                    '**Evidence artifacts:** ' + (', '.join(row.get('evidence', [])) or 'None'),
+                    '**Execution events:** ' + (', '.join(row.get('tool_event_ids', [])) or 'None')]
+    out.append(deliverable_heading)
+
+    def artifact_text(artifact):
+        return ["### " + str(artifact.get("title", "Untitled artifact")),
+                f"**Author:** {names.get(artifact.get('author'), artifact.get('author', 'Unknown'))}",
+                f"**Artifact reference:** `{artifact.get('id', 'Not recorded')}`",
+                readable(artifact.get("content", "No content recorded."))]
+
+    for artifact in final:
+        if isinstance(artifact, dict):
+            out.extend(artifact_text(artifact))
+    if not final:
+        out.append("No final artifact was published. See the final summary and agent contributions below.")
+    out += ["## Agent contributions", "Every recorded agent is included. Summaries are the agents’ own statements; full published work follows each contribution."]
+    for agent in agents:
+        out += ["### " + names[agent["id"]],
+                f"**Status:** {agent.get('status', 'Unknown')} · **Actions:** {agent.get('steps', 0)}",
+                f"**Agent reference:** `{agent['id']}`",
+                "**Assignment**", readable(agent.get("objective", "Not recorded")),
+                "**Reported outcome**", readable(agent.get("summary") or "No completion summary recorded.")]
+        own = [a for a in artifacts if a.get("author") == agent["id"]]
+        if not own:
+            out.append("No published artifact recorded for this agent.")
+        for artifact in own:
+            if artifact.get("id") in final_ids:
+                out.append("Published final deliverable shown above: " + str(artifact.get("title", artifact["id"])))
+            else:
+                out.extend(artifact_text(artifact))
+    out.append("## Independent verification findings")
+    reviews = data.get("verification") or result.get("verification_summary") or []
+    for review in reviews:
+        out += [f"### {names.get(review.get('author'), 'Verifier')} — {review.get('verdict', 'Verdict not recorded')}",
+                f"**Reviewed artifact:** `{review.get('artifact_id', 'Not recorded')}`",
+                readable(review.get("findings", []))]
+    if not reviews:
+        out.append("No independent verification findings were recorded.")
+    out += ["## Open questions and next steps", readable(result.get("open_questions")) if result.get("open_questions") else
+            "No separate open questions were recorded in the result. The deliverables and reviews above may describe remaining assumptions, limitations, or manual checks.",
+            "## Original goal", readable(objective), "## About this report", f"**Task reference:** `{data.get('task_id', 'Unknown')}`",
+            "Assembled from saved results, agent summaries, published artifacts, and verification records without another model call. It does not add new analysis or change the audit log. The JSON result and full trace remain available. Program source files, when present, are separate deliverables available through the Files tab and project ZIP."]
+    return "\n\n".join(out) + "\n"
+
+
+def _inline(text):
+    # Escape first; formatting generates only fixed tags. URLs remain plain text.
+    parts = re.split(r"(`[^`\n]+`)", text)
+    for i, part in enumerate(parts):
+        if part.startswith("`") and part.endswith("`"):
+            parts[i] = "<code>" + escape(part[1:-1]) + "</code>"
+        else:
+            parts[i] = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escape(part))
+    return "".join(parts)
+
+
+def markdown_html(markdown):
+    """Render headings, paragraphs, lists, quotes, code, and pipe tables safely."""
+    lines = markdown.splitlines()
+    out, i = [], 0
+    headings = set()
+    def cells(line):
+        return line.strip().strip("|").split("|")
+    while i < len(lines):
+        line = lines[i]
+        if not line.strip():
+            i += 1
+            continue
+        if line.startswith("```"):
+            i += 1
+            code = []
+            while i < len(lines) and not lines[i].startswith("```"):
+                code.append(lines[i]); i += 1
+            out.append("<pre><code>" + escape("\n".join(code)) + "</code></pre>")
+            i += 1
+            continue
+        if i + 1 < len(lines) and "|" in line and all(re.fullmatch(r"\s*:?-{3,}:?\s*", c) for c in cells(lines[i + 1])):
+            out.append('<div class="table-wrap"><table><thead><tr>' + "".join("<th>" + _inline(c.strip()) + "</th>" for c in cells(line)) + "</tr></thead><tbody>")
+            i += 2
+            while i < len(lines) and "|" in lines[i] and lines[i].strip():
+                out.append("<tr>" + "".join("<td>" + _inline(c.strip()) + "</td>" for c in cells(lines[i])) + "</tr>")
+                i += 1
+            out.append("</tbody></table></div>")
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.+)$", line)
+        if heading:
+            level = len(heading[1])
+            anchor = re.sub(r"[^a-z0-9]+", "-", heading[2].lower()).strip("-") or "section"
+            base, suffix = anchor, 1
+            while anchor in headings:
+                suffix += 1
+                anchor = f"{base}-{suffix}"
+            headings.add(anchor)
+            out.append(f'<h{level} id="{anchor}">' + _inline(heading[2]) + f"</h{level}>")
+        elif re.match(r"^\s*(?:[-*]|\d+\.)\s+", line):
+            ordered = bool(re.match(r"^\s*\d+\.", line))
+            tag = "ol" if ordered else "ul"
+            pattern = r"^\s*\d+\.\s+" if ordered else r"^\s*[-*]\s+"
+            out.append(f"<{tag}>")
+            while i < len(lines) and re.match(pattern, lines[i]):
+                item = re.sub(pattern, "", lines[i]); i += 1
+                # Preserve wrapped text and subordinate bullets in the same item.
+                while i < len(lines) and lines[i].startswith("  ") and lines[i].strip():
+                    item += "\n" + lines[i].strip(); i += 1
+                out.append("<li>" + _inline(item).replace("\n", "<br>") + "</li>")
+            out.append(f"</{tag}>")
+            continue
+        elif line.startswith("> "):
+            out.append("<blockquote>" + _inline(line[2:]) + "</blockquote>")
+        else:
+            out.append("<p>" + _inline(line) + "</p>")
+        i += 1
+    return "\n".join(out)
+
+
+STYLE = """
+:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#eef2f5;color:#203040;font:16px/1.65 system-ui,sans-serif}
+main{max-width:1050px;margin:32px auto;padding:48px;background:white;border:1px solid #d6dfe5;border-radius:12px}
+h1{font-size:2rem;color:#123a46}h2{margin-top:2.5em;padding-top:1em;border-top:2px solid #cbdadf;color:#145565}h3{margin-top:2em;color:#285364}
+p,li,td{overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-size:.9em}th,td{border:1px solid #ccd8df;padding:10px;text-align:left;vertical-align:top}th{background:#edf4f6}.table-wrap{overflow:auto}
+code{font-size:.9em;background:#f1f4f6;padding:2px 4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f4f6;padding:16px}blockquote{border-left:4px solid #54a7a5;padding-left:20px;color:#456}
+.report-tip{font-size:13px;color:#526776}@media(max-width:700px){main{margin:0;padding:22px;border:0;border-radius:0}}
+nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:24px}nav a{color:#145565;font-size:14px}h2:first-of-type{margin-top:1.2em}
+@media print{body{background:white;font-size:11pt}main{max-width:none;margin:0;padding:0;border:0}.report-tip,nav{display:none}h2,h3{break-after:avoid}tr,pre{break-inside:avoid}.table-wrap{overflow:visible}}
+"""
+
+
+def report_html(data):
+    completed = bool(data.get("results") and data["results"][-1].get("status") == "completed")
+    deliverable = "final-deliverable" if completed else "saved-deliverable-work-in-progress"
+    navigation = ('<nav aria-label="Report sections"><a href="#final-summary">Summary</a>'
+                  '<a href="#acceptance-checklist">Acceptance checklist</a>'
+                  f'<a href="#{deliverable}">Deliverable</a><a href="#agent-contributions">All agents</a>'
+                  '<a href="#independent-verification-findings">Verification</a>'
+                  '<a href="#open-questions-and-next-steps">Open questions</a><a href="#original-goal">Original goal</a></nav>')
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
+            '<title>AAWF — Run report</title><style>' + STYLE + '</style></head><body><main>'
+            '<p class="report-tip">AAWF / Saved run report · Use your browser’s Print command to print or save as PDF.</p>'
+            + navigation + markdown_html(report_markdown(data)) + '</main></body></html>')

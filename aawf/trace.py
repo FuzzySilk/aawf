@@ -1,0 +1,30 @@
+"""Offline trace export. Untrusted event contents never become executable HTML."""
+import json
+import re
+from html import escape
+from pathlib import Path
+from .store import Store
+from .report import report_html, report_markdown
+
+
+def export_trace(store: Store, task_id: str, output: Path):
+    events = store.events(task_id)
+    if not events:
+        raise ValueError(f"No events for task {task_id}")
+    data = {"task_id": task_id, "events": events, "agents": store.records(task_id, "agent"),
+            "artifacts": store.records(task_id, "artifact"), "claims": store.records(task_id, "claim"),
+            "results": store.records(task_id, "result"), "verification": store.records(task_id, "verification"),
+            "integrity": store.verify_integrity()}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(render_trace(data), encoding="utf-8")
+    # Companion deliverables are regenerated from the same selected task snapshot.
+    output.with_name(output.stem + "-report.html").write_text(report_html(data), encoding="utf-8")
+    output.with_name(output.stem + "-report.md").write_text(report_markdown(data), encoding="utf-8")
+    return output
+
+
+def render_trace(data):
+    encoded = json.dumps({**data, "report_markdown": report_markdown(data)}, ensure_ascii=True).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    template = Path(__file__).with_name("viewer.html").read_text(encoding="utf-8")
+    replacements = {"__AAWF_REPORT__": escape(report_html(data), quote=True), "__AAWF_DATA__": encoded}
+    return re.sub(r"__AAWF_REPORT__|__AAWF_DATA__", lambda match: replacements[match[0]], template)

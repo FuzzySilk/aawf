@@ -1,0 +1,412 @@
+# AAWF — Adaptive Agentic Work Framework
+
+A Python 3.10+ framework for bounded, observable AI-agent collaboration.
+Start with one agent; let it delegate useful independent work, exchange findings,
+publish immutable artifacts, and request independent review. The deterministic
+controller owns permissions, budgets, task state, and completion.
+
+**No third-party runtime dependencies.** The offline demo needs no credentials.
+Windows, macOS, and Linux are supported; this build was validated on Windows with
+Python 3.10. The implementation includes a library, CLI, local browser dashboard,
+and offline HTML debugger. See the [prioritized TODO list](docs/TODO.md).
+
+## Clone and set up
+
+Install Python 3.10 or newer and Git, then:
+
+```text
+git clone https://github.com/FuzzySilk/aawf.git
+cd aawf
+python -m aawf demo
+python -m aawf gui
+```
+
+The scripted demo is free and requires no API key. For live agents, copy
+`.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, or
+`cp .env.example .env` on macOS/Linux), then set your own API key and review the
+model and token prices. Restart the dashboard after changing configuration.
+
+A virtual environment is optional; no third-party Python runtime packages are
+required. Install Docker Desktop with Linux containers for Python build/test mode,
+then run `docker pull python:3.12-slim` and `python -m aawf sandbox-check`.
+
+Run directories are created automatically. This repository excludes local `.env`
+files, run databases, generated programs/reports, private screenshots, archives,
+and build output. Keep your own API keys and task data out of Git.
+
+## Run it
+
+From this directory:
+
+```powershell
+python -m aawf demo
+python -m unittest discover -v
+python -m aawf eval --ablations --scaling --output runs/evaluation
+```
+
+Open `runs/demo/trace.html` in a browser. It includes the agent network, searchable
+timeline, artifacts, claims, verification results, costs, and audit-chain status.
+`runs/demo/result.json` contains the completion contract; `trace.sqlite` contains
+the persistent event log and workspace. Re-running appends another task to the
+database and refreshes the latest result/viewer files.
+
+Optional installation: `python -m pip install -e .` makes the `aawf` command
+available. Running from source does not require installation or network access.
+
+## Local GUI
+
+From this directory, using the same Python environment as the CLI:
+
+```powershell
+python -m aawf gui
+```
+
+This opens `http://127.0.0.1:8765/` in your browser. No Node installation, extra
+Python packages, or separate Conda environment is needed. Your existing `.env`
+supplies the model, prices, and API key; the key stays in the Python process.
+Enter a goal, optional acceptance criteria (one per line), and budget, then select
+**Start live run**. Live runs use API credits. **Try a scripted demo** is free
+and works without a key; it demonstrates coordination with a deterministic provider.
+
+In **Advanced settings → Execution mode**, choose **Fixed team** when you want a
+specific team size. Enter one worker assignment per line. Three assignments and
+five agent slots create a lead plus three workers, reserving the fifth slot for
+the final verifier. Workers are created by the host; the adaptive spawn-benefit
+gate is unchanged. Adaptive mode still lets the lead choose its own team.
+The [five-agent Local Data Inspector test](examples/five_agent_data_inspector.json)
+contains a complete goal, acceptance criteria, three assignments and bounded
+settings. Fixed-team continuation retains existing workers rather than recreating
+them. Exactly five slots leave no spare slot for a second fresh verifier if a
+revision requires one.
+
+The dashboard shows agent activity, messages, published artifacts, independent
+verification, a searchable event timeline, token/cost reservations, and final
+results. Select an agent to filter the activity. It refreshes every second and
+also opens completed CLI runs from the configured runs directory. **Download
+trace** saves an offline HTML report for the selected task.
+
+Choose **Report** for a readable final summary, the finished deliverable, every
+agent's assignment and reported outcome, full worker artifacts, verification
+findings, and unresolved questions. The report covers the whole run regardless
+of activity filters. Use **Open report in new tab**, **Save HTML report**, or
+**Save Markdown**; the standalone HTML also supports your browser's Print / Save
+as PDF command. Paused and blocked runs are clearly labeled as partial results.
+Reports are assembled from saved records without another model call. They do
+not independently validate agent claims or replace the raw Result JSON and audit
+trace. Simple Markdown formatting is supported; raw HTML and active links are
+displayed as text. Source files remain separate in the Files tab / project ZIP.
+
+Every trace export also writes `<trace-name>-report.html` and
+`<trace-name>-report.md` next to the trace (normally `trace-report.html` and
+`trace-report.md`). The offline trace includes its own Report tab and save
+buttons, so a downloaded trace remains self-contained. Historical runs can be
+read through the dashboard Report tab or re-exported without rerunning agents.
+
+**Pause run** stops controller work and saves a continuation checkpoint and accounting. A model
+request already accepted remotely may still finish; unknown usage is charged at
+the reserved amount. Closing the browser tab does not stop the task. Press Ctrl+C
+in the server terminal to stop the server and its active GUI task. Only one GUI
+task runs at a time. The controller's verification and permission rules still apply.
+
+Each GUI run saves `result.json`, `trace.sqlite`, `trace.html`, and its confined
+text-file workspace under `runs/gui_<id>/`. Select a paused or blocked run and choose
+**Continue run** to adjust its **total** allowances, optionally enable Python testing,
+and provide guidance about a resolved blocker. Existing usage is not reset. Budget
+exhaustion pauses work; time spent paused does not consume the active-time limit.
+The GUI remembers new-run form settings in this browser. It does not yet upload inputs
+or approve restricted tools. Unclean crashes with ambiguous action outcomes cannot
+be automatically resumed; see [continuation and its limits](docs/continuation.md). Saved
+runs remain readable after restart. It displays recorded actions and outputs,
+not private model reasoning. Task contents in saved traces should remain private.
+
+Options: `--port 8766`, `--runs-dir path`, `--env-file path`, and `--no-browser`.
+The server binds only to loopback and uses same-origin checks plus a per-server
+session token. It is a local, single-user tool, not a remotely hosted service.
+
+### Build and test Python programs
+
+New runs use a requirement-by-requirement acceptance checklist. Put each essential
+requirement on its own line under **What does success look like?** A passing review
+needs evidence for every item; missing, failed or unverified items block acceptance.
+The report shows inspection judgments separately from recorded executed checks.
+Python reviewers also run their own sandbox assertions beyond the producer's suite.
+See [stronger validation and its limits](docs/acceptance-validation.md).
+
+Start Docker Desktop in Linux-container mode, then refresh the dashboard. Select
+**Build & test a Python program**, enter your goal, and start a live run. Agents
+can create Python source, a README and `unittest` tests, execute them in disposable
+containers, fix failures, and obtain independent review. The **Files** tab lists
+saved files; **Download project ZIP** exports them after the run stops. Source is
+also available under `runs/gui_<id>/files/`, ready to copy into your own project.
+
+No extra Conda environment is needed. Docker supplies Python 3.12 for execution;
+the host still runs AAWF in your current Python environment. On a new setup:
+
+```powershell
+docker pull python:3.12-slim
+python -m aawf sandbox-check
+python -m aawf run "Create a command-line unit converter with tests and a README" --python-sandbox --max-output-tokens 8192
+```
+
+The image is inspected locally and pinned by its immutable ID for each task.
+Execution has no network, package installation, host mounts, or API credentials.
+This first version supports **Python standard-library programs**, not arbitrary
+languages or desktop applications. Runtime-created files are discarded between
+calls; agents must save deliverable source using `write_file`. Build mode requires
+real saved files and passing tests on their exact source hash. Adaptive mode also
+requires a fresh verifier to execute tests against that same snapshot. Review is
+still a quality check, not a proof that the program is bug-free.
+See [setup, boundaries and validation](docs/python-sandbox.md).
+
+## A real model
+
+The included OpenAI adapter uses the Responses API with one JSON action per turn.
+Open `.env` in the project directory and fill in `OPENAI_API_KEY`. If `.env` does
+not exist (for example in a new checkout), copy `.env.example` to `.env` first.
+Keep the key local; do not paste it into chat. `.env` and `.env.*` are ignored by
+Git, except the blank-key `.env.example` template.
+
+The template includes an editable `gpt-5.4-mini` preset at $0.75 input / $4.50 output
+per million tokens, checked against the [official model page](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+on October 14, 2026. These are standard-processing prices; adjust them if your
+account uses a different rate or regional pricing. Model availability depends on
+your account. This is a small connection-test preset, not a claim that it is the
+best model for every task.
+
+```dotenv
+OPENAI_API_KEY=your-api-key
+AAWF_MODEL=gpt-5.4-mini
+AAWF_INPUT_PRICE=0.75
+AAWF_OUTPUT_PRICE=4.50
+```
+
+From the project directory, check configuration and then run the live smoke test:
+
+```powershell
+python -m aawf smoke --check-only
+python -m aawf smoke
+Invoke-Item .\runs\smoke\trace.html
+```
+
+`--check-only` validates local settings without sending any API request. It does
+not authenticate the key or verify model access. `smoke` is a **paid API run** with
+one agent, up to six model turns, a 90-second task deadline, and a $0.25 configured
+cost budget. It sends only a synthetic arithmetic task and generated marker. The
+agent calls `read_probe`, publishes the result, and completes; a deterministic
+Python acceptance check validates both the answer and the tool invocation. No
+repository files, environment-file contents, or other local data are supplied to
+the model. Independent multi-agent verification is not part of this first probe.
+
+The smoke command exits with 0 on success, 1 for a failed/incomplete task, and 2
+for invalid configuration. It saves `result.json`, `trace.sqlite`, and `trace.html`
+under `runs/smoke`. Failure diagnostics distinguish authentication, model/access,
+quota/rate-limit, connection, incomplete-output, and action-format errors without
+printing the API response body or key. Costs are estimates at the configured rates;
+unknown usage consumes the reservation. The normal budget caveats below apply.
+
+Once the smoke test passes, run an ordinary task using the same `.env`:
+
+```powershell
+python -m aawf run "Write and review a migration checklist" `
+  --acceptance "Include prerequisites, rollback, and validation" `
+  --max-cost 2 --timeout 300
+```
+
+Settings precedence is CLI flags, then existing process environment variables,
+then `.env` in the **current working directory**. There is no parent-directory
+search and no modification of the process environment. `run`, live `eval`, and
+`smoke` accept `--env-file path/to/settings.env`. An explicitly requested missing
+file is an error. The parser supports UTF-8/BOM, blank lines, comments, optional
+`export`, and single-line quoted or unquoted values. It performs no shell execution,
+variable interpolation, escape processing, or multiline parsing.
+
+You can still pass `--model`, `--input-price`, and `--output-price` explicitly. If
+you override a configured model, supply both matching price overrides. Live CLI
+prices must be positive finite numbers. To change the preset permanently, edit
+all three corresponding `.env` values. The runtime has no silent model fallback.
+
+The adapter uses strict native function calls for actions, including typed
+`write_file` / `edit_file` arguments so source code is encoded only once. It feeds
+the previous executed action and its actual result back as a function-call/output
+pair; this is context, not a replay. Legacy structured text envelopes remain
+readable. Controller validation and permissions still govern every action.
+See the [coding reliability repair](docs/program-reliability-fix.md).
+
+The adapter also uses phase-aware response parsing, sanitized
+diagnostics, and bounded recovery. Live smoke and investigation runs have now been
+tested; see [protocol findings](docs/openai-action-protocol.md) and
+[validation results](docs/validation.md). Run `smoke` to check your own connection.
+
+`--max-action-retries 2` permits up to two additional requests after a malformed
+action or output-limit interruption. Use `0` to disable recovery; the maximum is
+`5`. Every attempt reserves and consumes the same shared token/cost budget and
+counts against `--max-steps`. Recovery never executes an incomplete action or
+automatically replays a previously dispatched action. Refusals, unknown usage,
+HTTP errors and transport failures are not automatically retried.
+
+Optional `--reasoning-effort low` (or `AAWF_REASONING_EFFORT=low` in `.env`) sends
+that setting explicitly. Leave it unset for the model default. Supported values
+vary by model; the API checks the combination, and the adapter does not silently
+change it. GPT-5.4 mini supports `none`, `low`, `medium`, `high`, and `xhigh` per its
+[model documentation](https://developers.openai.com/api/docs/models/gpt-5.4-mini).
+Reasoning tokens, when reported, are a subset of output tokens, not an extra charge.
+
+The `MODEL_FAILED` trace event records status, incomplete reason, text/phase counts,
+JSON/schema rejection categories, and known input/output/reasoning usage. It does
+not store rejected model text, reasoning text, remote error bodies, or API keys.
+Normal task/artifact/tool records still contain the task data they already stored;
+treat the trace directory as private.
+
+By default the command exposes text read/write/edit/list tools inside `runs/live/files`.
+Place task inputs there. It does not grant access to the repository, arbitrary
+shell execution, the web, email, deployment, or other external tools. Add tools
+explicitly through the embedding API when needed. Writing an artifact to shared
+memory does not by itself create an output file; the agent may also use `write_file`.
+`--python-sandbox` adds the isolated Python build workflow described above.
+
+Custom providers implement `estimate(context, max_output_tokens) -> Usage` and
+`async next(context, max_output_tokens) -> Decision`. Pass one to `Controller` or
+use `--provider your_module:create_provider`. A provider factory takes no arguments;
+configure it through trusted application code or environment variables. Plugins
+execute Python on the host and must be trusted. See `examples/custom_provider.py`.
+
+## What is implemented
+
+| Area | v0.1 behavior |
+| --- | --- |
+| Scheduling | Concurrent asyncio agents; adaptive, single, and fixed modes; lifetime/depth caps; cancellation of descendant branches |
+| Context | Task context, bounded fork snapshots, recent action results, inboxes, explicitly retrieved workspace; no private reasoning logs |
+| Coordination | Peer and parent messaging, bounded priority inboxes, broadcasts, agent discovery, exact normalized objective reuse |
+| Workspace | Persistent artifacts, claims, contradiction links, verification reports, versioned agent state |
+| Python builds | Opt-in Docker execution, unittest runs, exact-source review gates, saved source and ZIP export |
+| Verification | Fresh verifier context, read-only low-risk tools, independent evidence, artifact-specific verdicts |
+| Completion | Final artifact IDs, conflict gate, optional host acceptance callback, independent verification by default |
+| Budgets | Atomic in-flight reservations; child usage charged to all ancestors; global tools, time, tokens, monetary cost, steps |
+| Policies | Host-owned tools, inherited capability subsets, prohibited/automatic/review-after/approval-required tiers |
+| High-impact actions | Independent review of exact action proposal plus a separate host approval callback |
+| Audit | Atomic state/event writes, append-only SQLite triggers, hash-chained events, HTML export |
+| Evaluation | Three baselines, five feature ablations, fixed fan-out baseline, 1/2/4/8 lifetime-agent-cap curves, JSON/CSV |
+
+Before spawning, the model provides concise decision metadata and bounded 0–1
+estimates. The runtime evaluates the spec's heuristic and enforces hard caps.
+Exact normalized duplicate objectives and artifact objectives reuse prior work
+unless explicitly marked `independent_validation`. Semantic overlap detection is
+still a model responsibility; no embedding-based deduplication is claimed.
+
+`max_agents=5` includes the lead, workers, and verifiers over the entire task.
+Completed/cancelled agents do not release a lifetime slot. A lead should reserve a
+slot for verification. A fresh verifier challenges the specific artifact and
+publishes evidence before a verdict. Failed artifacts must be revised into a new
+artifact and reviewed again. There is no in-place artifact mutation.
+
+Acceptance criteria are supplied to agents and verifiers. They are not magically
+converted into executable checks. For objective correctness, supply a trusted
+`acceptance(task, final_artifacts)` callback, or use independent evaluation scores.
+`verified: true` means the specified independent review gate passed, not a guarantee
+of truth. Confidence is explicitly a model/agent report, not calibrated probability.
+
+## Evaluation without misleading conclusions
+
+```powershell
+python -m aawf demo --mode single
+python -m aawf demo --mode fixed
+python -m aawf demo --case coherent_writing
+python -m aawf eval --ablations --scaling --repetitions 2
+python -m aawf trace runs/evaluation/traces.sqlite --output runs/evaluation/trace.html
+```
+
+Seven **synthetic fixture families** exercise the task structures in the spec:
+parallel sources, a tiny bug hunt, transformation behavior, ordered writing,
+arithmetic verification, overlapping observations, and conflicting observations.
+The scripted provider uses known fixture algorithms. Its token counts are synthetic
+and its dollar cost is zero. These runs test orchestration and scoring, **not LLM
+quality, realistic refactoring, research quality, or the superiority of multi-agent
+systems**. Runtime tests separately inject bad verification, contradictory claims,
+duplicate spawns, and denied actions.
+
+For actual experiments, use `eval --provider openai` with model/prices, or a custom
+provider and `--manifest benchmarks.json`. A manifest is a nonempty JSON array:
+
+```json
+[
+  {
+    "name": "example",
+    "objective": "Add each source's values and return the findings object.",
+    "inputs": [{"id": "source-1", "question": "Sum the values.", "values": [3, 7]}],
+    "expected": {"findings": [{"id": "source-1", "value": 10}]},
+    "parallel": true
+  }
+]
+```
+
+Ground truth stays in the host scorer and is never included in model context.
+All three variants use the same provider factory, input records, tools, and task
+token/cost budgets. The fixed baseline starts a lead plus three workers, with peer
+messaging disabled. Single mode has no separate verifier; this asymmetry is explicit
+and measured with the no-verification ablation. Order rotates across repetitions.
+
+Metrics include exact-match quality, status, elapsed time, tokens, model/tool cost,
+messages, observed duplicate prevention, and verification outcomes. Metrics that
+need human labels or richer instrumentation are `null`, not fabricated zeros.
+Agentic efficiency uses quality, latency, and monetary-cost ratios; zero denominators
+make it undefined (`null`). Cap curves vary a lifetime limit, not a guaranteed number
+of simultaneously useful agents. Increase fixture diversity and run real models
+before drawing conclusions. Broader repo/refactor/source benchmarks and calibrated
+human quality ratings are future evaluation work.
+
+## Safety and operational boundaries
+
+The built-in file workspace rejects traversal, absolute paths, alternate streams,
+Windows device names, symlinks/reparse points, and hard links. It is **path-confined
+text IO, not an OS sandbox**. Keep the directory exclusively owned by the runtime;
+an adversarial process racing filesystem changes is outside this boundary.
+Opt-in Python execution uses a separate local Docker container with resource and
+network restrictions, never the host interpreter. Containers share the Docker
+engine's kernel boundary; keep Docker and the host updated. Docker isolation is
+not an absolute guarantee against malicious code or engine vulnerabilities.
+
+Provider and tool plugins run with host privileges and must be cooperative async
+code or short bounded synchronous functions. Python cannot forcibly interrupt a
+blocking synchronous plugin. Cancellation stops local scheduling; it cannot undo
+external side effects or recall an accepted API request. The standard HTTP adapter
+has a transport timeout; a cancelled thread may finish its remote request afterward.
+Failed/cancelled requests with unknown billing consume their full reserved budget
+and set `uncertain_calls`. Provider overages are recorded and stop further work.
+Reservations reduce overruns but are not a substitute for provider-side spend caps.
+
+Child budgets are ceilings within their ancestors' remaining limits, not guaranteed
+allocations. Siblings share the ancestor budget and cannot each spend its full
+balance concurrently. Monetary limits depend on the host supplying correct prices
+and trusted providers reporting usage. The adapter conservatively estimates input
+tokens using UTF-8 byte length plus overhead; actual response usage is reconciled.
+
+`REVIEW_AFTER` records a review obligation in the trace; it is not a human approval
+claim. Configured high/critical tools cannot use that tier: they require independent
+review of an exact `{tool, arguments}` artifact and a host approval callback for
+each invocation. The default CLI installs no approval callback or high-impact tools.
+
+Traces contain task inputs, tool arguments/results, and artifacts; treat them as
+sensitive. Do not place secrets in prompts or tool payloads. The API key is never
+logged. SQLite triggers prevent accidental rewriting through ordinary SQL and the
+hash chain detects modifications without a recomputed chain. A database owner can
+remove triggers/rewrite the chain; external signed anchoring is not implemented.
+Persistent traces support inspection, not crash recovery/resumption or distributed
+execution. Use a fresh controller per task and a single writer per database.
+
+## Project map
+
+- `aawf/runtime.py`: scheduling, action dispatch, coordination, completion gates
+- `aawf/budgets.py`, `aawf/tools.py`: budgets, tool policies, contained text IO
+- `aawf/models.py`, `aawf/providers.py`: contracts and live provider adapter
+- `aawf/config.py`, `aawf/smoke.py`: literal `.env` configuration and bounded live probe
+- `aawf/store.py`: append-oriented SQLite state and events
+- `aawf/sandbox.py`: bounded Docker execution, source export and program acceptance
+- `aawf/trace.py`, `aawf/viewer.html`: self-contained trace debugger
+- `aawf/benchmarks.py`, `aawf/evaluation.py`: fixtures, baselines, scoring
+- `tests/`: runtime, policy, persistence, accounting, adapter, and fixture checks
+- `docs/implementation-decisions.md`: amendments and deliberate scope decisions
+
+The OpenAI adapter follows the official [Responses API](https://developers.openai.com/api/docs/guides/migrate-to-responses)
+and [structured output / JSON mode](https://developers.openai.com/api/docs/guides/structured-outputs)
+documentation checked during implementation. The runtime itself depends only on
+the provider protocol.

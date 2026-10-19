@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AAWF · Trace explorer</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1119;--panel:#141d29;--edge:#283649;--text:#e8edf4;--muted:#97a7ba;--accent:#83e0bb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,sans-serif}
+header{padding:28px 4vw;border-bottom:1px solid var(--edge);display:flex;justify-content:space-between;align-items:center;gap:20px}
+h1{font-size:22px;margin:0;font-weight:600;letter-spacing:-.5px}.brand{font-size:11px;text-transform:uppercase;letter-spacing:3px;color:var(--accent);margin-bottom:6px}
+.muted{color:var(--muted)}.badge{padding:5px 10px;background:#213b34;border:1px solid #305449;border-radius:20px;color:var(--accent);font-size:12px}
+main{max-width:1600px;margin:auto;padding:28px 4vw}#objective{max-width:1000px;font-size:19px;margin:0 0 24px}
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:28px}.metric{background:var(--panel);padding:18px;border:1px solid var(--edge);border-radius:10px}.metric strong{font-size:26px;display:block;font-weight:500}.metric span{color:var(--muted);font-size:12px}
+.layout{display:grid;grid-template-columns:290px minmax(0,1fr);gap:24px}h2{font-size:13px;text-transform:uppercase;letter-spacing:1.6px;color:var(--muted);margin:0 0 15px}
+.agent{display:block;width:100%;text-align:left;background:var(--panel);color:var(--text);border:1px solid var(--edge);padding:13px;border-radius:8px;margin:8px 0;cursor:pointer}.agent:hover,.agent.selected{border-color:var(--accent)}.agent b{font-weight:500}.agent small{display:block;color:var(--muted);margin-top:5px}.agent .state{float:right;color:var(--accent);font-size:11px}.agent.depth{margin-left:14px;width:calc(100% - 14px)}
+.toolbar{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}input,select,button{font:inherit}input,select,.clear{background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:7px;padding:9px 12px}input{flex:1;min-width:140px}button{cursor:pointer}.clear:hover{border-color:var(--accent)}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--edge);margin-bottom:18px}.tab{background:none;color:var(--muted);border:0;padding:0 0 12px}.tab.active{color:var(--accent);border-bottom:2px solid var(--accent)}
+details{border:1px solid var(--edge);background:var(--panel);border-radius:8px;margin:8px 0;overflow:hidden}summary{padding:12px 15px;cursor:pointer;overflow-wrap:anywhere}.time{font:12px monospace;color:var(--muted);margin-right:16px}.kind{font-size:12px;letter-spacing:.4px}.who{float:right;color:var(--muted);font:12px monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;padding:16px;margin:0;border-top:1px solid var(--edge);font:12px/1.6 ui-monospace,monospace;color:#bcd0e4;max-height:500px;overflow:auto}.empty{padding:40px;text-align:center;color:var(--muted)}#answer{margin-bottom:24px}footer{color:var(--muted);font-size:12px;padding-top:24px}#event-count{font-size:12px;margin-bottom:8px;color:var(--muted)}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}header{align-items:flex-start}.who{float:none;display:block;margin-top:5px}aside{max-height:350px;overflow:auto}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">AAWF / Runtime observatory</div><h1>Trace explorer</h1></div><span id="integrity" class="badge"></span></header>
+<main><p id="objective"></p><div class="metrics" id="metrics"></div><div id="answer"></div>
+<div class="layout"><aside><h2>Agent network</h2><button class="clear" id="reset">All agents</button><div id="agents"></div></aside>
+<section><div class="tabs" role="tablist"><button class="tab active" data-tab="report" role="tab">Report</button><button class="tab" data-tab="events" role="tab">Timeline</button><button class="tab" data-tab="artifacts" role="tab">Artifacts</button><button class="tab" data-tab="claims" role="tab">Claims</button></div>
+<div id="report-panel"><p><button class="clear" id="save-report">Save HTML report</button> <button class="clear" id="save-markdown">Save Markdown</button></p><iframe id="readable-report" title="Readable run report" sandbox="" srcdoc="__AAWF_REPORT__" style="width:100%;height:80vh;border:0;border-radius:8px;background:white"></iframe></div><div class="toolbar" id="trace-toolbar"><input id="search" aria-label="Search trace" placeholder="Search events, findings, tools…"><select id="type" aria-label="Event type"><option value="">All event types</option></select></div><div id="event-count"></div><div id="entries"></div></section></div>
+<footer>Local, read-only trace · Costs come from provider reports or conservative reservations. Verification records describe evidence; they do not guarantee correctness.</footer></main>
+<script id="trace-data" type="application/json">__AAWF_DATA__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('trace-data').textContent);
+const $=id=>document.getElementById(id), result=data.results[0], start=Date.parse(data.events[0].timestamp);
+let selected=null, tab='report';
+const names=new Map(data.agents.map((a,i)=>[a.id,`${a.role} ${i+1}`]));
+const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
+$('objective').textContent=data.events.find(e=>e.event_type==='TASK_STARTED')?.payload.objective||data.task_id;
+$('integrity').textContent=data.integrity?'Audit chain intact':'Audit integrity failed';
+const cards=[['Status',result?.status||'In progress'],['Agents',data.agents.length],['Elapsed',result?`${result.elapsed_time.toFixed(2)}s`:'—'],['Tokens',result?.cost.total_tokens.toLocaleString()||'0'],['External cost',result?`$${result.cost.external_cost.toFixed(4)}`:'—']];
+for(const [label,value] of cards){const e=make('div',undefined,'metric');e.append(make('strong',value),make('span',label));$('metrics').append(e);}
+if(result){const e=make('details');e.append(make('summary',`${result.verified?'✓ Independently verified':'○ Not independently verified'} · ${result.answer_or_artifact.summary}`));e.append(make('pre',JSON.stringify(result,null,2)));$('answer').append(e);}
+for(const kind of [...new Set(data.events.map(e=>e.event_type))].sort()){const opt=make('option',kind);opt.value=kind;$('type').append(opt);}
+function agents(){ $('agents').replaceChildren();for(const a of data.agents){const e=make('button',undefined,'agent'+(a.parent_id?' depth':'')+(selected===a.id?' selected':''));e.append(make('span',a.status,'state'),make('b',names.get(a.id)),make('small',a.objective));e.title=a.id;e.onclick=()=>{selected=a.id;agents();render();};$('agents').append(e);}}
+function render(){const report=tab==='report';$('report-panel').hidden=!report;$('trace-toolbar').hidden=report;$('entries').hidden=report;$('event-count').hidden=report;if(report)return;const query=$('search').value.toLowerCase(), kind=$('type').value;const items=data[tab].filter(x=>(!selected||(x.agent_id||x.author)===selected)&&(!query||JSON.stringify(x).toLowerCase().includes(query))&&(tab!=='events'||!kind||x.event_type===kind));$('entries').replaceChildren();$('event-count').textContent=`${items.length} ${tab}${selected?' · '+names.get(selected):''}`;for(const item of items){const e=make('details'),s=make('summary');if(tab==='events'){s.append(make('span',((Date.parse(item.timestamp)-start)/1000).toFixed(3)+'s','time'),make('span',item.event_type,'kind'),make('span',names.get(item.agent_id)||'controller','who'));}else{s.append(make('span',item.title||item.claim),make('span',names.get(item.author)||'','who'));}e.append(s,make('pre',JSON.stringify(tab==='events'?item.payload:item,null,2)));$('entries').append(e);}if(!items.length)$('entries').append(make('div','No matching entries','empty'));}
+$('search').oninput=render;$('type').onchange=render;$('reset').onclick=()=>{selected=null;agents();render();};
+for(const button of document.querySelectorAll('.tab')){button.onclick=()=>{tab=button.dataset.tab;document.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('active',b===button);b.setAttribute('aria-selected',String(b===button));});$('type').hidden=tab!=='events';render();};button.setAttribute('aria-selected',String(button.dataset.tab===tab));}
+function saveReport(content,type,filename){const url=URL.createObjectURL(new Blob([content],{type}));const link=make('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+$('save-report').onclick=()=>saveReport($('readable-report').srcdoc,'text/html','aawf-report.html');
+$('save-markdown').onclick=()=>saveReport(data.report_markdown,'text/markdown','aawf-report.md');
+agents();render();
+</script></body></html>

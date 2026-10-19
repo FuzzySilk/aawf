@@ -1,0 +1,95 @@
+"""Host-owned requirement identity and evidence provenance; not an LLM truth oracle."""
+import hashlib
+from .store import canonical
+from .tools import PolicyDenied
+
+
+def requirements(task):
+    if task.validation_version == 0:
+        return []
+    return ([{'id': 'objective', 'text': task.objective}]
+            + [{'id': f'acceptance_{i+1}', 'text': value} for i, value in enumerate(task.acceptance_criteria)]
+            + [{'id': f'constraint_{i+1}', 'text': value} for i, value in enumerate(task.constraints)])
+
+
+def contract_hash(task):
+    return hashlib.sha256(canonical(requirements(task)).encode('utf-8')).hexdigest()
+
+
+def validate_checks(controller, agent, verdict, checks, report_evidence):
+    expected = requirements(controller.task)
+    if not expected:
+        return []
+    checks = [] if checks is None else checks
+    if not isinstance(checks, list) or len(checks) > len(expected):
+        raise ValueError('criterion_checks must be a list with one entry per host requirement')
+    criteria = {row['id']: row for row in expected}
+    artifacts = {a['id']: a for a in controller.store.records(controller.id, 'artifact')}
+    events = {e['event_id']: e for e in controller.store.events(controller.id)}
+    target = controller._artifact(agent.verification_target).get('content')
+    digest = target.get('source_snapshot_sha256') if isinstance(target, dict) else None
+    rows = {}
+    keys = {'criterion_id', 'status', 'method', 'rationale', 'evidence', 'tool_event_ids'}
+    for row in checks:
+        if not isinstance(row, dict) or set(row) != keys:
+            raise ValueError('Each criterion check needs criterion_id, status, method, rationale, evidence and tool_event_ids')
+        id_ = row['criterion_id']
+        if not isinstance(id_, str) or id_ not in criteria or id_ in rows:
+            raise ValueError('Criterion IDs must match host requirements exactly, without duplicates')
+        status, method = row['status'], row['method']
+        if status not in ('passed', 'failed', 'unverified') or method not in ('inspection', 'execution', 'not_checked'):
+            raise ValueError('Use passed/failed/unverified and inspection/execution/not_checked')
+        if not isinstance(row['rationale'], str) or not row['rationale'].strip() or len(row['rationale']) > 4000:
+            raise ValueError('Every criterion needs a specific rationale of 1 to 4000 characters')
+        for key in ('evidence', 'tool_event_ids'):
+            values = row[key]
+            if (not isinstance(values, list) or len(values) > 100 or any(not isinstance(v, str) for v in values)
+                    or len(values) != len(set(values))):
+                raise ValueError(f'{key} must be a list of unique reference IDs')
+        if status != 'unverified' and (not row['evidence'] or method == 'not_checked'):
+            raise PolicyDenied('Passed/failed criteria need independent evidence and a checking method')
+        if any(ref not in report_evidence or artifacts.get(ref, {}).get('author') != agent.id for ref in row['evidence']):
+            raise PolicyDenied('Each criterion must cite this verifier\'s own published evidence included in the report')
+        if method == 'execution':
+            if not row['tool_event_ids']:
+                raise PolicyDenied('Execution claims need recorded tool_event_ids from your own checks')
+            for ref in row['tool_event_ids']:
+                event = events.get(ref, {})
+                payload = event.get('payload', {})
+                result = payload.get('result')
+                if (event.get('event_type') != 'TOOL_COMPLETED' or event.get('agent_id') != agent.id
+                        or payload.get('tool') not in {'run_tests', 'run_check', 'run_python'}
+                        or not isinstance(result, dict) or type(result.get('success')) is not bool):
+                    raise PolicyDenied('Execution evidence must reference your recorded sandbox execution')
+                if digest and result.get('snapshot_sha256') != digest:
+                    raise PolicyDenied('Execution evidence belongs to a different source snapshot')
+                if status == 'passed' and result['success'] is not True:
+                    raise PolicyDenied('A failed execution cannot support a passed criterion')
+        elif row['tool_event_ids']:
+            raise ValueError('Only execution checks may cite tool_event_ids')
+        rows[id_] = {**row, 'criterion': criteria[id_]['text']}
+    missing = [r['id'] for r in expected if r['id'] not in rows]
+    if verdict == 'passed' and (missing or any(r['status'] != 'passed' for r in rows.values())):
+        raise PolicyDenied('Every required criterion must pass with evidence. Missing, failed or unverified: '
+                           + ', '.join(missing + [k for k, r in rows.items() if r['status'] != 'passed']))
+    # Failed/unresolved reviewers may stop early without hiding unchecked criteria.
+    for id_ in missing:
+        rows[id_] = {'criterion_id': id_, 'criterion': criteria[id_]['text'], 'status': 'unverified',
+                     'method': 'not_checked', 'rationale': 'No criterion assessment was submitted.',
+                     'evidence': [], 'tool_event_ids': []}
+    if verdict == 'failed' and not any(row['status'] == 'failed' for row in rows.values()):
+        raise PolicyDenied('A failed verdict needs at least one failed criterion with evidence. A rejected report payload is not a source defect: correct and resubmit it. Use unresolved with an unverified criterion if a required check cannot be completed.')
+    if verdict == 'unresolved' and not any(row['status'] == 'unverified' for row in rows.values()):
+        raise PolicyDenied('An unresolved verdict needs an unverified criterion. If all checks pass, finish any host-required executions and submit passed; if a criterion fails, report failed.')
+    return [rows[r['id']] for r in expected]
+
+
+def report_covers_contract(task, report):
+    if task.validation_version == 0:
+        return True
+    expected = requirements(task)
+    checks = report.get('criterion_checks', [])
+    return (report.get('validation_contract_sha256') == contract_hash(task)
+            and len(checks) == len(expected)
+            and [r.get('criterion_id') for r in checks] == [r['id'] for r in expected]
+            and all(r.get('status') == 'passed' for r in checks))

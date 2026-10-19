@@ -1,0 +1,473 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const token = document.querySelector('meta[name="aawf-session"]').content;
+const activeStates = new Set(['starting', 'running', 'stopping']);
+let selectedRun = null, selectedAgent = null, current = null, tab = 'timeline';
+let liveReady = false, submitting = false, polling = false, runs = [], ticks = 0;
+let renderKey = '', historyKey = '', pendingStart = null;
+let projectFiles = null, filesLoading = false;
+let pendingResume = null, sandboxReady = false;
+const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'required-files', 'mode', 'fixed-subtasks', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
+function savePreferences() {
+  try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
+}
+function capabilityNote() {
+  $('capability-note').textContent = $('python-sandbox').checked ? 'Python build mode · isolated tests + independent review' : 'File editing only · cannot execute tests';
+}
+try {
+  const saved = JSON.parse(localStorage.getItem('aawf-form') || '{}');
+  for (const id of preferenceIds) if (id in saved) {
+    if ($(id).type === 'checkbox') $(id).checked = saved[id] === true;
+    else if (typeof saved[id] === 'string') $(id).value = saved[id];
+  }
+} catch (_) {}
+capabilityNote();
+$('fixed-team-fields').hidden = $('mode').value !== 'fixed';
+const welcome = $('content-panel').cloneNode(true);
+const labels = {
+  DASHBOARD_RUN_CREATED: 'Run created in dashboard',
+  TASK_RESUMED: 'Continuing saved work', CHECKPOINT_SAVED: 'Continuation checkpoint saved',
+  TASK_PAUSE_REQUESTED: 'Pause requested', AGENT_PAUSED: 'Agent paused',
+  TASK_STARTED: 'Task started', AGENT_STARTED: 'Lead created', AGENT_SPAWNED: 'Agent joined',
+  AGENT_RUNNING: 'Agent started work', MODEL_REQUESTED: 'Requesting next action',
+  MODEL_BUDGET_WAIT: 'Waiting for in-flight budget to settle',
+  MODEL_COMPLETED: 'Action received', MODEL_FAILED: 'Model response rejected or interrupted',
+  MODEL_RECOVERY_SCHEDULED: 'Recovery scheduled', ACTION_REQUESTED: 'Executing action',
+  ACTION_REJECTED: 'Action needs correction', POLICY_BLOCKED: 'Guardrail blocked an action',
+  ARTIFACT_CREATED: 'Artifact published', MESSAGE_SENT: 'Message sent', MESSAGES_DELIVERED: 'Messages delivered',
+  TOOL_CALLED: 'Tool called', TOOL_COMPLETED: 'Tool returned', VERIFICATION_STARTED: 'Independent review started',
+  VERIFICATION_PASSED: 'Independent review passed', VERIFICATION_FAILED: 'Review found an issue',
+  AGENT_COMPLETED: 'Agent finished', AGENT_CANCELLED: 'Agent stopped', AGENT_FAILED: 'Agent failed',
+  AGENT_BLOCKED: 'Agent reported a blocker', TASK_COMPLETED: 'Run finished', TASK_STOP_REQUESTED: 'Stop requested',
+  SPAWN_DECISION: 'Delegation evaluated', DUPLICATE_PREVENTED: 'Existing work reused',
+  BUDGET_EXHAUSTED: 'Budget boundary reached', BROADCAST_NO_RECIPIENTS: 'Broadcast had no recipients'
+};
+function el(tag, value, className) {
+  const node = document.createElement(tag);
+  if (value !== undefined) node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+const human = value => String(value || '').replaceAll('_', ' ');
+const money = value => '$' + Number(value || 0).toFixed(4);
+function clock(value) {
+  const seconds = Math.floor(value || 0);
+  return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+}
+function status(value) { return el('span', human(value), 'status-pill ' + (value || '')); }
+function error(message) { $('form-error').hidden = !message; $('form-error').textContent = message || ''; }
+function connection(ok) {
+  $('connection-dot').classList.toggle('offline', !ok);
+  $('connection-label').textContent = ok ? 'Connected to your computer' : 'Connection lost · retrying';
+}
+async function api(path, method = 'GET', body) {
+  const response = await fetch(path, {method, headers: {'X-AAWF-Token': token, ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
+    body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store'});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+function controls() {
+  const active = runs.some(r => activeStates.has(r.state)) || (current && activeStates.has(current.state));
+  $('start').disabled = submitting || active || !liveReady;
+  $('demo').disabled = submitting || active;
+  $('stop').hidden = !current || !activeStates.has(current.state);
+  $('stop').disabled = current?.state === 'stopping';
+  $('stop').textContent = current?.state === 'stopping' ? 'Pausing…' : 'Pause run';
+  $('continue').hidden = !current?.can_resume;
+  $('continue').disabled = submitting || active || !liveReady;
+  $('resume-submit').disabled = submitting || active || !liveReady;
+  $('export').hidden = !current || activeStates.has(current.state) || !current.task_id;
+  $('project-zip').hidden = !current || activeStates.has(current.state) || !current.task_id;
+}
+async function config() {
+  const data = await api('/api/config');
+  liveReady = data.live.ready;
+  sandboxReady = data.sandbox.ready;
+  $('python-sandbox').disabled = !data.sandbox.ready;
+  if (!data.sandbox.ready) $('python-sandbox').checked = false;
+  $('sandbox-note').textContent = data.sandbox.message;
+  capabilityNote();
+  $('model-note').textContent = liveReady ? `${data.live.model} · Uses your .env key · Live runs use API credits` : data.live.message;
+  controls();
+}
+async function history() {
+  runs = await api('/api/runs');
+  const key = JSON.stringify(runs) + selectedRun;
+  if (key !== historyKey) {
+    historyKey = key;
+    $('history').replaceChildren();
+    if (!runs.length) $('history').append(el('p', 'Your saved runs will appear here.', 'quiet'));
+    for (const run of runs) {
+      const button = el('button', undefined, 'history-item' + (run.id === selectedRun ? ' selected' : ''));
+      button.type = 'button';
+      button.append(el('strong', run.objective));
+      const meta = el('div', undefined, 'history-meta');
+      meta.append(el('span', human(run.state), 'history-state'), el('span', '·'),
+        el('span', new Date(run.created).toLocaleDateString(undefined, {month: 'short', day: 'numeric'})),
+        el('span', run.kind === 'demo' ? 'scripted demo' : ''));
+      button.append(meta); button.onclick = () => selectRun(run.id); $('history').append(button);
+    }
+  }
+  controls();
+}
+async function selectRun(id) {
+  selectedRun = id; selectedAgent = null; renderKey = ''; current = null;
+  $('resume-form').hidden = true;
+  projectFiles = null;
+  $('run-title').textContent = 'Loading run…';
+  try { await loadSnapshot(); await history(); } catch (e) { error(e.message); }
+}
+async function loadSnapshot() {
+  if (!selectedRun) return;
+  const id = selectedRun;
+  const data = await api('/api/runs/' + id);
+  if (id !== selectedRun) return;
+  current = data;
+  render();
+}
+function nameOf(id) {
+  if (!id) return 'Controller';
+  const agent = current?.agents.find(a => a.id === id);
+  if (!agent) return 'Agent';
+  const sameRole = current.agents.filter(a => a.role === agent.role);
+  return human(agent.role).replace(/^./, c => c.toUpperCase()) + (sameRole.length > 1 ? ' ' + (sameRole.findIndex(a => a.id === id) + 1) : '');
+}
+function renderAgents() {
+  $('agents').replaceChildren();
+  if (!current.agents.length) $('agents').append(el('div', 'Preparing the lead agent…', 'agent-placeholder'));
+  for (const agent of current.agents) {
+    const button = el('button', undefined, `agent-card ${agent.role} ${agent.status}${selectedAgent === agent.id ? ' selected' : ''}`);
+    const top = el('div', undefined, 'agent-top');
+    top.append(el('span', agent.role === 'verifier' ? '✓' : agent.role === 'lead' ? 'L' : 'W', 'agent-avatar'), el('span', human(agent.status), 'agent-state'));
+    button.append(top, el('strong', nameOf(agent.id)), el('p', agent.objective, 'agent-objective'));
+    const latest = current.events.filter(e => e.agent_id === agent.id).at(-1);
+    const activity = latest ? latest.event_type === 'MODEL_COMPLETED' || latest.event_type === 'ACTION_REQUESTED'
+      ? human(latest.payload.action) : labels[latest.event_type] || human(latest.event_type) : 'Waiting to start';
+    button.append(el('div', activity, 'agent-action'));
+    button.title = agent.objective + (agent.parent_id ? '\nReports to ' + nameOf(agent.parent_id) : '');
+    button.setAttribute('aria-pressed', selectedAgent === agent.id ? 'true' : 'false');
+    button.onclick = () => { selectedAgent = selectedAgent === agent.id ? null : agent.id; renderKey = ''; render(); };
+    $('agents').append(button);
+  }
+}
+function render() {
+  if (!current) return;
+  const m = current.metrics, budget = current.budget;
+  const firstLine = current.objective.split('\n')[0];
+  const title = firstLine.length > 180 ? firstLine.slice(0, 177) + '…' : firstLine;
+  $('run-title').textContent = title;
+  $('full-goal').hidden = title === current.objective;
+  $('full-goal-text').textContent = current.objective;
+  $('run-status').textContent = human(current.state);
+  $('run-status').className = 'status-pill ' + current.state;
+  $('cost').textContent = money(m.cost);
+  $('cost-detail').textContent = `${money(budget.max_external_cost)} limit · ${money(m.reserved_cost)} reserved`;
+  $('cost-meter').style.width = Math.min(100, budget.max_external_cost ? 100 * (m.cost + m.reserved_cost) / budget.max_external_cost : 0) + '%';
+  $('tokens').textContent = m.tokens.toLocaleString();
+  $('token-detail').textContent = `${Number(budget.max_tokens || 0).toLocaleString()} limit · ${m.reserved_tokens.toLocaleString()} reserved`;
+  $('agent-count').textContent = current.agents.length;
+  const activeCount = current.agents.filter(a => ['pending', 'running'].includes(a.status)).length;
+  $('agent-detail').textContent = `${activeCount} active · ${budget.max_agents || '—'} lifetime slots`;
+  $('elapsed').textContent = clock(m.elapsed);
+  $('elapsed-detail').textContent = m.requests_in_flight ? `${m.requests_in_flight} model request${m.requests_in_flight === 1 ? '' : 's'} in flight` : `${m.tool_calls} tool calls`;
+  $('audit').textContent = current.integrity === true ? 'Audit chain intact · Verification reviews evidence; it does not guarantee correctness.' : current.integrity === false ? 'Audit integrity check failed.' : 'Recording actions in the audit log · Refreshes every second';
+  $('run-directory').textContent = human(current.execution_mode) + ' · ' + (current.task_context?.python_sandbox ? 'Python build mode' : 'File editing only') + ' · Saved locally: ' + current.directory;
+  $('notice').hidden = !(current.error || m.uncertain_calls || current.kind === 'demo' || ['cancelled','paused'].includes(current.state));
+  $('notice').textContent = current.error || (m.uncertain_calls ? `${m.uncertain_calls} request(s) had unknown usage. Their full reservations were charged conservatively.` :
+    current.kind === 'demo' ? 'SCRIPTED DEMO · This illustrates coordination with a deterministic provider. No API calls or charges.' :
+    current.state === 'paused' ? 'Paused with work and accounting saved. Choose Continue run to adjust total limits and carry on.' :
+    current.state === 'cancelled' ? 'Stopped. Saved artifacts and accounting are preserved. A request already accepted by the provider may still finish remotely.' : '');
+  controls();
+  const key = JSON.stringify([current.event_count, current.state, current.agents, current.artifacts.length, selectedAgent, tab, $('search').value]);
+  if (key === renderKey) return;
+  renderKey = key;
+  renderAgents(); renderPanel();
+}
+function detailsPayload(parent, payload, id) {
+  const details = el('details'); details.dataset.detailId = id;
+  details.append(el('summary', 'Inspect details'), el('pre', JSON.stringify(payload, null, 2), 'json'));
+  parent.append(details);
+}
+function eventDescription(event) {
+  const p = event.payload;
+  if (p.message) return p.message;
+  if (p.error) return p.error;
+  if (p.action) return human(p.action);
+  if (p.tool) return p.tool;
+  if (p.record) return p.record.title || p.record.summary || p.record.message || p.record.objective || '';
+  if (event.event_type === 'MODEL_REQUESTED') return `${p.reserved_tokens.toLocaleString()} tokens reserved${p.recovery_attempt ? ' · recovery attempt ' + p.recovery_attempt : ''}`;
+  return '';
+}
+function renderPanel() {
+  const panel = $('content-panel');
+  const open = new Set([...panel.querySelectorAll('details[open]')].map(n => n.dataset.detailId));
+  const position = panel.scrollTop;
+  const follow = panel.scrollHeight - position - panel.clientHeight < 70;
+  panel.replaceChildren();
+  $('timeline-count').textContent = current.event_count;
+  for (const type of ['messages', 'artifacts', 'verification']) $(type + '-count').textContent = current[type].length;
+  $('clear-filter').hidden = !selectedAgent || ['result','files','report'].includes(tab);
+  $('view-note').textContent = selectedAgent ? nameOf(selectedAgent) : tab === 'timeline' && current.event_count > 200 ? 'Latest 200 events · full history in export' : 'Updates automatically';
+  const query = $('search').value.toLowerCase();
+  const matches = item => (!query || JSON.stringify(item).toLowerCase().includes(query)) && (!selectedAgent ||
+    (item.agent_id || item.author || item.from) === selectedAgent || item.to === selectedAgent);
+  if (tab === 'timeline') {
+    const started = new Date(current.created).getTime();
+    for (const e of current.events.filter(matches)) {
+      const item = el('details', undefined, 'event' + (/FAILED|BLOCKED|REJECTED|EXHAUSTED/.test(e.event_type) ? ' warn' : ''));
+      item.dataset.detailId = e.event_id;
+      const summary = el('summary'); const title = el('span', labels[e.event_type] || human(e.event_type), 'event-title');
+      title.append(el('span', String(eventDescription(e)).slice(0, 250), 'event-description'));
+      summary.append(el('span', clock(Math.max(0, (new Date(e.timestamp).getTime() - started) / 1000)), 'event-time'),
+        el('span', undefined, 'event-dot'), title, el('span', nameOf(e.agent_id), 'event-who'));
+      item.append(summary, el('pre', JSON.stringify(e.payload, null, 2), 'json')); panel.append(item);
+    }
+  } else if (tab === 'messages') {
+    for (const message of current.messages.filter(matches)) {
+      const item = el('article', undefined, 'record');
+      item.append(el('h3', `${nameOf(message.from)} → ${nameOf(message.to)}`), el('div', `${message.type} · ${message.priority} priority`, 'record-meta'),
+        el('div', message.message, 'record-content')); detailsPayload(item, message, message.id); panel.append(item);
+    }
+  } else if (tab === 'artifacts') {
+    for (const artifact of current.artifacts.filter(matches)) panel.append(artifactCard(artifact));
+  } else if (tab === 'verification') {
+    for (const report of current.verification.filter(matches)) {
+      const item = el('article', undefined, 'record'); const target = current.artifacts.find(a => a.id === report.artifact_id);
+      item.append(status(report.verdict), el('h3', target?.title || 'Artifact review'), el('div', `${nameOf(report.author)} · ${report.evidence.length} evidence reference(s)`, 'record-meta'));
+      const findings = el('ul'); for (const finding of report.findings) findings.append(el('li', finding)); item.append(findings);
+      item.append(el('h4', 'Acceptance checklist'));
+      if (!report.criterion_checks?.length) item.append(el('p', 'Unverified: no requirement checklist was recorded for this review.', 'quiet'));
+      for (const check of report.criterion_checks || []) {
+        const row = el('div', undefined, 'record');
+        row.append(status(check.status), el('strong', check.criterion_id), el('p', check.criterion),
+          el('p', check.rationale), el('p', check.method === 'execution' ? 'Executed sandbox check' : check.method === 'inspection' ? 'Inspection · reviewer judgment' : 'Not checked', 'quiet'),
+          el('p', 'Evidence: ' + (check.evidence.join(', ') || 'None'), 'quiet'));
+        if (check.tool_event_ids.length) row.append(el('p', 'Execution events: ' + check.tool_event_ids.join(', '), 'quiet'));
+        item.append(row);
+      }
+      detailsPayload(item, report, report.id); panel.append(item);
+    }
+  } else if (tab === 'files') {
+    if (activeStates.has(current.state)) {
+      panel.append(el('p', 'Source files will be available here when the run stops.', 'quiet'));
+    } else if (!projectFiles) {
+      panel.append(el('p', 'Loading project files…', 'quiet'));
+      loadProjectFiles();
+    } else if (projectFiles.error) {
+      panel.append(el('p', projectFiles.error, 'quiet'));
+    } else {
+      panel.append(el('p', 'Download project ZIP to copy the saved source, tests and README. Files created only during sandbox execution are discarded.', 'quiet'));
+      panel.append(el('p', projectFiles.directory, 'workspace-note'));
+      panel.append(el('p', projectFiles.note, 'quiet'));
+      if (!projectFiles.files.length) panel.append(el('p', 'No source files were saved. Published artifacts are shown in the Artifacts tab.', 'quiet'));
+      for (const file of projectFiles.files.filter(f => !query || f.path.toLowerCase().includes(query))) {
+        const item = el('article', undefined, 'record');
+        item.append(el('h3', file.path), el('div', file.bytes.toLocaleString() + ' bytes', 'record-meta'));
+        detailsPayload(item, file, file.path); panel.append(item);
+      }
+      detailsPayload(panel, {snapshot_sha256: projectFiles.snapshot_sha256}, 'source-hash');
+    }
+  } else if (tab === 'report') {
+    $('view-note').textContent = 'Full run · all agents · saved findings';
+    if (activeStates.has(current.state)) {
+      panel.append(el('p', 'The readable report will be available when the run stops, including any partial results.', 'quiet'));
+    } else {
+      const runId = selectedRun;
+      const actions = el('div', undefined, 'report-actions');
+      const frame = el('iframe'); frame.title = 'Readable run report'; frame.className = 'readable-report'; frame.setAttribute('sandbox', '');
+      for (const [label, format] of [['Save HTML report', 'html'], ['Save Markdown', 'md'], ['Open report in new tab', 'open']]) {
+        const button = el('button', label, 'button demo'); button.type = 'button';
+        button.onclick = () => downloadReport(runId, format);
+        actions.append(button);
+      }
+      panel.append(actions, frame);
+      fetchReport(runId, 'html').then(content => { if (frame.isConnected) frame.srcdoc = content; })
+        .catch(e => { if (frame.isConnected) frame.replaceWith(el('p', e.message, 'quiet')); });
+    }
+  } else if (tab === 'result') {
+    if (current.result) {
+      const result = current.result;
+      panel.append(el('p', result.answer_or_artifact.summary, 'result-summary'), status(result.verified ? 'independently verified' : 'not independently verified'));
+      for (const artifact of result.answer_or_artifact.artifacts || []) panel.append(artifactCard(artifact));
+      if (result.open_questions.length) {
+        const box = el('article', undefined, 'record'); box.append(el('h3', 'Unresolved issues'));
+        const list = el('ul'); for (const question of result.open_questions) list.append(el('li', question)); box.append(list); panel.append(box);
+      }
+      detailsPayload(panel, result, 'result-json');
+    }
+  }
+  if (!panel.children.length) panel.append(el('div', tab === 'result' ? 'The final result appears when the run finishes.' : selectedAgent || query ? 'No entries match this filter.' : `No ${tab === 'timeline' ? 'events' : tab} yet.`, 'empty'));
+  for (const detail of panel.querySelectorAll('details')) if (open.has(detail.dataset.detailId)) detail.open = true;
+  panel.scrollTop = tab === 'timeline' && follow ? panel.scrollHeight : position;
+}
+function artifactCard(artifact) {
+  const item = el('article', undefined, 'record');
+  item.append(el('h3', artifact.title), el('div', `${nameOf(artifact.author)} · ${artifact.type}`, 'record-meta'));
+  item.append(el(typeof artifact.content === 'string' ? 'div' : 'pre', typeof artifact.content === 'string' ? artifact.content : JSON.stringify(artifact.content, null, 2),
+    typeof artifact.content === 'string' ? 'record-content' : 'json'));
+  detailsPayload(item, artifact, artifact.id); return item;
+}
+function settings() {
+  const numeric = id => Number($(id).value);
+  return {kind: 'live', objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+    mode: $('mode').value, fixed_subtasks: $('mode').value === 'fixed' ? $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean) : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
+    required_files: $('required-files').value.split('\n').map(s => s.trim()).filter(Boolean),
+    budget: {max_external_cost: numeric('max-cost'), max_agents: numeric('max-agents'), max_wall_time: numeric('timeout'),
+      max_tokens: numeric('max-tokens'), max_output_tokens: numeric('max-output'), max_steps_per_agent: numeric('max-steps'), max_action_retries: numeric('retries')}};
+}
+async function startRun(kind) {
+  error(''); submitting = true; controls();
+  const data = kind === 'demo' ? {kind: 'demo'} : settings();
+  // Keep the same identifier if a response is lost and the user retries unchanged settings.
+  const signature = JSON.stringify(data);
+  if (!pendingStart || pendingStart.signature !== signature) pendingStart = {signature, id: crypto.randomUUID()};
+  data.request_id = pendingStart.id;
+  try {
+    const response = await api('/api/runs', 'POST', data);
+    pendingStart = null;
+    tab = 'timeline'; setTab(tab); await selectRun(response.id);
+  } catch (e) { error(e.message); }
+  finally { submitting = false; controls(); }
+}
+function setTab(next) {
+  if (next !== tab) $('content-panel').scrollTop = 0;
+  tab = next; renderKey = '';
+  for (const button of document.querySelectorAll('[data-tab]')) {
+    const selected = button.dataset.tab === tab;
+    button.classList.toggle('active', selected); button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
+  }
+  $('content-panel').setAttribute('aria-labelledby', 'tab-' + tab);
+  $('search').placeholder = `Filter ${tab === 'result' ? 'activity' : tab}…`;
+  $('search').hidden = ['result','report'].includes(tab);
+  $('clear-filter').hidden = !selectedAgent || ['result','files','report'].includes(tab);
+  if (current) render(); else $('content-panel').replaceChildren(...[...welcome.childNodes].map(n => n.cloneNode(true)));
+}
+$('goal-form').onsubmit = e => { e.preventDefault(); startRun('live'); };
+$('goal-form').addEventListener('change', () => { capabilityNote(); savePreferences(); });
+$('goal-form').addEventListener('input', savePreferences);
+const resumeFields = {
+  max_external_cost: ['Total budget · USD', 0, 100, .01], max_tokens: ['Total tokens', 1, 2000000, 1],
+  max_wall_time: ['Total active seconds', 1, 3600, 1], max_steps_per_agent: ['Total turns / agent', 1, 200, 1],
+  max_agents: ['Lifetime agent slots', 1, 32, 1], max_tool_calls: ['Total tool calls', 1, 1000, 1],
+  max_output_tokens: ['Output tokens / call', 1, 32768, 1], max_action_retries: ['Malformed-response retries', 0, 5, 1]
+};
+$('continue').onclick = () => {
+  if (!current) return;
+  $('resume-form').hidden = false; $('resume-error').hidden = true;
+  $('resume-spent').textContent = `Already used: ${money(current.metrics.cost)} · ${current.metrics.tokens.toLocaleString()} tokens · ${clock(current.metrics.elapsed)} active time.`;
+  $('resume-limits').replaceChildren();
+  for (const [key, [label, min, max, step]] of Object.entries(resumeFields)) {
+    const field = el('div'), input = el('input'), caption = el('label', label);
+    input.id = 'resume-' + key; input.type = 'number'; input.min = min; input.max = max; input.step = step;
+    input.value = current.budget[key]; input.required = true; caption.htmlFor = input.id;
+    field.append(caption, input); $('resume-limits').append(field);
+  }
+  $('resume-python').checked = !!current.task_context?.python_sandbox;
+  $('resume-python').disabled = !sandboxReady || !!current.task_context?.python_sandbox;
+  $('resume-note').value = ''; $('resume-max_external_cost').focus();
+};
+$('resume-cancel').onclick = () => { $('resume-form').hidden = true; };
+$('resume-form').onsubmit = async e => {
+  e.preventDefault(); if (!current || submitting) return;
+  const data = {budget: Object.fromEntries(Object.keys(resumeFields).map(key => [key, Number($('resume-' + key).value)])),
+                python_sandbox: $('resume-python').checked, note: $('resume-note').value};
+  const signature = JSON.stringify([current.id, data]);
+  if (!pendingResume || pendingResume.signature !== signature) pendingResume = {signature, id: crypto.randomUUID()};
+  data.request_id = pendingResume.id; submitting = true; controls(); $('resume-error').hidden = true;
+  try {
+    const response = await api('/api/runs/' + current.id + '/resume', 'POST', data);
+    pendingResume = null; await selectRun(response.id); await history();
+  } catch (e) { $('resume-error').textContent = e.message; $('resume-error').hidden = false; }
+  finally { submitting = false; controls(); }
+};
+$('demo').onclick = () => startRun('demo');
+$('stop').onclick = async () => {
+  if (!current) return;
+  $('stop').disabled = true;
+  try { await api('/api/runs/' + current.id + '/stop', 'POST', {}); await loadSnapshot(); await history(); }
+  catch (e) { error(e.message); controls(); }
+};
+$('refresh-history').onclick = async () => { try { await config(); await history(); error(''); } catch (e) { error(e.message); } };
+$('search').oninput = () => { renderKey = ''; render(); };
+$('clear-filter').onclick = () => { selectedAgent = null; renderKey = ''; render(); };
+$('mode').onchange = () => { $('fixed-team-fields').hidden = $('mode').value !== 'fixed'; if ($('mode').value === 'single') $('max-agents').value = 1; else if (Number($('max-agents').value) < 2) $('max-agents').value = 5; };
+$('python-sandbox').onchange = () => {
+  const usePreset = $('python-sandbox').checked && Number($('max-output').value) === 2048;
+  if (usePreset) $('max-output').value = 8192;
+  $('build-limits-note').hidden = !$('python-sandbox').checked || Number($('max-output').value) !== 8192;
+};
+$('max-output').oninput = () => { $('build-limits-note').hidden = true; };
+const tabs = [...document.querySelectorAll('[data-tab]')];
+for (const button of tabs) {
+  button.onclick = () => setTab(button.dataset.tab);
+  button.onkeydown = e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault(); const index = tabs.indexOf(button);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].focus(); setTab(tabs[next].dataset.tab);
+  };
+}
+$('export').onclick = async () => {
+  try {
+    const response = await fetch('/api/runs/' + selectedRun + '/export', {headers: {'X-AAWF-Token': token}});
+    if (!response.ok) throw new Error('Trace export is not ready');
+    const url = URL.createObjectURL(await response.blob()); const link = el('a'); link.href = url; link.download = 'aawf-trace.html'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (e) { error(e.message); }
+};
+async function loadProjectFiles() {
+  if (filesLoading) return;
+  const id = selectedRun; filesLoading = true;
+  try {
+    const data = await api('/api/runs/' + id + '/files');
+    if (id === selectedRun) projectFiles = data;
+  } catch(e) { if (id === selectedRun) projectFiles = {error:e.message}; }
+  finally { filesLoading = false; renderKey = ''; render(); }
+}
+$('project-zip').onclick = async () => {
+  try {
+    const response = await fetch('/api/runs/' + selectedRun + '/project.zip', {headers:{'X-AAWF-Token':token}});
+    if (!response.ok) throw new Error('Project download is unavailable; check the Files tab.');
+    const url = URL.createObjectURL(await response.blob()); const link = el('a');
+    link.href = url; link.download = 'aawf-project.zip'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch(e) { error(e.message); }
+};
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    await loadSnapshot();
+    if (++ticks % 5 === 0) await history();
+    connection(true);
+  } catch (e) { connection(false); }
+  finally { polling = false; }
+}
+(async () => {
+  try {
+    await config(); await history(); connection(true);
+    const active = runs.find(r => activeStates.has(r.state));
+    if (active) await selectRun(active.id);
+  } catch (e) { connection(false); error(e.message); }
+  setInterval(poll, 1000);
+})();
+
+async function fetchReport(runId, format) {
+  const response = await fetch('/api/runs/' + runId + '/report.' + format, {headers: {'X-AAWF-Token': token}});
+  if (!response.ok) throw new Error('The report is unavailable. Wait for the run to stop, or reload the dashboard.');
+  return response.text();
+}
+async function downloadReport(runId, format) {
+  // Reserve the tab during the click so the async download is not a popup.
+  const popup = format === 'open' ? window.open('about:blank', '_blank') : null;
+  if (popup) popup.opener = null;
+  try {
+    const extension = format === 'md' ? 'md' : 'html';
+    const content = await fetchReport(runId, extension);
+    const url = URL.createObjectURL(new Blob([content], {type: extension === 'md' ? 'text/markdown' : 'text/html'}));
+    if (popup) popup.location.replace(url);
+    else { const link = el('a'); link.href = url; link.download = 'aawf-report.' + extension; link.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { if (popup) popup.close(); error(e.message); }
+}

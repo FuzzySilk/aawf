@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aawf"
+version = "0.1.0"
+description = "Adaptive Agentic Work Framework: bounded, observable agent collaboration"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+aawf = "aawf.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aawf*"]
+
+[tool.setuptools.package-data]
+aawf = ["viewer.html", "web/*.html", "web/*.css", "web/*.js"]

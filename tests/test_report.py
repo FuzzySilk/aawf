@@ -1,0 +1,94 @@
+import copy
+from html.parser import HTMLParser
+from pathlib import Path
+import tempfile
+import unittest
+
+from aawf.report import markdown_html, report_html, report_markdown
+from aawf.store import Store
+from aawf.trace import export_trace, render_trace
+
+
+class Tags(HTMLParser):
+    def __init__(self, text):
+        super().__init__()
+        self.tags = []
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+
+class ReportTests(unittest.TestCase):
+    def setUp(self):
+        self.artifact = dict(id="final", author="lead", title="Decision", content="Recommend rollback.\n\n| Rate | Value |\n|---|---|\n| Drain | 30 |")
+        self.data = dict(task_id="task", integrity=True,
+            events=[dict(event_type="TASK_STARTED", payload=dict(objective="Investigate an incident"))],
+            agents=[dict(id="lead", role="lead", status="completed", summary="Integrated the findings"),
+                    dict(id="worker", role="worker", status="completed", summary="Calculated capacity"),
+                    dict(id="reviewer", role="verifier", status="completed", summary="Reviewed arithmetic")],
+            artifacts=[self.artifact, dict(id="work", author="worker", title="Calculation", content={"drain_rate": 30, "assumptions": ["Capacity returns"]})],
+            results=[dict(status="completed", verified=True, answer_or_artifact=dict(summary="Approval needed before rollback", artifacts=[self.artifact]),
+                          cost=dict(total_tokens=3000, external_cost=.12, uncertain_calls=1, tool_calls=0), elapsed_time=12.5,
+                          verification_summary=[dict(author="reviewer", verdict="passed", artifact_id="final", findings=["Arithmetic matches"])] )])
+
+    def test_all_contributions_final_decision_cost_and_verification(self):
+        markdown = report_markdown(self.data)
+        for phrase in ["Approval needed", "Recommend rollback", "Calculated capacity", "Reviewed arithmetic", "Arithmetic matches", "**Drain rate**", "$0.120000", "3,000", "Capacity returns"]:
+            self.assertIn(phrase, markdown)
+        self.assertEqual(markdown.count("Recommend rollback"), 1)
+        self.assertIn("<table>", report_html(self.data))
+        self.assertIn("<strong>Drain rate</strong>", report_html(self.data))
+        self.assertNotIn('"drain_rate":', markdown)
+        self.assertIn("not proof that an action was executed", markdown)
+
+    def test_paused_failed_and_absent_results_are_not_finished(self):
+        for state in ["paused", "blocked", "failed"]:
+            data = copy.deepcopy(self.data)
+            data["results"][0].update(status=state, verified=False, open_questions=["Resolve the blocker"])
+            report = report_markdown(data)
+            self.assertIn("Partial results", report)
+            self.assertIn("Resolve the blocker", report)
+            self.assertNotIn("## Final deliverable", report)
+            self.assertIn("Not recorded as passed", report)
+        self.data["results"] = []
+        self.assertIn("No final summary was recorded", report_markdown(self.data))
+        self.assertIn("Calculated capacity", report_markdown(self.data))
+
+    def test_no_active_model_html_and_template_tokens_are_not_replaced(self):
+        attack = '<script>alert(1)</script><img src=x onerror=alert(1)> __AAWF_DATA__ __AAWF_REPORT__'
+        self.artifact["content"] = attack + '\n\n[click](javascript:alert(1))\n\n```html\n</code><script>bad</script>\n```'
+        html = report_html(self.data)
+        self.assertNotIn('<script>', html)
+        self.assertNotIn('<img', html)
+        self.assertFalse(any(tag in {"img", "script", "iframe"} for tag, _ in Tags(html).tags))
+        self.assertTrue(all(attrs.get("href", "").startswith("#") for tag, attrs in Tags(html).tags if tag == "a"))
+        trace = render_trace(self.data)
+        frames = [attrs for tag, attrs in Tags(trace).tags if tag == "iframe"]
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]["sandbox"], "")
+        self.assertEqual(frames[0]["srcdoc"], html)
+        self.assertIn('__AAWF_DATA__ __AAWF_REPORT__', html)
+
+    def test_export_companions_task_isolation_and_unchanged_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "trace.sqlite")
+            try:
+                store.event("a", "TASK_STARTED", {"objective": "First task"})
+                store.event("b", "TASK_STARTED", {"objective": "Other task secret"})
+                before = store.events()
+                export_trace(store, "a", Path(tmp) / "trace.html")
+                for filename in ["trace.html", "trace-report.html", "trace-report.md"]:
+                    text = (Path(tmp) / filename).read_text(encoding="utf-8")
+                    self.assertIn("First task", text)
+                    self.assertNotIn("Other task secret", text)
+                self.assertEqual(before, store.events())
+                self.assertTrue(store.verify_integrity())
+            finally:
+                store.close()
+
+    def test_markdown_lists_quotes_code_and_hostile_attributes(self):
+        html = markdown_html('# Title\n\n1. First\n2. Second\n\n- **Point**\n\n> Quote\n\n```\nprint("hi")\n```\n\n<img src=x>')
+        for tag in ['<h1 id="title">', '<ol>', '<ul>', '<strong>', '<blockquote>', '<pre><code>']:
+            self.assertIn(tag, html)
+        self.assertIn('&lt;img src=x&gt;', html)

@@ -1,0 +1,193 @@
+"""Resume settled checkpoints, never replay an interrupted tool invocation.
+
+This deliberately rejects unclean/crashed runs. Safe recovery of ambiguous
+external actions is a separate feature, not something to infer from a trace.
+"""
+import copy
+from dataclasses import asdict
+
+from .budgets import Account, Ledger, BudgetExceeded
+from .models import Agent, Budget, Features, Task
+
+SAFE_TOOLS = {'read_file', 'write_file', 'edit_file', 'list_files', 'run_python', 'run_tests', 'run_check'}
+
+
+def task_from_dict(value):
+    value = copy.deepcopy(value)
+    value.setdefault('validation_version', 0)  # Do not silently reinterpret historical reviews.
+    value['budget'] = Budget(**value['budget'])
+    value['features'] = Features(**value['features'])
+    return Task(**value)
+
+
+def save_checkpoint(controller, result):
+    state = {'id': controller.id, 'version': 1, 'task': asdict(controller.task),
+             'root_id': controller.root_id, 'agents': [asdict(a) for a in controller.agents.values()],
+             'mailboxes': controller.mailboxes, 'pending_messages': controller._pending_messages,
+             'accounts': {k: asdict(v) for k, v in controller.ledger.accounts.items()},
+             'tool_calls': controller.ledger.tool_calls, 'uncertain_calls': controller.ledger.uncertain_calls,
+             'overrun': controller.ledger.overrun, 'elapsed': result.elapsed_time, 'status': result.status}
+    controller.store.put(controller.id, 'checkpoint', state, 'CHECKPOINT_SAVED')
+
+
+def load_checkpoint(store, task_id):
+    if not store.verify_integrity():
+        raise ValueError('Audit integrity check failed; continuation is disabled')
+    events = store.events(task_id)
+    if not events:
+        raise ValueError('No saved task')
+    if events[-1]['event_type'] == 'CHECKPOINT_SAVED':
+        state = events[-1]['payload']['record']
+        if state.get('version') != 1:
+            raise ValueError('Unsupported checkpoint version')
+    elif events[-1]['event_type'] == 'TASK_COMPLETED':
+        state = _import_legacy(store, task_id, events)
+    else:
+        raise ValueError('This run did not stop cleanly. Automatic continuation is disabled because an action outcome may be unknown')
+    if state['status'] == 'completed':
+        raise ValueError('This task is already completed')
+    if state['overrun']:
+        raise ValueError('Provider usage exceeded its reservation; reconcile that accounting failure before continuing')
+    if any(a['reserved_tokens'] or abs(a['reserved_cost']) > 1e-9 for a in state['accounts'].values()):
+        raise ValueError('Unsettled reservations prevent continuation')
+    pending = {}
+    for e in events:
+        if e['event_type'] == 'TOOL_CALLED':
+            pending[e['agent_id']] = e['payload']['tool']
+        elif e['event_type'] == 'TOOL_COMPLETED':
+            pending.pop(e['agent_id'], None)
+        elif e['event_type'] == 'TOOL_FAILED':
+            name = pending.pop(e['agent_id'], None)
+            if name not in SAFE_TOOLS:
+                raise ValueError('An external tool failed with a potentially unknown outcome; automatic continuation is disabled')
+    if pending:
+        raise ValueError('An unfinished tool invocation prevents automatic continuation')
+    return copy.deepcopy(state)
+
+
+def restore_controller(controller, state, budget, *, python_sandbox=None, note=''):
+    """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
+    old = Budget(**state['task']['budget'])
+    if python_sandbox and not {'run_python', 'run_tests'}.issubset(controller.tools.names()):
+        raise ValueError('The Python execution tools are unavailable')
+    cumulative = {'max_agents', 'max_agent_depth', 'max_tokens', 'max_tool_calls',
+                  'max_wall_time', 'max_external_cost', 'max_steps_per_agent'}
+    if any(getattr(budget, k) < getattr(old, k) for k in cumulative):
+        raise ValueError('Continuation limits are cumulative totals and cannot be reduced')
+    if budget.max_wall_time <= state['elapsed']:
+        raise ValueError('Increase the total time allowance before continuing')
+    task = copy.deepcopy(state['task'])
+    task['budget'] = asdict(budget)
+    if python_sandbox is not None:
+        if task['context'].get('python_sandbox') and not python_sandbox:
+            raise ValueError('Cannot remove the Python verification requirement during continuation')
+        task['context']['python_sandbox'] = python_sandbox
+    controller.task = task_from_dict(task)
+    controller.id = state['id']
+    controller.root_id = state['root_id']
+    controller.ledger = Ledger(budget)
+    token_delta = budget.max_tokens - old.max_tokens
+    cost_delta = budget.max_external_cost - old.max_external_cost
+    for id_, data in state['accounts'].items():
+        account = Account(**data)
+        account.token_limit += token_delta
+        account.cost_limit += cost_delta
+        controller.ledger.accounts[id_] = account
+    controller.ledger.tool_calls = state['tool_calls']
+    controller.ledger.uncertain_calls = state['uncertain_calls']
+    controller.ledger.overrun = state['overrun']
+    controller.mailboxes = copy.deepcopy(state['mailboxes'])
+    controller._pending_messages = copy.deepcopy(state.get('pending_messages', {}))
+    cancelled_branches = {id_ for e in controller.store.events(controller.id) if e['event_type'] == 'BRANCH_CANCELLED' for id_ in e['payload']['agents']}
+    for data in state['agents']:
+        agent = Agent(**data)
+        if not set(agent.tools).issubset(controller.tools.names()):
+            raise ValueError('A saved tool capability is unavailable in the current host')
+        if agent.status != 'completed' and agent.id not in cancelled_branches:
+            agent.status = 'pending'
+            if python_sandbox:
+                # The only new tools selectable by the GUI are this fixed sandbox
+                # capabilities. Existing restrictions otherwise remain intact.
+                additions = [n for n in ('run_python', 'run_tests', 'run_check') if n in controller.tools.names()]
+                agent.tools = tuple(dict.fromkeys([*agent.tools, *additions]))
+            agent.last_result = {'continuation': True, 'previous_result': agent.last_result,
+                                 'previous_stop_reason': agent.summary,
+                                 'host_note': note,
+                                 'instruction': 'Continue from saved files and artifacts. Prior actions are already executed; do not replay them. Use the currently listed tools. Inspect current source before revising.'}
+        controller.agents[agent.id] = agent
+    root = controller.agents[controller.root_id]
+    if root.turns_used >= budget.max_steps_per_agent:
+        raise ValueError('Increase the total turns per agent before continuing')
+    remaining_tokens, remaining_cost = controller.ledger.remaining(root.id)
+    if remaining_tokens <= 0 or (remaining_cost <= 0 and budget.max_external_cost > 0):
+        raise ValueError('Increase the exhausted total token or cost limit before continuing')
+    controller._elapsed_before = state['elapsed']
+    controller._resuming = True
+    return controller
+
+
+def _import_legacy(store, task_id, events):
+    """Upgrade a clean pre-checkpoint GUI run with reconstructible child limits."""
+    task = next(e['payload'] for e in events if e['event_type'] == 'TASK_STARTED')
+    agents = store.records(task_id, 'agent')
+    if any(a['role'] not in {'lead', 'verifier'} for a in agents):
+        raise ValueError('This older run has worker budget limits that were not checkpointed; its files remain available, but exact continuation is unavailable')
+    ledger = Ledger(Budget(**task['budget']))
+    reservations, histories, pending_actions, turns, mailboxes = {}, {}, {}, {}, {}
+    def finish(id_, result):
+        action = pending_actions.pop(id_, None)
+        if action:
+            histories[id_].append({'action': action, 'result': result})
+    for e in events:
+        id_, p, kind = e['agent_id'], e['payload'], e['event_type']
+        if kind in {'AGENT_STARTED', 'AGENT_SPAWNED'}:
+            a = p['record']
+            ledger.add(a['id'], a['parent_id'])
+            histories[a['id']], mailboxes[a['id']], turns[a['id']] = [], [], 0
+        elif kind == 'MODEL_REQUESTED':
+            reservations[id_] = ledger.reserve(id_, p['reserved_tokens'], p['reserved_cost'])
+            turns[id_] += 1
+        elif kind in {'MODEL_COMPLETED', 'MODEL_FAILED'}:
+            cost = p['cost'] if kind == 'MODEL_COMPLETED' else e['tool_cost']
+            try:
+                ledger.settle(reservations.pop(id_), e['token_cost'], cost, uncertain=p.get('usage_uncertain', False))
+            except BudgetExceeded:
+                pass  # Keep the accounted overrun; load_checkpoint rejects it.
+        elif kind == 'TOOL_CALLED':
+            ledger.count_tool()
+            charge = ledger.reserve(id_, cost=e['tool_cost'])
+            ledger.settle(charge, 0, e['tool_cost'])
+        elif kind == 'ACTION_REQUESTED':
+            finish(id_, {'note': 'Legacy action result was not persisted; inspect saved state rather than replaying the action'})
+            pending_actions[id_] = p['action']
+        elif kind == 'TOOL_COMPLETED':
+            finish(id_, p['result'])
+        elif kind in {'POLICY_BLOCKED', 'ACTION_REJECTED'}:
+            finish(id_, p)
+        elif kind == 'ARTIFACT_CREATED':
+            finish(id_, p['record'])
+        elif kind == 'VERIFICATION_STARTED':
+            finish(id_, {'agent_id': p['verifier_id']})
+        elif kind == 'MESSAGE_SENT':
+            message = p['record']
+            mailboxes[message['to']].append(message)
+        elif kind == 'MESSAGES_DELIVERED':
+            mailboxes[id_] = [m for m in mailboxes[id_] if m['id'] not in p['ids']]
+    for id_ in list(pending_actions):
+        finish(id_, {'note': 'Inspect saved state before continuing this legacy run'})
+    if reservations:
+        raise ValueError('Legacy run has unsettled API usage')
+    result = store.records(task_id, 'result')[-1]
+    root_id = next(a['id'] for a in agents if a['parent_id'] is None)
+    totals = ledger.totals(root_id)
+    if totals['total_tokens'] != result['cost']['total_tokens'] or abs(totals['external_cost'] - result['cost']['external_cost']) > 1e-8:
+        raise ValueError('Legacy usage could not be reconciled with its saved result')
+    for a in agents:
+        a['turns_used'] = turns[a['id']]
+        a['history'] = histories[a['id']][-8:]
+        a['last_result'] = a['history'][-1]['result'] if a['history'] else None
+    return {'id': task_id, 'version': 1, 'task': task, 'root_id': root_id,
+            'agents': agents, 'mailboxes': mailboxes, 'pending_messages': {},
+            'accounts': {k: asdict(v) for k, v in ledger.accounts.items()},
+            'tool_calls': ledger.tool_calls, 'uncertain_calls': ledger.uncertain_calls,
+            'overrun': ledger.overrun, 'elapsed': result['elapsed_time'], 'status': result['status']}

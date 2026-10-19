@@ -1,0 +1,107 @@
+"""Serializable contracts. Provider output never controls runtime policy."""
+from dataclasses import asdict, dataclass, field
+import math
+from typing import Any
+
+
+def positive(value: float, name: str, zero: bool = False) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or (value < 0 if zero else value <= 0):
+        raise ValueError(f"{name} must be finite and {'nonnegative' if zero else 'positive'}")
+
+
+@dataclass(frozen=True)
+class Budget:
+    max_agents: int = 5  # Lifetime count, including lead and verifiers.
+    max_agent_depth: int = 2
+    max_tokens: int = 200_000
+    max_tool_calls: int = 100
+    max_wall_time: float = 120
+    max_external_cost: float = 5.0
+    max_steps_per_agent: int = 60
+    max_output_tokens: int = 2048
+    max_action_retries: int = 2  # Additional attempts; also consume ordinary agent steps.
+
+    def __post_init__(self):
+        for name, value in asdict(self).items():
+            positive(value, name, zero=name in {"max_agent_depth", "max_external_cost", "max_tool_calls", "max_action_retries"})
+            if name not in {"max_wall_time", "max_external_cost"} and not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer")
+        if self.max_action_retries > 5:
+            raise ValueError("max_action_retries must be between 0 and 5")
+
+
+@dataclass(frozen=True)
+class Features:
+    mode: str = "adaptive"  # single | fixed | adaptive
+    peer_messaging: bool = True
+    shared_workspace: bool = True
+    context_forking: bool = True
+    verification: bool = True
+    agent_visibility: bool = True
+
+    def __post_init__(self):
+        if self.mode not in {"single", "fixed", "adaptive"}:
+            raise ValueError("Unknown execution mode")
+
+
+@dataclass(frozen=True)
+class Task:
+    objective: str
+    acceptance_criteria: tuple[str, ...] = ()
+    constraints: tuple[str, ...] = ()
+    context: dict[str, Any] = field(default_factory=dict)
+    budget: Budget = field(default_factory=Budget)
+    features: Features = field(default_factory=Features)
+    require_verification: bool = True
+    fixed_subtasks: tuple[str, ...] = ()
+    validation_version: int = 1  # 0 only for historical tasks / explicit legacy fixtures.
+
+    def __post_init__(self):
+        if not self.objective.strip():
+            raise ValueError("Task objective cannot be empty")
+        if type(self.validation_version) is not int or self.validation_version not in (0, 1):
+            raise ValueError("Unsupported validation version")
+        for values in (self.acceptance_criteria, self.constraints):
+            if not isinstance(values, (list, tuple)) or len(values) > 50 or any(not isinstance(v, str) or not v.strip() for v in values):
+                raise ValueError("Acceptance criteria and constraints need at most 50 nonempty strings each")
+        if self.require_verification and (not self.features.verification or self.features.mode == "single"):
+            raise ValueError("Independent verification requires a verifier slot and verification enabled")
+        if self.features.mode == "fixed" and not self.fixed_subtasks:
+            raise ValueError("Fixed mode requires explicit fixed_subtasks for a reproducible baseline")
+
+
+@dataclass
+class Agent:
+    id: str
+    task_id: str
+    parent_id: str | None
+    objective: str
+    role: str
+    depth: int
+    tools: tuple[str, ...]
+    snapshot: dict[str, Any]
+    status: str = "pending"
+    steps: int = 0
+    last_result: Any = None
+    history: list[dict[str, Any]] = field(default_factory=list)
+    summary: str = ""
+    verification_target: str | None = None
+    turns_used: int = 0
+
+
+@dataclass(frozen=True)
+class TaskResult:
+    task_id: str
+    status: str
+    answer_or_artifact: Any
+    verified: bool
+    confidence: float | None
+    evidence: list[str]
+    open_questions: list[str]
+    agents_used: int
+    cost: dict[str, Any]
+    elapsed_time: float
+    verification_summary: list[dict[str, Any]]
+
+    def to_dict(self):
+        return asdict(self)

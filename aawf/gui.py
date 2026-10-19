@@ -1,0 +1,621 @@
+"""Loopback-only task dashboard. The controller remains the sole action authority.
+
+HTTP threads only read snapshots. All controller/SQLite writes happen on one
+dedicated asyncio thread. Browser requests cannot select plugins, keys or paths.
+"""
+import asyncio
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import socket
+import threading
+import webbrowser
+from argparse import Namespace
+from contextlib import closing
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from .benchmarks import ScriptedProvider, builtin_cases
+from .config import openai_settings
+from .evaluation import make_task
+from .models import Budget, Features, Task
+from .providers import OpenAIProvider, REASONING_EFFORTS
+from .runtime import Controller
+from .store import Store
+from .tools import FileWorkspace, PolicyDenied, Registry
+from .trace import export_trace
+from .sandbox import DockerPython, sandbox_status, source_snapshot, source_zip, enable_program_workflow, validate_required_files
+from .continuation import load_checkpoint, restore_controller
+
+DEFAULT_BUDGET = asdict(Budget(max_external_cost=1, max_wall_time=300))
+ACTIVE = {"starting", "running", "stopping"}
+
+
+class BusyError(ValueError):
+    pass
+
+
+class RunSettingsError(ValueError):
+    """Fixed host-authored guidance safe to show in the browser."""
+
+
+def check_execution_request(task):
+    text = (task.objective + ' ' + ' '.join(task.acceptance_criteria)).lower()
+    # A preflight hint for explicit Python test-execution requests, not a
+    # permissions inference: the host never silently grants execution tools.
+    explicit = ('tests in the sandbox' in text or 'tests pass against the final saved source' in text)
+    if explicit and not task.context.get('python_sandbox'):
+        raise RunSettingsError('This task explicitly requires test execution. Enable “Build & test a Python program” before starting or continuing; file-only mode cannot execute those tests.')
+
+
+def validate_request(data):
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "reasoning_effort", "python_sandbox", "required_files"}:
+        raise ValueError("Unrecognized run settings")
+    request_id = data.get("request_id", "")
+    if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
+        raise ValueError("A valid request identifier is required")
+    kind = data.get("kind", "live")
+    if kind not in ("live", "demo"):
+        raise ValueError("Choose a live run or the scripted demo")
+    if kind == "demo":
+        return request_id, kind, None, None
+    goal = data.get("objective")
+    if not isinstance(goal, str) or not goal.strip() or len(goal) > 16000:
+        raise ValueError("Enter a goal of 1 to 16000 characters")
+    acceptance = data.get("acceptance", [])
+    if not isinstance(acceptance, list) or len(acceptance) > 50 or any(not isinstance(x, str) or not x.strip() or len(x) > 2000 for x in acceptance):
+        raise ValueError("Use up to 50 nonempty acceptance criteria, at most 2000 characters each")
+    raw = data.get("budget", {})
+    if not isinstance(raw, dict) or set(raw) - set(DEFAULT_BUDGET):
+        raise ValueError("Unrecognized budget settings")
+    budget = Budget(**{**DEFAULT_BUDGET, **raw})
+    ceilings = {"max_agents": 32, "max_agent_depth": 5, "max_tokens": 2_000_000,
+                "max_tool_calls": 1000, "max_wall_time": 3600, "max_external_cost": 100,
+                "max_steps_per_agent": 200, "max_output_tokens": 32768}
+    if any(getattr(budget, key) > cap for key, cap in ceilings.items()):
+        raise ValueError("A dashboard limit is too large; use the CLI for larger workloads")
+    mode = data.get("mode", "adaptive")
+    if mode not in ("adaptive", "single", "fixed"):
+        raise ValueError("Choose adaptive, fixed-team or single-agent mode")
+    subtasks = data.get('fixed_subtasks', [])
+    if not isinstance(subtasks, list) or any(not isinstance(s, str) or not s.strip() or len(s) > 8000 for s in subtasks):
+        raise RunSettingsError('Each worker assignment must be nonempty text, up to 8,000 characters')
+    if mode == 'fixed':
+        if not subtasks or len(subtasks) + 2 > budget.max_agents or budget.max_agent_depth < 1:
+            raise RunSettingsError('Fixed teams need at least one worker assignment, depth of at least one, and slots for every worker plus the lead and a final verifier')
+    elif subtasks:
+        raise RunSettingsError('Worker assignments require fixed-team mode')
+    if mode == "adaptive" and budget.max_agents < 2:
+        raise ValueError("Adaptive mode needs at least two lifetime slots, including its verifier")
+    effort = data.get("reasoning_effort") or None
+    if effort is not None and effort not in REASONING_EFFORTS:
+        raise ValueError("Unknown reasoning effort")
+    python_sandbox = data.get("python_sandbox", False)
+    if not isinstance(python_sandbox, bool):
+        raise ValueError("Python sandbox must be enabled or disabled")
+    required_files = validate_required_files(data.get('required_files', []))
+    if required_files and not python_sandbox:
+        raise ValueError("Required output files require Python build mode")
+    task = Task(goal.strip(), tuple(x.strip() for x in acceptance), budget=budget,
+                context={"python_sandbox": python_sandbox, "required_files": required_files},
+                features=Features(mode=mode, verification=mode != "single"), require_verification=mode != "single",
+                fixed_subtasks=tuple(s.strip() for s in subtasks))
+    return request_id, kind, task, effort
+
+
+@dataclass
+class Run:
+    id: str
+    directory: Path
+    task_id: str | None = None
+    objective: str = ""
+    state: str = "starting"
+    created: str = ""
+    kind: str = "saved"
+    error: str | None = None
+    controller: Controller | None = None
+    future: object = None
+    sandbox_image: str | None = None
+
+
+class Dashboard:
+    def __init__(self, runs_dir, env_file=None, *, settings_loader=None, live_factory=OpenAIProvider, demo_delay=.4, sandbox_probe=sandbox_status):
+        self.root = Path(runs_dir).absolute()
+        FileWorkspace(self.root)  # Reject symlink/reparse ancestors before resolving.
+        self.root = self.root.resolve()
+        self.load_settings = settings_loader or (lambda: openai_settings(Namespace(
+            env_file=env_file, model=None, input_price=None, output_price=None, reasoning_effort=None)))
+        self.live_factory = live_factory
+        self.demo_delay = demo_delay
+        self.sandbox_probe = sandbox_probe
+        self.runs = {}
+        self.requests = {}
+        self.lock = threading.RLock()
+        self.closed = False
+        self.loop = asyncio.new_event_loop()
+        self.thread = threading.Thread(target=self._loop, name="aawf-dashboard", daemon=True)
+        self.thread.start()
+
+    def _loop(self):
+        asyncio.set_event_loop(self.loop)
+        try:
+            self.loop.run_forever()
+        finally:
+            self.loop.run_until_complete(self.loop.shutdown_asyncgens())
+            self.loop.run_until_complete(self.loop.shutdown_default_executor())
+            self.loop.close()
+
+    def configuration(self):
+        try:
+            settings = self.load_settings()
+            public = {"ready": True, "model": settings["model"],
+                      "reasoning_effort": settings.get("reasoning_effort"),
+                      "input_price": settings["input_price"], "output_price": settings["output_price"]}
+        except (ValueError, OSError):
+            public = {"ready": False, "message": "Live configuration needs attention. Check OPENAI_API_KEY, AAWF_MODEL and prices in .env. The demo works without a key."}
+        sandbox = self.sandbox_probe()
+        return {"live": public, "budget": DEFAULT_BUDGET, "runs_directory": str(self.root),
+                "sandbox": {k: sandbox[k] for k in ("ready", "message")}}
+
+    def start(self, data):
+        request_id, kind, task, effort = validate_request(data)
+        with self.lock:
+            if self.closed:
+                raise BusyError("Dashboard is shutting down")
+            if request_id in self.requests:
+                return self.requests[request_id]  # Repeated HTTP request never pays twice.
+            if any(r.state in ACTIVE for r in self.runs.values()):
+                raise BusyError("A run is already active. Stop it or wait for it to finish")
+            settings = None
+            sandbox = None
+            if kind == "live":
+                check_execution_request(task)
+                settings = self.load_settings()
+                if task.context.get("python_sandbox"):
+                    sandbox = self.sandbox_probe()
+                    if not sandbox["ready"]:
+                        raise ValueError(sandbox["message"])
+                if effort is not None:
+                    settings = {**settings, "reasoning_effort": effort}
+            id_ = "gui_" + uuid4().hex
+            run = Run(id_, self.root / id_, objective=task.objective if task else "Scripted parallel research demo",
+                      created=datetime.now(timezone.utc).isoformat(), kind=kind,
+                      sandbox_image=sandbox["image_id"] if sandbox else None)
+            self.runs[id_] = run
+            self.requests[request_id] = id_
+            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings), self.loop)
+            return id_
+
+    def resume(self, id_, data):
+        if not isinstance(data, dict) or set(data) - {'request_id', 'budget', 'python_sandbox', 'reasoning_effort', 'note'}:
+            raise RunSettingsError('Use the continuation form to choose total limits and capabilities')
+        with self.lock:
+            if self.closed:
+                raise BusyError('Dashboard is shutting down')
+            key = data.get('request_id', '')
+            if not isinstance(key, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', key):
+                raise RunSettingsError('A valid continuation request identifier is required')
+            if key in self.requests:
+                if self.requests[key] != id_:
+                    raise RunSettingsError('Request identifier was already used for another run')
+                return id_
+            run = self.runs.get(id_)
+            if run is None:
+                raise KeyError('Unknown run')
+            if any(r.state in ACTIVE for r in self.runs.values()):
+                raise BusyError('Pause the active run before continuing another')
+            if run.kind == 'demo':
+                raise RunSettingsError('Continuation currently supports live file/Python tasks, not scripted demos')
+            with closing(self._database(run.directory)):
+                pass  # Validate the discovered directory and database path.
+            store = Store(run.directory / 'trace.sqlite')
+            try:
+                state = load_checkpoint(store, run.task_id)
+                if not isinstance(data.get('budget', {}), dict):
+                    raise RunSettingsError('Budget must contain total limits')
+                request = {'request_id': key, 'objective': state['task']['objective'],
+                           'acceptance': state['task']['acceptance_criteria'],
+                           'mode': state['task']['features']['mode'],
+                           'fixed_subtasks': state['task'].get('fixed_subtasks', []),
+                           'required_files': state['task']['context'].get('required_files', []),
+                           'budget': {**state['task']['budget'], **data.get('budget', {})},
+                           'python_sandbox': data.get('python_sandbox', state['task']['context'].get('python_sandbox', False)),
+                           'reasoning_effort': data.get('reasoning_effort')}
+                _, _, task, effort = validate_request(request)
+                check_execution_request(task)
+                note = data.get('note', '')
+                if not isinstance(note, str) or len(note) > 4000:
+                    raise RunSettingsError('Keep the continuation note under 4,000 characters')
+                try:
+                    settings = self.load_settings()
+                except (ValueError, OSError):
+                    raise RunSettingsError('Check the local .env model, key and pricing configuration') from None
+                if effort is not None:
+                    settings = {**settings, 'reasoning_effort': effort}
+                image_id = None
+                workspace = FileWorkspace(run.directory / 'files')
+                capabilities = workspace.tools()
+                if task.context.get('python_sandbox'):
+                    sandbox = self.sandbox_probe()
+                    if not sandbox['ready']:
+                        raise RunSettingsError(sandbox['message'])
+                    image_id = sandbox['image_id']
+                    capabilities += DockerPython(workspace, image_id).tools()
+                # Preflight all restore constraints before accepting/paying.
+                probe = Controller(task, None, store, Registry(capabilities))
+                restore_controller(probe, state, task.budget, python_sandbox=task.context.get('python_sandbox'), note=note)
+            except ValueError as exc:
+                raise RunSettingsError(str(exc)) from None
+            finally:
+                store.close()
+            run.sandbox_image, run.state, run.error, run.controller = image_id, 'starting', None, None
+            self.requests[key] = id_
+            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, state, note), self.loop)
+            return id_
+
+    async def _execute(self, run, task, settings, continuation=None, note=''):
+        store = None
+        try:
+            if continuation is None:
+                run.directory.mkdir()
+            store = Store(run.directory / "trace.sqlite")
+            if run.kind == "demo":
+                case = builtin_cases()[0]
+                task = make_task(case)
+                base = ScriptedProvider()
+                delay = self.demo_delay
+
+                class AnimatedDemo:
+                    def estimate(self, context, max_output_tokens):
+                        return base.estimate(context, max_output_tokens)
+
+                    async def next(self, context, max_output_tokens):
+                        await asyncio.sleep(delay)
+                        return await base.next(context, max_output_tokens)
+
+                provider = AnimatedDemo()
+                registry = Registry(case.tools())
+            else:
+                provider = self.live_factory(**settings)
+                workspace = FileWorkspace(run.directory / "files")
+                capabilities = workspace.tools()
+                if run.sandbox_image:
+                    capabilities += DockerPython(workspace, run.sandbox_image).tools()
+                registry = Registry(capabilities)
+            controller = Controller(task, provider, store, registry)
+            if continuation:
+                restore_controller(controller, continuation, task.budget, python_sandbox=task.context.get('python_sandbox'), note=note)
+            if run.sandbox_image:
+                enable_program_workflow(controller, workspace)
+            if not continuation:
+                controller.emit("DASHBOARD_RUN_CREATED", {"kind": run.kind})
+            with self.lock:
+                run.controller, run.task_id, run.objective = controller, controller.id, task.objective
+                stop = run.state == "stopping"
+                if not stop:
+                    run.state = "running"
+            if stop:
+                self.loop.call_soon(controller.request_pause)
+            result = await controller.run()
+            (run.directory / "result.json").write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
+            export_trace(store, controller.id, run.directory / "trace.html")
+            with self.lock:
+                run.state = result.status
+        except Exception:
+            # Do not reflect plugin exceptions or environment values into HTTP.
+            with self.lock:
+                run.error = "Run could not finish. Inspect its saved trace and local configuration."
+                run.state = "failed"
+        finally:
+            if store:
+                store.close()
+
+    def stop(self, id_):
+        with self.lock:
+            run = self.runs.get(id_)
+            if run is None:
+                raise KeyError("Unknown run")
+            if run.state not in ACTIVE:
+                return False
+            run.state = "stopping"
+            if run.controller:
+                self.loop.call_soon_threadsafe(run.controller.request_pause)
+            return True
+
+    def _database(self, directory):
+        # Only discovered direct children, never user-supplied filesystem paths.
+        if directory.parent != self.root:
+            raise ValueError("Run is outside the configured directory")
+        db = directory / "trace.sqlite"
+        try:
+            FileWorkspace._reject_link(directory)
+            FileWorkspace._reject_link(db)
+        except PolicyDenied as exc:
+            raise ValueError("Linked run databases are not allowed") from exc
+        if not db.is_file() or db.stat().st_nlink != 1:
+            raise ValueError("Run database is unavailable")
+        return sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)
+
+    def history(self):
+        # Include CLI runs, including separate tasks appended to the same database.
+        with self.lock:
+            known = {(r.directory, r.task_id) for r in self.runs.values()}
+        for directory in sorted(self.root.iterdir(), key=lambda p: p.name):
+            if not directory.is_dir():
+                continue
+            try:
+                with closing(self._database(directory)) as db:
+                    rows = db.execute("SELECT task_id,body FROM records WHERE kind='result' ORDER BY seq DESC LIMIT 100").fetchall()
+                    for task_id, body in rows:
+                        if (directory, task_id) in known:
+                            continue
+                        result = json.loads(body)
+                        events = [json.loads(row[0]) for row in db.execute("SELECT body FROM events WHERE task_id=? ORDER BY seq LIMIT 4", (task_id,))]
+                        start = next((event for event in events if event["event_type"] == "TASK_STARTED"), None)
+                        kind = next((event["payload"].get("kind", "saved") for event in events if event["event_type"] == "DASHBOARD_RUN_CREATED"), "saved")
+                        if not start:
+                            continue
+                        id_ = "saved_" + hashlib.sha256((directory.name + task_id).encode()).hexdigest()[:24]
+                        with self.lock:
+                            self.runs.setdefault(id_, Run(id_, directory, task_id, start["payload"]["objective"],
+                                result["status"], start["timestamp"], kind=kind))
+                        known.add((directory, task_id))
+            except (ValueError, OSError, sqlite3.Error, KeyError, TypeError):
+                continue
+        with self.lock:
+            return [{"id": r.id, "objective": r.objective[:160], "state": r.state,
+                     "created": r.created, "kind": r.kind} for r in sorted(self.runs.values(), key=lambda r: r.created, reverse=True)[:150]]
+
+    def snapshot(self, id_):
+        with self.lock:
+            run = self.runs.get(id_)
+            if run is None:
+                raise KeyError("Unknown run")
+            info = {"id": run.id, "objective": run.objective, "state": run.state, "created": run.created,
+                    "kind": run.kind, "error": run.error, "directory": str(run.directory), "task_id": run.task_id}
+        events, latest, integrity = [], {}, None
+        if run.task_id:
+            try:
+                with closing(self._database(run.directory)) as db:
+                    db.execute("BEGIN")  # Events and records come from one consistent snapshot.
+                    events = [json.loads(row[0]) for row in db.execute("SELECT body FROM events WHERE task_id=? ORDER BY seq", (run.task_id,))]
+                    for kind, key, body in db.execute("SELECT kind,id,body FROM records WHERE task_id=? ORDER BY seq", (run.task_id,)):
+                        latest[kind, key] = json.loads(body)
+                    if info["state"] not in ACTIVE:
+                        integrity = True
+                        previous = "0" * 64
+                        for body, prev, digest in db.execute("SELECT body,previous_hash,hash FROM events ORDER BY seq"):
+                            integrity &= prev == previous and hashlib.sha256((previous + body).encode()).hexdigest() == digest
+                            previous = digest
+            except (ValueError, OSError, sqlite3.Error):
+                info["error"] = "Trace is not available yet; retry shortly."
+        records = lambda kind: [value for (k, _), value in latest.items() if k == kind]
+        results = records("result")
+        result = results[-1] if results and info['state'] not in ACTIVE else None
+        reservations, tokens, cost, uncertain, tools = {}, 0, 0, 0, 0
+        for e in events:
+            p, kind = e["payload"], e["event_type"]
+            if kind == "MODEL_REQUESTED":
+                reservations[e["agent_id"]] = p
+            elif kind in {"MODEL_COMPLETED", "MODEL_FAILED"}:
+                reservations.pop(e["agent_id"], None)
+                tokens += e["token_cost"]
+                cost += p.get("cost", 0) if kind == "MODEL_COMPLETED" else e["tool_cost"]
+                uncertain += int(p.get("usage_uncertain", False))
+            elif kind == "TOOL_CALLED":
+                cost += e["tool_cost"]
+                tools += 1
+        started = next((e for e in events if e["event_type"] == "TASK_STARTED"), None)
+        resumed = next((e for e in reversed(events) if e['event_type'] == 'TASK_RESUMED'), None)
+        task = resumed['payload']['task'] if resumed else started['payload'] if started else {}
+        segment_start = resumed or started
+        elapsed = result['elapsed_time'] if result else (resumed['payload']['elapsed_before'] if resumed else 0) + max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(segment_start['timestamp'] if segment_start else info['created'])).total_seconds())
+        can_resume = (info['state'] not in ACTIVE and info['state'] != 'completed' and info['kind'] != 'demo'
+                      and integrity is True and bool(events) and events[-1]['event_type'] in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'})
+        info.update(agents=records("agent"), artifacts=records("artifact"), messages=records("message"),
+                    verification=records("verification"), claims=records("claim"), result=result,
+                    events=events[-200:], event_count=len(events), integrity=integrity,
+                    budget=task.get('budget', {}), task_context=task.get('context', {}), execution_mode=task.get('features', {}).get('mode'), can_resume=can_resume,
+                    metrics={"tokens": tokens, "cost": cost, "uncertain_calls": uncertain, "tool_calls": tools,
+                             "reserved_cost": sum(p["reserved_cost"] for p in reservations.values()),
+                             "reserved_tokens": sum(p["reserved_tokens"] for p in reservations.values()),
+                             "elapsed": elapsed, "requests_in_flight": len(reservations)})
+        return info
+
+    def export(self, id_):
+        from .trace import render_trace
+        return render_trace(self.report_data(id_))
+
+    def report_data(self, id_):
+        snapshot = self.snapshot(id_)
+        if snapshot["state"] in ACTIVE:
+            raise BusyError("Wait for the run to stop before exporting")
+        # Export the selected task, not another task sharing the same database.
+        return {"task_id": snapshot["task_id"], "events": self._all_events(id_),
+            "agents": snapshot["agents"], "artifacts": snapshot["artifacts"], "claims": snapshot["claims"],
+            "verification": snapshot["verification"],
+            "results": [snapshot["result"]] if snapshot["result"] else [], "integrity": snapshot["integrity"]}
+
+    def report(self, id_, markdown=False):
+        from .report import report_html, report_markdown
+        data = self.report_data(id_)
+        return report_markdown(data) if markdown else report_html(data)
+
+    def project_files(self, id_, archive=False):
+        with self.lock:
+            run = self.runs.get(id_)
+            if run is None:
+                raise KeyError("Unknown run")
+            if run.state in ACTIVE:
+                raise BusyError("Wait for the run to finish before downloading its files")
+        if run.directory.parent != self.root:
+            raise ValueError("Run is outside the configured directory")
+        if archive:
+            return source_zip(run.directory / "files")
+        _, manifest, digest = source_snapshot(run.directory / "files")
+        return {"files": manifest, "snapshot_sha256": digest, "directory": str(run.directory / "files"),
+                "note": "Current saved source files. CLI runs sharing one directory may have overwritten files from older tasks."}
+
+    def _all_events(self, id_):
+        run = self.runs[id_]
+        with closing(self._database(run.directory)) as db:
+            return [json.loads(row[0]) for row in db.execute("SELECT body FROM events WHERE task_id=? ORDER BY seq", (run.task_id,))]
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            active = [r for r in self.runs.values() if r.state in ACTIVE]
+        for run in active:
+            self.stop(run.id)
+        try:
+            for run in active:
+                if run.future:
+                    run.future.result(timeout=35)
+        finally:
+            self.loop.call_soon_threadsafe(self.loop.stop)
+            self.thread.join(timeout=35)
+
+
+def make_server(dashboard, port=8765):
+    token = secrets.token_urlsafe(32)
+    assets = Path(__file__).with_name("web")
+
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(10)
+
+        def log_message(self, format, *args):
+            pass  # Goals, headers and response bodies never go to HTTP logs.
+
+        def send(self, status, value, content_type="application/json; charset=utf-8", download=False):
+            body = value if isinstance(value, bytes) else json.dumps(value, allow_nan=False).encode() if content_type.startswith("application/json") else value.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+            if download:
+                filename = download if isinstance(download, str) else ("aawf-project.zip" if content_type == "application/zip" else "aawf-trace.html")
+                self.send_header("Content-Disposition", 'attachment; filename="' + filename + '"')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def allowed(self, api=False):
+            hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
+            host = self.headers.get("Host", "")
+            origin = self.headers.get("Origin")
+            if host not in hosts or (origin and origin != "http://" + host):
+                self.send(403, {"error": "Only same-origin loopback requests are allowed"})
+                return False
+            if api and not secrets.compare_digest(self.headers.get("X-AAWF-Token", ""), token):
+                self.send(403, {"error": "Reload the dashboard to establish a local session"})
+                return False
+            return True
+
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            if not self.allowed(path.startswith("/api/")):
+                return
+            try:
+                if path == "/":
+                    self.send(200, (assets / "index.html").read_text(encoding="utf-8").replace("__SESSION_TOKEN__", token), "text/html; charset=utf-8")
+                elif path in ("/app.js", "/app.css"):
+                    self.send(200, (assets / path[1:]).read_text(encoding="utf-8"), "text/javascript; charset=utf-8" if path.endswith(".js") else "text/css; charset=utf-8")
+                elif path == "/api/config":
+                    self.send(200, dashboard.configuration())
+                elif path == "/api/runs":
+                    self.send(200, dashboard.history())
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+", path):
+                    self.send(200, dashboard.snapshot(path.rsplit("/", 1)[1]))
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/export", path):
+                    self.send(200, dashboard.export(path.split("/")[3]), "text/html; charset=utf-8", download=True)
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/report\.(html|md)", path):
+                    markdown = path.endswith(".md")
+                    self.send(200, dashboard.report(path.split("/")[3], markdown=markdown),
+                              "text/markdown; charset=utf-8" if markdown else "text/html; charset=utf-8",
+                              download="aawf-report.md" if markdown else "aawf-report.html")
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/files", path):
+                    self.send(200, dashboard.project_files(path.split("/")[3]))
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/project.zip", path):
+                    self.send(200, dashboard.project_files(path.split("/")[3], archive=True), "application/zip", download=True)
+                else:
+                    self.send(404, {"error": "Not found"})
+            except KeyError:
+                self.send(404, {"error": "Run not found"})
+            except BusyError as exc:
+                self.send(409, {"error": str(exc)})
+            except (OSError, ValueError, PolicyDenied, sqlite3.Error):
+                self.send(500, {"error": "Unable to read the saved run"})
+
+        def do_POST(self):
+            if not self.allowed(api=True):
+                return
+            path = urlsplit(self.path).path
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 100_000 or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                    raise ValueError("Send a JSON request under 100 KB")
+                data = json.loads(self.rfile.read(length))
+                if path == "/api/runs":
+                    self.send(202, {"id": dashboard.start(data)})
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/stop", path):
+                    self.send(200, {"stopping": dashboard.stop(path.split("/")[3])})
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/resume", path):
+                    self.send(202, {"id": dashboard.resume(path.split('/')[3], data)})
+                else:
+                    self.send(404, {"error": "Not found"})
+            except BusyError as exc:
+                self.send(409, {"error": str(exc)})
+            except KeyError:
+                self.send(404, {"error": "Run not found"})
+            except RunSettingsError as exc:
+                self.send(400, {'error': str(exc)})
+            except (ValueError, TypeError):
+                # Validation errors are host-authored, but JSON decoding errors
+                # can echo input. Keep the HTTP error text fixed.
+                self.send(400, {"error": "Invalid run settings. Check the goal, limits and .env configuration."})
+            except OSError:
+                self.send(500, {"error": "Unable to start or stop the run"})
+
+    class LocalHTTPServer(ThreadingHTTPServer):
+        # Windows SO_REUSEADDR permits multiple listeners on the same port,
+        # allowing a stale dashboard to silently serve requests after restart.
+        allow_reuse_address = os.name != "nt"
+
+        def server_bind(self):
+            if os.name == "nt":
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+    server = LocalHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    return server
+
+
+def serve(runs_dir=Path("runs"), env_file=None, port=8765, open_browser=True):
+    dashboard = Dashboard(runs_dir, env_file)
+    try:
+        server = make_server(dashboard, port)
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print(f"AAWF dashboard: {url}\nPress Ctrl+C to stop the server and any active GUI run.", flush=True)
+        if open_browser:
+            webbrowser.open(url)
+        try:
+            server.serve_forever(poll_interval=.2)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
+    finally:
+        dashboard.close()
+    return 0

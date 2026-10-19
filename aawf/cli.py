@@ -1,0 +1,211 @@
+import argparse
+import asyncio
+import importlib
+import json
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+from .benchmarks import ScriptedProvider, builtin_cases, load_cases
+from .config import openai_settings
+from .evaluation import make_task, run_evaluations
+from .models import Budget, Features, Task
+from .providers import OpenAIProvider, REASONING_EFFORTS
+from .runtime import Controller
+from .smoke import smoke_controller
+from .store import Store
+from .tools import FileWorkspace, Registry
+from .trace import export_trace
+from .sandbox import DockerPython, sandbox_status, enable_program_workflow, validate_required_files
+
+
+def provider_factory(args):
+    if args.provider == "scripted":
+        return ScriptedProvider
+    if args.provider == "openai":
+        settings = openai_settings(args)
+        return lambda: OpenAIProvider(**settings)
+    module, separator, attribute = args.provider.partition(":")
+    if not separator:
+        raise ValueError("Provider must be openai, scripted, or a trusted module:factory")
+    # Host-selected plugins are executable trusted Python, never model-selected.
+    return getattr(importlib.import_module(module), attribute)
+
+
+def add_provider(parser, default):
+    parser.add_argument("--provider", default=default, help="openai, scripted, or trusted module:factory")
+    parser.add_argument("--model")
+    parser.add_argument("--input-price", type=float, help="USD per million input tokens")
+    parser.add_argument("--output-price", type=float, help="USD per million output tokens")
+    parser.add_argument("--env-file", type=Path, help="Settings file (default: .env in the current directory)")
+    parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, help="Optional; must be supported by the selected model. Default: model default")
+
+
+def add_budget(parser):
+    parser.add_argument("--max-agents", type=int, default=5)
+    parser.add_argument("--max-tokens", type=int, default=200_000)
+    parser.add_argument("--max-cost", type=float, default=5)
+    parser.add_argument("--timeout", type=float, default=120)
+    parser.add_argument("--max-steps", type=int, default=60, help="Model turns per agent")
+    parser.add_argument("--max-output-tokens", type=int, default=2048)
+    parser.add_argument("--max-action-retries", type=int, default=2, help="Malformed-response retries (0..5); each consumes budget and an agent step")
+
+
+def budget_from(args):
+    return Budget(max_agents=args.max_agents, max_tokens=args.max_tokens, max_external_cost=args.max_cost,
+                  max_wall_time=args.timeout, max_steps_per_agent=args.max_steps, max_output_tokens=args.max_output_tokens,
+                  max_action_retries=args.max_action_retries)
+
+
+async def execute(args):
+    if args.command == "sandbox-check":
+        state = sandbox_status()
+        print(state["message"])
+        return 0 if state["ready"] else 1
+    if args.command == "smoke":
+        limits = budget_from(args)
+        provider = provider_factory(args)()
+        if args.check_only:
+            print(f"Configuration OK. Model: {provider.model}. API key: configured (hidden).")
+            print(f"Reasoning effort: {provider.reasoning_effort or 'model default'}. Action retries: {limits.max_action_retries}. Model compatibility is checked by the API on live requests.")
+            print(f"No API request sent. Smoke limits: {limits.max_steps_per_agent} turns, ${limits.max_external_cost:.2f}, {limits.max_wall_time:g}s.")
+            return 0
+        args.output.mkdir(parents=True, exist_ok=True)
+        store = Store(args.output / "trace.sqlite")
+        try:
+            controller = smoke_controller(provider, store, limits)
+            print(f"Running live smoke test with {provider.model} (up to {limits.max_steps_per_agent} turns; ${limits.max_external_cost:.2f} budget).", flush=True)
+            result = await controller.run()
+            (args.output / "result.json").write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
+            export_trace(store, result.task_id, args.output / "trace.html")
+            passed = result.status == "completed"
+            print(f"Smoke test {'PASSED' if passed else 'FAILED'}: {result.answer_or_artifact['summary']}")
+            print(f"Tokens: {result.cost['total_tokens']}; accounted cost: ${result.cost['external_cost']:.6f}; uncertain calls: {result.cost['uncertain_calls']}.")
+            if result.cost["uncertain_calls"]:
+                print("Accounting includes reserved tokens/cost for requests with unknown usage; these are not confirmed billed amounts.")
+            print(f"Results: {args.output.resolve()}")
+            if passed:
+                print("Tool invocation, artifact creation, and host-checked completion passed. Independent multi-agent verification was not tested.")
+            else:
+                print("See result.json and trace.html for the failure. Check model access, API billing, and configured limits.")
+            return 0 if passed else 1
+        finally:
+            store.close()
+    if args.command == "eval":
+        report = await run_evaluations(args.output, cases=load_cases(args.manifest) if args.manifest else None,
+                                       provider_factory=provider_factory(args), repetitions=args.repetitions,
+                                       ablations=args.ablations, scaling=args.scaling, budget=budget_from(args), provider_label=args.provider)
+        rows = report["rows"]
+        print(json.dumps({"runs": len(rows), "passed": sum(r["quality"] == 1 for r in rows), "output": str(args.output.resolve()), "provider": args.provider}, indent=2))
+        return 0 if all(r["quality"] == 1 for r in rows) else 1
+    if args.command == "trace":
+        if not args.database.is_file():
+            raise ValueError("Trace database does not exist")
+        store = Store(args.database)
+        try:
+            task_id = args.task or next((e["task_id"] for e in reversed(store.events()) if e["event_type"] == "TASK_STARTED"), None)
+            if not task_id:
+                raise ValueError("No tasks in database")
+            export_trace(store, task_id, args.output)
+            print(args.output.resolve())
+        finally:
+            store.close()
+        return 0
+    args.output.mkdir(parents=True, exist_ok=True)
+    store = Store(args.output / "trace.sqlite")
+    try:
+        if args.command == "demo":
+            case = next(c for c in builtin_cases() if c.name == args.case)
+            features = Features(mode=args.mode, verification=args.mode != "single", peer_messaging=args.mode != "fixed")
+            task = make_task(case, features, budget_from(args))
+            provider = ScriptedProvider()
+            tools = Registry(case.tools())
+        else:
+            if args.provider == "scripted":
+                raise ValueError("The scripted provider only runs fixtures; use demo, eval, or choose a live/custom provider")
+            required_files = validate_required_files(args.required_file)
+            if required_files and not args.python_sandbox:
+                raise ValueError("--required-file requires --python-sandbox")
+            task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context={"python_sandbox": args.python_sandbox, "required_files": required_files},
+                        features=Features(mode="single", verification=False) if args.single else Features(),
+                        require_verification=not args.single)
+            provider = provider_factory(args)()
+            workspace = FileWorkspace(args.output / "files")
+            capabilities = workspace.tools()
+            if args.python_sandbox:
+                state = sandbox_status()
+                if not state["ready"]:
+                    raise ValueError(state["message"])
+                capabilities += DockerPython(workspace, state["image_id"]).tools()
+            tools = Registry(capabilities)
+        controller = Controller(task, provider, store, tools)
+        if args.command == "run" and args.python_sandbox:
+            enable_program_workflow(controller, workspace)
+        result = await controller.run()
+        (args.output / "result.json").write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
+        export_trace(store, result.task_id, args.output / "trace.html")
+        print(json.dumps(result.to_dict(), indent=2))
+        print(f"\nTrace: {(args.output / 'trace.html').resolve()}")
+        return 0 if result.status == "completed" else 1
+    finally:
+        store.close()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="aawf", description="Bounded, observable adaptive agent collaboration")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("sandbox-check", help="Check the local Docker Python sandbox without running generated code")
+    gui = sub.add_parser("gui", help="Open the local goal-entry and live agent dashboard")
+    gui.add_argument("--port", type=int, default=8765)
+    gui.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    gui.add_argument("--env-file", type=Path)
+    gui.add_argument("--no-browser", action="store_true", help="Print the local URL without opening a browser")
+    demo = sub.add_parser("demo", help="Run a credential-free scripted fixture")
+    demo.add_argument("--case", choices=[c.name for c in builtin_cases()], default="parallel_research")
+    demo.add_argument("--mode", choices=["single", "fixed", "adaptive"], default="adaptive")
+    demo.add_argument("--output", type=Path, default=Path("runs/demo"))
+    add_budget(demo)
+    run = sub.add_parser("run", help="Execute an objective using a live or host-installed provider")
+    run.add_argument("objective")
+    run.add_argument("--acceptance", action="append", default=[])
+    run.add_argument("--single", action="store_true", help="Single-agent baseline; independent verification disabled")
+    run.add_argument("--python-sandbox", action="store_true", help="Build a Python program with saved source, README and executed unittest checks in local Docker")
+    run.add_argument("--required-file", action="append", default=[], help="Required output filename in Python build mode (repeat for each file)")
+    run.add_argument("--output", type=Path, default=Path("runs/live"))
+    add_provider(run, "openai")
+    add_budget(run)
+    smoke = sub.add_parser("smoke", help="Run a small live OpenAI task with a host-checked answer")
+    add_provider(smoke, "openai")
+    add_budget(smoke)
+    smoke.set_defaults(max_agents=1, max_tokens=50_000, max_cost=.25, timeout=90, max_steps=6)
+    # This probe specifically validates the shipped OpenAI adapter.
+    smoke.add_argument("--check-only", action="store_true", help="Validate configuration without sending an API request")
+    smoke.add_argument("--output", type=Path, default=Path("runs/smoke"))
+    evaluation = sub.add_parser("eval", help="Compare modes on paired fixtures or a benchmark manifest")
+    evaluation.add_argument("--output", type=Path, default=Path("runs/eval"))
+    evaluation.add_argument("--manifest", type=Path)
+    evaluation.add_argument("--repetitions", type=int, default=1)
+    evaluation.add_argument("--ablations", action="store_true")
+    evaluation.add_argument("--scaling", action="store_true")
+    add_provider(evaluation, "scripted")
+    add_budget(evaluation)
+    trace = sub.add_parser("trace", help="Export one task as a standalone HTML trace")
+    trace.add_argument("database", type=Path)
+    trace.add_argument("--task")
+    trace.add_argument("--output", type=Path, default=Path("runs/trace.html"))
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "gui":
+            from .gui import serve
+            if not 0 <= args.port <= 65535:
+                raise ValueError("Port must be between 0 and 65535")
+            return serve(args.runs_dir, args.env_file, args.port, not args.no_browser)
+        if args.command == "smoke" and args.provider != "openai":
+            raise ValueError("smoke requires --provider openai; use demo for scripted checks")
+        return asyncio.run(execute(args))
+    except KeyboardInterrupt:
+        print("Interrupted", file=sys.stderr)
+        return 130
+    except (ValueError, OSError, ImportError, AttributeError) as exc:
+        print(f"aawf: {exc}", file=sys.stderr)
+        return 2

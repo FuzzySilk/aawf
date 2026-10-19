@@ -1,0 +1,388 @@
+from tests.validation_fixtures import inspection_checks
+import asyncio
+import http.client
+import io
+import json
+import re
+import tempfile
+import threading
+import time
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+from aawf.gui import ACTIVE, BusyError, Dashboard, make_server, validate_request
+from aawf.providers import Usage
+from aawf.tools import PolicyDenied
+
+
+SETTINGS = dict(model="test-model", input_price=1, output_price=2, api_key="test-secret-never-display")
+
+
+class WaitingProvider:
+    def estimate(self, context, max_output_tokens):
+        return Usage(12, 8, .02)
+
+    async def next(self, context, max_output_tokens):
+        await asyncio.sleep(30)
+        raise AssertionError("Test must cancel the pending request")
+
+
+class DashboardTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.dashboard = Dashboard(self.root, settings_loader=lambda: dict(SETTINGS), demo_delay=.01)
+
+    def tearDown(self):
+        self.dashboard.close()
+        self.tmp.cleanup()
+
+    def wait(self, id_, predicate=None):
+        predicate = predicate or (lambda s: s["state"] not in ACTIVE)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            result = self.dashboard.snapshot(id_)
+            if predicate(result):
+                return result
+            time.sleep(.02)
+        self.fail("Run did not reach expected state")
+
+    def test_demo_end_to_end_and_history_survives_restart(self):
+        id_ = self.dashboard.start(dict(request_id="demo-request-1", kind="demo"))
+        result = self.wait(id_)
+        self.assertEqual(result["state"], "completed", result["error"])
+        self.assertTrue(result["result"]["verified"])
+        self.assertTrue(any(a["role"] == "worker" for a in result["agents"]))
+        self.assertTrue(result["messages"])
+        self.assertTrue(result["artifacts"])
+        self.assertTrue(result["verification"])
+        self.assertTrue(result["integrity"])
+        self.assertEqual(result["metrics"]["tokens"], result["result"]["cost"]["total_tokens"])
+        self.assertAlmostEqual(result["metrics"]["cost"], result["result"]["cost"]["external_cost"])
+        self.assertEqual(result["metrics"]["requests_in_flight"], 0)
+        self.assertIn(result["task_id"], self.dashboard.export(id_))
+        self.assertTrue((self.root / id_ / "result.json").is_file())
+        self.assertTrue((self.root / id_ / "trace-report.html").is_file())
+        self.assertTrue((self.root / id_ / "trace-report.md").is_file())
+        self.assertIn("Agent contributions", self.dashboard.report(id_))
+        self.dashboard.close()
+        self.dashboard = Dashboard(self.root, settings_loader=lambda: dict(SETTINGS))
+        saved = self.dashboard.history()
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]["kind"], "demo")
+        restored = self.dashboard.snapshot(saved[0]["id"])
+        self.assertEqual(restored["result"], result["result"])
+        self.assertTrue(restored["integrity"])
+
+    def test_stop_preserves_inflight_accounting_and_settings(self):
+        captured = {}
+        def factory(**settings):
+            captured.update(settings)
+            return WaitingProvider()
+        self.dashboard.live_factory = factory
+        id_ = self.dashboard.start(dict(request_id="live-request-1", objective="Wait for cancellation",
+            reasoning_effort="low", budget={"max_external_cost": .5, "max_tokens": 9000}))
+        pending = self.wait(id_, lambda s: s["metrics"]["requests_in_flight"] == 1)
+        self.assertEqual(pending["metrics"]["reserved_tokens"], 20)
+        with self.assertRaises(BusyError):
+            self.dashboard.report(id_)
+        self.assertEqual(pending["budget"]["max_external_cost"], .5)
+        self.assertEqual(captured["reasoning_effort"], "low")
+        self.assertTrue(self.dashboard.stop(id_))
+        result = self.wait(id_)
+        self.assertEqual(result["state"], "paused")
+        self.assertEqual(result["metrics"]["tokens"], 20)
+        self.assertAlmostEqual(result["metrics"]["cost"], .02)
+        self.assertEqual(result["metrics"]["uncertain_calls"], 1)
+        self.assertEqual(result["metrics"]["reserved_tokens"], 0)
+        self.assertEqual(result["result"]["cost"]["uncertain_calls"], 1)
+        self.assertTrue(result["integrity"])
+        self.assertFalse(self.dashboard.stop(id_))
+        self.assertNotIn(SETTINGS["api_key"], json.dumps(result))
+
+    def test_continue_same_run_after_restart_keeps_usage_and_is_idempotent(self):
+        from aawf import Decision
+        from aawf.gui import RunSettingsError
+        self.dashboard.live_factory = lambda **kw: WaitingProvider()
+        id_ = self.dashboard.start(dict(request_id='pause-resume-1', objective='Wait'))
+        self.wait(id_, lambda s: s['metrics']['requests_in_flight'] == 1)
+        self.dashboard.stop(id_)
+        before = self.wait(id_)
+        self.assertTrue(before['can_resume'])
+        self.dashboard.close()
+        class Blocker(WaitingProvider):
+            async def next(self, context, max_output_tokens):
+                await asyncio.sleep(.05)
+                return Decision('report_blocker', {'reason': 'Input needed'}, Usage(1, 1, .002))
+        self.dashboard = Dashboard(self.root, settings_loader=lambda: dict(SETTINGS), live_factory=lambda **kw: Blocker())
+        id_ = self.dashboard.history()[0]['id']
+        with self.assertRaisesRegex(RunSettingsError, 'cannot be reduced'):
+            self.dashboard.resume(id_, {'request_id':'resume-reduce', 'budget':{'max_tokens':10}})
+        request = {'request_id':'resume-new-total', 'budget':{'max_external_cost':2}}
+        self.assertEqual(self.dashboard.resume(id_, request), id_)
+        self.assertEqual(self.dashboard.resume(id_, request), id_)
+        after = self.wait(id_)
+        self.assertEqual(after['state'], 'blocked', after['error'])
+        self.assertEqual(after['task_id'], before['task_id'])
+        self.assertEqual(after['agents'][0]['id'], before['agents'][0]['id'])
+        self.assertEqual(after['metrics']['tokens'], 22)
+        self.assertAlmostEqual(after['metrics']['cost'], .022)
+        self.assertEqual(after['budget']['max_external_cost'], 2)
+        self.assertEqual(after['metrics']['uncertain_calls'], 1)
+        self.assertEqual(len(self.dashboard.history()), 1)
+
+    def test_explicit_test_execution_requires_build_mode_before_spending(self):
+        from aawf.gui import RunSettingsError
+        with self.assertRaisesRegex(RunSettingsError, 'file-only'):
+            self.dashboard.start({'request_id':'file-mode-test', 'objective':'Build Python. Execute those tests in the sandbox.'})
+        self.assertEqual(self.dashboard.history(), [])
+
+    def test_repeated_start_and_immediate_stop(self):
+        self.dashboard.demo_delay = 2
+        request = dict(request_id="deduplicated-request", kind="demo")
+        id_ = self.dashboard.start(request)
+        self.assertEqual(self.dashboard.start(request), id_)
+        with self.assertRaises(BusyError):
+            self.dashboard.start(dict(request_id="another-request", kind="demo"))
+        with self.assertRaises(BusyError):
+            self.dashboard.export(id_)
+        self.dashboard.stop(id_)
+        result = self.wait(id_)
+        self.assertEqual(result["state"], "paused")
+        self.assertTrue(result["integrity"])
+        self.assertEqual(len(list(self.root.iterdir())), 1)
+        self.assertEqual(self.dashboard.start(request), id_)  # No rerun even after completion.
+
+    def test_configuration_omits_secret_and_demo_needs_no_key(self):
+        self.assertNotIn(SETTINGS["api_key"], json.dumps(self.dashboard.configuration()))
+        def missing():
+            raise ValueError("Bad configuration with sensitive data")
+        self.dashboard.load_settings = missing
+        self.assertFalse(self.dashboard.configuration()["live"]["ready"])
+        self.assertNotIn("sensitive", json.dumps(self.dashboard.configuration()))
+        id_ = self.dashboard.start(dict(request_id="offline-demo", kind="demo"))
+        self.assertEqual(self.wait(id_)["state"], "completed")
+
+    def test_sandbox_is_opt_in_and_unavailable_engine_prevents_paid_run(self):
+        self.dashboard.sandbox_probe = lambda: {"ready": False, "message": "Docker unavailable"}
+        base = dict(request_id="sandbox-request", objective="Create a program")
+        self.assertFalse(validate_request(base)[2].context["python_sandbox"])
+        with self.assertRaises(ValueError):
+            validate_request({**base, "python_sandbox": "yes"})
+        with self.assertRaisesRegex(ValueError, "Docker unavailable"):
+            self.dashboard.start({**base, "python_sandbox": True})
+        self.assertEqual(self.dashboard.runs, {})
+        self.assertFalse(self.dashboard.configuration()["sandbox"]["ready"])
+
+    def test_project_download_excludes_trace_and_environment(self):
+        id_ = self.dashboard.start(dict(request_id="download-demo", kind="demo"))
+        self.wait(id_)
+        folder = self.root / id_ / "files"
+        folder.mkdir()
+        (folder / "app.py").write_text("print('program')")
+        (folder / ".env").write_text("PRIVATE_KEY=do-not-export")
+        manifest = self.dashboard.project_files(id_)
+        self.assertEqual([f["path"] for f in manifest["files"]], ["app.py"])
+        with zipfile.ZipFile(io.BytesIO(self.dashboard.project_files(id_, archive=True))) as archive:
+            self.assertEqual(archive.namelist(), ["app.py"])
+            self.assertEqual(archive.read("app.py"), b"print('program')")
+
+    def test_validation_keeps_host_limits_and_verifier_slots(self):
+        base = dict(request_id="valid-request", objective="A useful goal")
+        for extra in ({"budget": {"max_tokens": True}}, {"budget": {"max_external_cost": float("nan")}},
+                      {"budget": {"max_agents": 1}}, {"budget": {"max_action_retries": 6}},
+                      {"budget": {"max_tokens": 2_000_001}}, {"acceptance": [42]},
+                      {"objective": " "}, {"api_key": "browser-cannot-change-key"},
+                      {"tools": ["shell"]}, {"mode": "unsafe"}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                validate_request({**base, **extra})
+        task = validate_request({**base, "mode": "single", "budget": {"max_agents": 1}})[2]
+        self.assertFalse(task.require_verification)
+        self.assertTrue(validate_request(base)[2].require_verification)
+
+    def test_fixed_team_validation_reserves_lead_and_verifier(self):
+        base = dict(request_id='fixed-validation', objective='Independent modules', mode='fixed', fixed_subtasks=['CSV', 'JSON', 'Logs'])
+        task = validate_request(base)[2]
+        self.assertEqual(task.fixed_subtasks, ('CSV', 'JSON', 'Logs'))
+        self.assertTrue(task.require_verification)
+        for extra in ({'fixed_subtasks': []}, {'fixed_subtasks': ['one'] * 4},
+                      {'fixed_subtasks': [42]}, {'mode': 'adaptive'},
+                      {'budget': {'max_agent_depth': 0}}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                validate_request({**base, **extra})
+
+    def test_fixed_team_five_agents_continue_without_recreating_workers(self):
+        from aawf import Decision
+        class FiveProvider:
+            def estimate(self, context, max_output_tokens):
+                return Usage(10, 10, .02)
+
+            async def next(self, c, max_output_tokens):
+                step, role = c['agent']['step'], c['agent']['role']
+                own = [a['id'] for a in c['artifact_index'] if a['author'] == c['agent']['id']]
+                if role == 'worker':
+                    action, args = ('publish_artifact', {'type':'module', 'title':'Handoff', 'content':'done'}) if step == 0 else ('complete_agent', {'summary':'Subtask done', 'artifacts':own})
+                elif role == 'verifier':
+                    action, args = ('publish_artifact', {'type':'review', 'title':'Checks', 'content':'checked'}) if step == 0 else ('verification_report', {'verdict':'passed', 'findings':['Checked'], 'evidence':own})
+                elif step in (0, 3):
+                    action, args = 'wait', {}
+                elif step == 1:
+                    action, args = 'publish_artifact', {'type':'summary', 'title':'Integrated', 'content':'result'}
+                elif step == 2:
+                    action, args = 'request_verification', {'artifact_id':own[0]}
+                else:
+                    action, args = 'complete_agent', {'summary':'Done', 'artifacts':own}
+                if action == 'verification_report':
+                    args['criterion_checks'] = inspection_checks(c.get('validation_requirements', []), args['evidence'])
+                return Decision(action, args, Usage(1, 1, .002))
+        self.dashboard.live_factory = lambda **kw: FiveProvider()
+        id_ = self.dashboard.start({'request_id':'fixed-five-start', 'objective':'Three independent modules', 'mode':'fixed',
+                                    'fixed_subtasks':['CSV','JSON','Logs'], 'budget':{'max_steps_per_agent':2}})
+        paused = self.wait(id_)
+        self.assertEqual(paused['state'], 'paused')
+        self.assertEqual(len(paused['agents']), 4)
+        old_ids = {a['id'] for a in paused['agents']}
+        self.dashboard.resume(id_, {'request_id':'fixed-five-resume', 'budget':{'max_steps_per_agent':6}})
+        completed = self.wait(id_)
+        self.assertEqual(completed['state'], 'completed', completed.get('result'))
+        self.assertTrue(completed['result']['verified'])
+        self.assertEqual(completed['execution_mode'], 'fixed')
+        self.assertEqual(len(completed['agents']), 5)
+        self.assertTrue(old_ids.issubset({a['id'] for a in completed['agents']}))
+
+    def test_history_skips_linked_and_malformed_databases(self):
+        folder = self.root / "bad"
+        folder.mkdir()
+        (folder / "trace.sqlite").write_text("not a database")
+        self.assertEqual(self.dashboard.history(), [])
+        with patch("aawf.gui.FileWorkspace._reject_link", side_effect=PolicyDenied("link")):
+            self.assertEqual(self.dashboard.history(), [])
+        with self.assertRaises(ValueError):
+            self.dashboard._database(self.root.parent)
+
+    def test_history_and_export_select_correct_task_in_shared_cli_database(self):
+        from aawf.benchmarks import ScriptedProvider, builtin_cases
+        from aawf.evaluation import make_task
+        from aawf.runtime import Controller
+        from aawf.store import Store
+        from aawf.tools import Registry
+        folder = self.root / "cli-demo"
+        folder.mkdir()
+        store = Store(folder / "trace.sqlite")
+        try:
+            case = builtin_cases()[0]
+            for _ in range(2):
+                asyncio.run(Controller(make_task(case), ScriptedProvider(), store, Registry(case.tools())).run())
+        finally:
+            store.close()
+        saved = self.dashboard.history()
+        self.assertEqual(len(saved), 2)
+        snapshots = [self.dashboard.snapshot(item["id"]) for item in saved]
+        self.assertNotEqual(snapshots[0]["task_id"], snapshots[1]["task_id"])
+        for snapshot in snapshots:
+            self.assertTrue(snapshot["integrity"])
+            self.assertTrue(all(e["task_id"] == snapshot["task_id"] for e in snapshot["events"]))
+            other = next(s for s in snapshots if s != snapshot)
+            self.assertNotIn(other["task_id"], self.dashboard.export(snapshot["id"]))
+
+
+class DashboardHTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dashboard = Dashboard(Path(self.tmp.name), settings_loader=lambda: dict(SETTINGS), demo_delay=.01,
+                                   sandbox_probe=lambda: {'ready': False, 'message': 'Unit test: Docker probe disabled'})
+        self.server = make_server(self.dashboard, 0)
+        self.port = self.server.server_port
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": .02}, daemon=True)
+        self.thread.start()
+        _, _, body = self.request("GET", "/")
+        self.token = re.search(r'name="aawf-session" content="([^"]+)"', body).group(1)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        self.dashboard.close()
+        self.tmp.cleanup()
+
+    def request(self, method, path, body=None, headers=None, authenticated=False):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        supplied = {"Content-Type": "application/json"}
+        if authenticated:
+            supplied["X-AAWF-Token"] = self.token
+        supplied.update(headers or {})
+        try:
+            connection.request(method, path, json.dumps(body) if body is not None else None, supplied)
+            response = connection.getresponse()
+            data = response.read()
+            return response.status, dict(response.getheaders()), data if response.getheader("Content-Type") == "application/zip" else data.decode()
+        finally:
+            connection.close()
+
+    def test_origin_host_session_and_no_arbitrary_file_access(self):
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+        for path in ("/api/config", "/api/runs"):
+            self.assertEqual(self.request("GET", path)[0], 403)
+        self.assertEqual(self.request("POST", "/api/runs", {"kind": "demo", "request_id": "not-authorized"})[0], 403)
+        for headers in ({"Host": "evil.example"}, {"Origin": "https://evil.example"}, {"X-AAWF-Token": "incorrect"}):
+            self.assertEqual(self.request("GET", "/api/config", headers=headers, authenticated=True)[0], 403)
+        for path in ("/.env", "/../.env", "/api/runs/../../.env"):
+            self.assertEqual(self.request("GET", path, authenticated=True)[0], 404)
+        code, headers, body = self.request("GET", "/api/config", authenticated=True)
+        self.assertEqual(code, 200)
+        self.assertNotIn(SETTINGS["api_key"], body)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+        self.assertEqual(self.dashboard.history(), [])
+
+    def test_second_server_cannot_share_listening_port(self):
+        with self.assertRaises(OSError):
+            duplicate = make_server(self.dashboard, self.port)
+            duplicate.server_close()
+
+    def test_resume_requires_session_and_exposes_actionable_preflight(self):
+        self.assertEqual(self.request('POST', '/api/runs/example/resume', {})[0], 403)
+        code, _, body = self.request('POST', '/api/runs', {'request_id':'missing-sandbox', 'objective':'Execute tests in the sandbox'}, authenticated=True)
+        self.assertEqual(code, 400)
+        self.assertIn('Enable', body)
+
+    def test_http_start_snapshot_export_and_safe_validation(self):
+        code, _, body = self.request("POST", "/api/runs", {"kind": "demo", "request_id": "http-demo-request"}, authenticated=True)
+        self.assertEqual(code, 202)
+        id_ = json.loads(body)["id"]
+        self.dashboard.runs[id_].future.result(timeout=8)
+        code, _, body = self.request("GET", "/api/runs/" + id_, authenticated=True)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["state"], "completed")
+        code, headers, body = self.request("GET", "/api/runs/" + id_ + "/export", authenticated=True)
+        self.assertEqual(code, 200)
+        self.assertIn("attachment", headers["Content-Disposition"])
+        self.assertIn("<html", body)
+        for extension in ("html", "md"):
+            path = "/api/runs/" + id_ + "/report." + extension
+            self.assertEqual(self.request("GET", path)[0], 403)
+            code, headers, body = self.request("GET", path, authenticated=True)
+            self.assertEqual(code, 200)
+            self.assertIn("aawf-report." + extension, headers["Content-Disposition"])
+            self.assertIn("Agent contributions", body)
+            self.assertIn("Independent verification findings", body)
+            self.assertNotIn(SETTINGS["api_key"], body)
+        folder = self.dashboard.runs[id_].directory / "files"
+        folder.mkdir()
+        (folder / "app.py").write_text("print('downloaded program')")
+        self.assertEqual(self.request("GET", "/api/runs/" + id_ + "/project.zip")[0], 403)
+        code, _, body = self.request("GET", "/api/runs/" + id_ + "/files", authenticated=True)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["files"][0]["path"], "app.py")
+        code, headers, body = self.request("GET", "/api/runs/" + id_ + "/project.zip", authenticated=True)
+        self.assertEqual(code, 200)
+        self.assertIn("aawf-project.zip", headers["Content-Disposition"])
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            self.assertEqual(archive.namelist(), ["app.py"])
+        code, _, body = self.request("POST", "/api/runs", {"unexpected": "sensitive input"}, authenticated=True)
+        self.assertEqual(code, 400)
+        self.assertNotIn("sensitive input", body)
+        for path in ("/app.js", "/app.css"):
+            self.assertEqual(self.request("GET", path)[0], 200)
