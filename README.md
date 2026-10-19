@@ -10,6 +10,36 @@ Windows, macOS, and Linux are supported; this build was validated on Windows wit
 Python 3.10. The implementation includes a library, CLI, local browser dashboard,
 and offline HTML debugger. See the [prioritized TODO list](docs/TODO.md).
 
+## How AAWF works
+
+The agents propose actions. The host controller schedules their turns, enforces
+permissions and budgets, executes allowed tools, and decides whether completion
+requirements have been met.
+
+```mermaid
+flowchart TB
+    User["You: goal, success criteria, budget"] --> UI["Local dashboard or CLI"]
+    UI --> Host["Host controller<br/>Scheduling, permissions, accounting, acceptance"]
+
+    Host <-->|"Agent context and proposed actions"| Team["Agent team<br/>Lead + optional workers + independent verifier"]
+    Team <-->|"Separate context for each agent"| Model["Model provider / LLM API"]
+
+    Host -->|"Allowed tool calls"| Tools["Host-owned tools"]
+    Tools --> Files["Confined project files<br/>Source, tests, README"]
+    Tools --> Docker["Optional Docker sandbox<br/>Run programs, tests and independent checks"]
+
+    Host --> Store["Local SQLite store<br/>Artifacts, messages, reviews, audit and checkpoints"]
+    Store --> Report["Live activity and readable reports<br/>Acceptance checklist, HTML / Markdown / JSON"]
+    Files --> Zip["Download project ZIP"]
+```
+
+Workers can exchange messages when the selected mode permits it; messages are
+routed by the host. Verifiers review independently and cannot edit the submitted
+source. Single-agent mode is the explicit baseline without an independent verifier.
+
+See the [architecture and execution model](docs/architecture.md) for delegation,
+the verification loop, and what happens during each agent turn.
+
 ## Clone and set up
 
 Install Python 3.10 or newer and Git, then:

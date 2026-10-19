@@ -1,0 +1,149 @@
+# AAWF architecture and execution model
+
+**AAWF means Adaptive Agentic Work Framework.** It coordinates model-driven agents
+inside a deterministic Python host. Each agent has its own role, objective,
+context, history and permitted tools. Agents normally use the same configured
+model; they are separate agent states, not necessarily different models or servers.
+
+The host owns execution authority. An LLM response proposes one action; it cannot
+directly grant permissions, increase budgets, alter the acceptance criteria, or
+mark the task complete without passing host checks.
+
+## From goal to deliverable
+
+```mermaid
+flowchart TB
+    Goal["Goal + success criteria + limits"] --> Mode{"Execution mode"}
+    Mode -->|"Adaptive"| Lead["Lead plans and integrates"]
+    Mode -->|"Fixed team"| Fixed["Host creates lead and assigned workers"]
+    Fixed --> Lead
+    Mode -->|"Single-agent baseline"| Single["One agent<br/>Independent review disabled"]
+
+    Lead -->|"Optional spawn proposal"| Spawn{"Host checks benefit,<br/>permissions, depth and available slots"}
+    Spawn -->|"Admitted"| Workers["Workers solve assigned subtasks"]
+    Spawn -->|"Denied: revise plan or work directly"| Lead
+    Fixed --> Workers
+    Workers -->|"Messages and artifact handoffs through host"| Lead
+    Lead --> Draft["Candidate deliverable"]
+    Single --> Solo["Candidate + applicable host acceptance"]
+    Solo --> Done["Accepted result and saved deliverables"]
+
+    Draft --> Prereq{"Host review prerequisites"}
+    Prereq -->|"Missing evidence or files"| Lead
+    Prereq -->|"Ready"| Reviewer["Fresh independent verifier<br/>Inspect candidate; gather evidence"]
+    Reviewer --> Checklist["Assess every requirement<br/>Passed / failed / unverified"]
+    Checklist --> Gate{"Host validates review and completion"}
+    Gate -->|"Failed, unverified or inconsistent"| Repair["Lead addresses findings<br/>New revision and fresh review"]
+    Repair --> Draft
+    Gate -->|"All required checks satisfied"| Done
+```
+
+The spawn branch applies to adaptive mode. Fixed mode starts with the supplied
+worker assignments and does not allow additional implementation workers. Lifetime
+agent slots include the lead, every worker and every fresh verifier, including
+agents that have already finished. A repair may need another verifier slot.
+
+In adaptive mode the lead decides whether delegation would help and proposes
+subtasks. The host applies the configured heuristic admission gate and limits.
+There is no implemented learned scheduler or guarantee that delegation is optimal.
+
+The diagram shows the intended repair path, not a guarantee of eventual success.
+An agent can report a blocker, stall, or exhaust its allowance before completion.
+
+## One agent turn
+
+```mermaid
+flowchart TB
+    Context["Build role-specific context<br/>Goal, history, messages, artifacts, host feedback"]
+    Context --> Reserve{"Reserve estimated token and cost allowance"}
+    Reserve -->|"Temporarily held by other calls"| Wait["Wait for reservations to settle"]
+    Wait --> Context
+    Reserve -->|"Allowance exhausted"| Limit["Budget boundary<br/>Stop affected work; pause run when applicable"]
+    Reserve -->|"Admitted"| API["Ask provider for one action"]
+    API --> Account["Account for reported usage<br/>Conservatively charge uncertain calls"]
+    Account --> Parse{"Valid action envelope?"}
+    Parse -->|"No"| Retry{"Recoverable and retry allowance remains?"}
+    Retry -->|"Yes: next attempt also costs budget"| Context
+    Retry -->|"No"| Failure["Record failure or stop condition"]
+    Parse -->|"Yes"| Policy{"Host validates action and permissions"}
+    Policy -->|"Rejected: return actionable feedback"| Context
+    Policy -->|"Allowed"| Execute["Dispatch action<br/>Tool, message, artifact, delegation or review"]
+    Execute --> Save["Record outcome in audit / state<br/>Supply actual result to the agent"]
+    Save --> Next{"Agent or task finished?"}
+    Next -->|"No"| Context
+    Next -->|"Yes"| Result["Save result and settled checkpoint"]
+```
+
+Agents run as asynchronous tasks in one Python controller. They can have model
+requests in flight at the same time, subject to shared reservations and limits.
+Docker executions are serialized within a task. Messages are queued for a later
+agent turn; sending a message does not create an unlimited autonomous chat loop.
+Every new action still goes through the controller and consumes applicable limits.
+
+## Roles and communication
+
+| Component | Responsibility | Boundary |
+|---|---|---|
+| Lead | Plan, delegate when useful, integrate work, repair findings, request final completion | Cannot bypass the host's acceptance or permission checks |
+| Worker | Complete an assigned subtask and publish a factual handoff | Cannot acquire tools its parent does not have |
+| Verifier | Inspect the candidate, execute available checks, publish independent evidence and a requirement checklist | No persuasive peer messages, previous reviewers' conclusions, or source-editing tools |
+| Controller | Schedule turns, route messages, reserve/account usage, dispatch actions and enforce acceptance | Host code, not model-controlled policy |
+| Provider | Translate each agent context into a validated action proposal | Cannot execute a tool by itself |
+
+Adaptive mode permits worker-to-worker messaging when enabled. Fixed mode limits
+messages to parent/child relationships. These are logical agent communications
+mediated by the host, not direct network connections between LLMs.
+
+## Programming and independent verification
+
+In Python build mode, agents save source, tests and documentation in a confined
+workspace. Execution copies a bounded source snapshot into a disposable Docker
+container. It has no network, host mounts or API credentials; runtime changes are
+discarded. Only explicit host file tools change the saved deliverable.
+
+A final program manifest names the actual files and source hash. Required files
+must exist. Before passing, the verifier must read the current Python and README
+files, independently run the complete unittest suite, and execute its own
+`run_check` assertions against that snapshot.
+
+Each goal, success criterion and constraint receives a host-owned checklist ID.
+A passing review needs evidence for every item. Execution claims must reference
+the verifier's actual successful sandbox events on the candidate snapshot.
+Inspection is labeled as reviewer judgment. The host rejects contradictory
+verdicts and missing, failed or unverified requirements in a passing report.
+
+Publishing the same source under a new manifest cannot erase a failed review.
+Revised source needs fresh tests and independent review. Even with these checks,
+reviewers and tests can miss defects; a passing checklist is not a correctness proof.
+
+## What is saved and what you can download
+
+The local store contains messages, artifacts, reviews, usage and an append-only
+hash-chained audit. A settled checkpoint preserves agent state for continuation
+without automatically replaying the last action. Ambiguous crashes have separate
+recovery restrictions. Paused time does not consume active-run time; previous
+charges and lifetime agent counts remain when a run continues.
+
+- **Report:** readable summary, agent contributions, acceptance checklist and findings;
+  HTML and Markdown exports, plus the raw JSON result and offline trace.
+- **Project ZIP:** actual saved source, tests and README, separate from the report.
+  Partial programs can also be exported after a run stops.
+- **Local-only data:** `.env`, run databases, generated artifacts and private reports
+  are excluded from the source repository. Data directories are created as needed.
+
+## Source map
+
+| Files | Role |
+|---|---|
+| [`gui.py`](../aawf/gui.py), [`web/`](../aawf/web/), [`cli.py`](../aawf/cli.py) | Goal entry, controls and presentation |
+| [`runtime.py`](../aawf/runtime.py), [`models.py`](../aawf/models.py) | Controller, agents, tasks and actions |
+| [`providers.py`](../aawf/providers.py), [`config.py`](../aawf/config.py) | Model protocol and configuration |
+| [`budgets.py`](../aawf/budgets.py), [`tools.py`](../aawf/tools.py) | Accounting, permissions and confined file operations |
+| [`sandbox.py`](../aawf/sandbox.py), [`validation.py`](../aawf/validation.py) | Isolated execution, program gates and acceptance checklist |
+| [`store.py`](../aawf/store.py), [`continuation.py`](../aawf/continuation.py) | Persistence, audit and checkpoint restoration |
+| [`report.py`](../aawf/report.py), [`trace.py`](../aawf/trace.py) | Human-readable reports and offline traces |
+| [`evaluation.py`](../aawf/evaluation.py), [`benchmarks.py`](../aawf/benchmarks.py) | Single/fixed/adaptive evaluation and scripted fixtures |
+
+Further reading: [Python sandbox](python-sandbox.md),
+[acceptance validation](acceptance-validation.md),
+[pause and continuation](continuation.md), and [roadmap](TODO.md).
