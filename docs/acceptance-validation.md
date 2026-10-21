@@ -62,6 +62,10 @@ not grant source-editing rights to verifiers.
 
 ## Reports and continuation
 
+Python repair attempts additionally use a [persistent producer checklist](repair-coordination.md)
+before re-review. These notes track claimed fixes and do not substitute for the
+independent criterion assessments described here.
+
 The dashboard's Verification view and HTML/Markdown reports display the checklist,
 including rationale, evidence references and execution event IDs. Inspection is
 explicitly labeled as reviewer judgment, distinct from recorded execution.

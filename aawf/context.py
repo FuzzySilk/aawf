@@ -1,0 +1,72 @@
+"""Deterministic worker context projection; never a permission boundary."""
+import copy
+
+from .store import canonical
+
+
+CONTEXT_SECTIONS = ('task', 'agents', 'artifact_index', 'verification_status',
+                    'validation_requirements', 'host_workflow')
+
+
+def focus_worker_context(context):
+    """Keep the public contract and current result intact; reduce repeated context.
+
+    Input has already been filtered for the agent's permissions. Full authorized
+    metadata remains available through read_context, and source/artifacts through
+    their existing read actions. No model-generated summaries or extra API calls.
+    """
+    agent = context['agent']
+    workflow = context.get('host_workflow')
+    if (not isinstance(workflow, dict) or workflow.get('completion_scope') != 'assigned_subtask_handoff'
+            or agent.get('role') == 'verifier'):
+        return context
+    result = copy.deepcopy(context)
+    own, parent = agent['id'], agent['parent_id']
+    refs = {ref for m in context.get('messages', []) + context.get('recent_messages', [])
+            for ref in m.get('artifact_refs', [])}
+    refs.update(ref for ref in context.get('snapshot', {}).get('relevant_artifacts', []) if isinstance(ref, str))
+    result['artifact_index'] = [a for a in result['artifact_index']
+                                if a['author'] in {own, parent} or a['id'] in refs]
+    selected = {a['id'] for a in result['artifact_index']}
+    result['verification_status'] = [r for r in result['verification_status'] if r['artifact_id'] in selected]
+    for other in result['agents']:
+        if other['id'] != own and other['parent_id'] != own:
+            other.pop('summary', None)
+            other.pop('tools', None)
+    # Preserve the complete objective, acceptance criteria, constraints and custom
+    # task context. Only redundant host-owned final-project fields are deferred.
+    for name in ('required_files', 'fixed_file_assignments'):
+        result['task']['context'].pop(name, None)
+    result['validation_requirements'] = []  # Same contract is in task; workers do not submit final reviews.
+    workflow = result['host_workflow']
+    for name in ('project_missing_deliverables', 'manifest_template', 'repair_checklist',
+                 'review_planning', 'own_review_evidence_ids', 'latest_test_execution', 'worker_contributions'):
+        workflow.pop(name, None)
+    compacted = 0
+    for entry in result['recent_history'][:-1]:
+        value = entry.get('result')
+        if len(canonical(value).encode('utf-8')) <= 2000 or (isinstance(value, dict) and 'error' in value):
+            continue
+        summary = {'context_omitted': True, 'note': 'Older bulky result omitted; this action already executed.'}
+        if entry.get('tool') == 'read_file':
+            summary['retrieve'] = {'action': 'call_tool', 'arguments': {'name': 'read_file', 'arguments': {'path': entry.get('path')}}}
+            summary['note'] += ' A new read returns CURRENT bytes, not this historical version.'
+        elif isinstance(value, dict):
+            for key in ('id', 'success', 'exit_code', 'stopped_reason', 'snapshot_sha256', 'test_selection'):
+                if key in value: summary[key] = value[key]
+            if 'id' in value and entry.get('action') == 'publish_artifact':
+                summary['retrieve'] = {'action': 'read_workspace', 'arguments': {'query': value['id']}}
+            for key in ('stderr', 'stdout'):
+                if isinstance(value.get(key), str): summary[key + '_tail'] = value[key][-1000:]
+        entry['result'] = summary
+        compacted += 1
+    profile = {'name': 'worker_focused_v1', 'original_bytes': len(canonical(context).encode('utf-8')),
+               'projected_bytes': len(canonical(result).encode('utf-8')),
+               'omitted_artifacts': len(context['artifact_index']) - len(result['artifact_index']),
+               'compacted_history_results': compacted,
+               'read_context_sections': list(CONTEXT_SECTIONS),
+               'note': 'Byte counts exclude this profile and provider instructions; not billed tokens. '
+                       'Use read_context(sections=[...]) for broader authorized metadata; query_agents for full agent summaries. '
+                       'Task requirements, assignment, messages, snapshot and latest result are unchanged.'}
+    result['context_profile'] = profile
+    return result

@@ -7,12 +7,37 @@ let liveReady = false, submitting = false, polling = false, runs = [], ticks = 0
 let renderKey = '', historyKey = '', pendingStart = null;
 let projectFiles = null, filesLoading = false;
 let pendingResume = null, sandboxReady = false;
-const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'required-files', 'mode', 'fixed-subtasks', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
+const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
 function savePreferences() {
   try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
 }
 function capabilityNote() {
   $('capability-note').textContent = $('python-sandbox').checked ? 'Python build mode · isolated tests + independent review' : 'File editing only · cannot execute tests';
+  $('file-assignment-options').hidden = !$('python-sandbox').checked;
+}
+function workerObjectives() { return $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean); }
+function syncFileAssignments() {
+  let saved = [];
+  try { saved = JSON.parse($('fixed-files-json').value); } catch (_) {}
+  if (!Array.isArray(saved)) saved = [];
+  const rows = workerObjectives().map(objective => {
+    const index = saved.findIndex(r => r?.objective === objective);
+    const previous = index < 0 ? null : saved.splice(index, 1)[0];
+    return {objective, files: typeof previous?.files === 'string' ? previous.files : ''};
+  });
+  $('fixed-files-json').value = JSON.stringify(rows);
+  $('worker-file-inputs').replaceChildren();
+  $('worker-file-inputs').hidden = !$('explicit-files').checked;
+  rows.forEach((row, index) => {
+    const box = el('div', undefined, 'worker-file-assignment');
+    const label = el('label', `Worker ${index + 1} · writable files`); label.htmlFor = 'worker-files-' + index;
+    const input = el('textarea'); input.id = label.htmlFor; input.rows = 3;
+    input.value = typeof row.files === 'string' ? row.files : ''; input.placeholder = 'module.py\ntest_module.py';
+    input.addEventListener('input', () => {
+      rows[index].files = input.value; $('fixed-files-json').value = JSON.stringify(rows); savePreferences();
+    });
+    box.append(label, el('p', row.objective, 'field-note'), input); $('worker-file-inputs').append(box);
+  });
 }
 try {
   const saved = JSON.parse(localStorage.getItem('aawf-form') || '{}');
@@ -23,6 +48,7 @@ try {
 } catch (_) {}
 capabilityNote();
 $('fixed-team-fields').hidden = $('mode').value !== 'fixed';
+syncFileAssignments();
 const welcome = $('content-panel').cloneNode(true);
 const labels = {
   DASHBOARD_RUN_CREATED: 'Run created in dashboard',
@@ -39,6 +65,9 @@ const labels = {
   VERIFICATION_PASSED: 'Independent review passed', VERIFICATION_FAILED: 'Review found an issue',
   AGENT_COMPLETED: 'Agent finished', AGENT_CANCELLED: 'Agent stopped', AGENT_FAILED: 'Agent failed',
   AGENT_BLOCKED: 'Agent reported a blocker', TASK_COMPLETED: 'Run finished', TASK_STOP_REQUESTED: 'Stop requested',
+  AGENT_STALLED: 'Repeated actions stopped to preserve budget', PROGRESS_UPDATED: 'Work progress recorded',
+  FILES_ASSIGNED: 'Writable files assigned', FILE_CLAIMED: 'File claimed by an agent',
+  FILES_HANDED_OFF: 'Files returned to parent', FILE_HANDOFF_RECORDED: 'Completed work handed off',
   SPAWN_DECISION: 'Delegation evaluated', DUPLICATE_PREVENTED: 'Existing work reused',
   BUDGET_EXHAUSTED: 'Budget boundary reached', BROADCAST_NO_RECIPIENTS: 'Broadcast had no recipients'
 };
@@ -142,9 +171,11 @@ function renderAgents() {
     top.append(el('span', agent.role === 'verifier' ? '✓' : agent.role === 'lead' ? 'L' : 'W', 'agent-avatar'), el('span', human(agent.status), 'agent-state'));
     button.append(top, el('strong', nameOf(agent.id)), el('p', agent.objective, 'agent-objective'));
     const latest = current.events.filter(e => e.agent_id === agent.id).at(-1);
-    const activity = latest ? latest.event_type === 'MODEL_COMPLETED' || latest.event_type === 'ACTION_REQUESTED'
+    const activity = agent.status === 'completed' ? 'Agent finished' : latest ? latest.event_type === 'MODEL_COMPLETED' || latest.event_type === 'ACTION_REQUESTED'
       ? human(latest.payload.action) : labels[latest.event_type] || human(latest.event_type) : 'Waiting to start';
     button.append(el('div', activity, 'agent-action'));
+    const owned = Object.entries(current.file_ownership?.owners || {}).filter(([, owner]) => owner === agent.id);
+    if (current.task_context?.python_sandbox) button.append(el('div', agent.role === 'verifier' ? 'Read-only review' : `${owned.length} writable file${owned.length === 1 ? '' : 's'}`, 'agent-action'));
     button.title = agent.objective + (agent.parent_id ? '\nReports to ' + nameOf(agent.parent_id) : '');
     button.setAttribute('aria-pressed', selectedAgent === agent.id ? 'true' : 'false');
     button.onclick = () => { selectedAgent = selectedAgent === agent.id ? null : agent.id; renderKey = ''; render(); };
@@ -249,6 +280,23 @@ function renderPanel() {
       detailsPayload(item, report, report.id); panel.append(item);
     }
   } else if (tab === 'files') {
+    panel.append(el('h3', 'File ownership'));
+    panel.append(el('p', 'Current editing rights, including reserved files not yet created. Worker completion returns files to its parent; a handoff is not a correctness guarantee.', 'quiet'));
+    const owners = Object.entries(current.file_ownership?.owners || {}).filter(([path]) => !query || path.toLowerCase().includes(query));
+    if (!owners.length) panel.append(el('p', 'No matching files have been assigned or claimed yet.', 'quiet'));
+    for (const [path, owner] of owners) {
+      const row = el('article', undefined, 'record');
+      row.append(el('strong', path), el('p', `Writable by ${nameOf(owner)}`, 'record-meta')); panel.append(row);
+    }
+    const scopes = current.file_ownership?.scopes || {};
+    for (const [id, files] of Object.entries(scopes)) if (!files.length) panel.append(el('p', `${nameOf(id)} · investigation only (no assigned writable files)`, 'quiet'));
+    for (const handoff of current.file_handoffs || []) {
+      const row = el('article', undefined, 'record');
+      row.append(el('h4', `${nameOf(handoff.from)} → ${nameOf(handoff.to)} · handoff`), el('p', handoff.summary));
+      for (const [path, hash] of Object.entries(handoff.files || {})) row.append(el('p', path + (hash ? ' · saved at handoff' : ' · missing at handoff'), 'quiet'));
+      panel.append(row);
+    }
+    panel.append(el('h3', 'Saved source'));
     if (activeStates.has(current.state)) {
       panel.append(el('p', 'Source files will be available here when the run stops.', 'quiet'));
     } else if (!projectFiles) {
@@ -310,7 +358,11 @@ function artifactCard(artifact) {
 }
 function settings() {
   const numeric = id => Number($(id).value);
+  syncFileAssignments();
+  const fileSettings = $('mode').value === 'fixed' && $('python-sandbox').checked && $('explicit-files').checked
+    ? {fixed_file_assignments: JSON.parse($('fixed-files-json').value).map(row => row.files.split('\n').map(s => s.trim()).filter(Boolean))} : {};
   return {kind: 'live', objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+    ...fileSettings,
     mode: $('mode').value, fixed_subtasks: $('mode').value === 'fixed' ? $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean) : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
     required_files: $('required-files').value.split('\n').map(s => s.trim()).filter(Boolean),
     budget: {max_external_cost: numeric('max-cost'), max_agents: numeric('max-agents'), max_wall_time: numeric('timeout'),
@@ -391,6 +443,8 @@ $('stop').onclick = async () => {
 $('refresh-history').onclick = async () => { try { await config(); await history(); error(''); } catch (e) { error(e.message); } };
 $('search').oninput = () => { renderKey = ''; render(); };
 $('clear-filter').onclick = () => { selectedAgent = null; renderKey = ''; render(); };
+$('fixed-subtasks').addEventListener('input', () => { syncFileAssignments(); savePreferences(); });
+$('explicit-files').addEventListener('change', syncFileAssignments);
 $('mode').onchange = () => { $('fixed-team-fields').hidden = $('mode').value !== 'fixed'; if ($('mode').value === 'single') $('max-agents').value = 1; else if (Number($('max-agents').value) < 2) $('max-agents').value = 5; };
 $('python-sandbox').onchange = () => {
   const usePreset = $('python-sandbox').checked && Number($('max-output').value) === 2048;

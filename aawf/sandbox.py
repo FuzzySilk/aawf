@@ -261,8 +261,10 @@ class DockerPython:
             name = "aawf-" + uuid4().hex
             created_ok = False
             try:
+                # Provisioning can be slower than execution on Docker Desktop.
+                # This bounded startup allowance does not extend the code timeout.
                 created = await capture_command(["docker", "create", "--name", name, "--label", "aawf.sandbox=true", "-i",
-                    *CREATE_FLAGS, self.image_id, "-I", "-u", "-c", BOOTSTRAP])
+                    *CREATE_FLAGS, self.image_id, "-I", "-u", "-c", BOOTSTRAP], timeout=30)
                 if created["exit_code"] != 0 or created["stopped_reason"]:
                     raise ValueError("Sandbox could not start. Check Docker Desktop and its resource limits")
                 created_ok = True
@@ -288,18 +290,47 @@ class ProgramWorkflow:
         self.controller = controller
         self.workspace = workspace
         self.required_files = validate_required_files(controller.task.context.get('required_files', []))
+        from .repairs import RepairWorkflow
+        self.repairs = RepairWorkflow(self)
+        from .progress import ProgramProgress
+        self.progress = ProgramProgress(self)
+
+    def latest_execution(self, agent, digest):
+        for event in reversed(self.controller.store.events(self.controller.id)):
+            if event['event_type'] != 'TOOL_COMPLETED' or event['payload'].get('tool') != 'run_tests':
+                continue
+            author = self.controller.agents.get(event['agent_id'])
+            if author is None:
+                continue
+            # Workers see their own tests; reviewers never inherit producer results.
+            if agent.id != self.controller.root_id and author.id != agent.id:
+                continue
+            if agent.id == self.controller.root_id and author.role == 'verifier':
+                continue
+            result = event['payload'].get('result', {})
+            if result.get('snapshot_sha256') != digest:
+                continue
+            return {'event_id': event['event_id'], 'agent_id': author.id, 'success': result.get('success'),
+                    'test_selection': result.get('test_selection'), 'source_snapshot_sha256': digest,
+                    'stderr_tail': result.get('stderr', '')[-4000:], 'stdout_tail': result.get('stdout', '')[-1000:],
+                    'note': 'Compare a failing assertion with the public task contract. The test expectation may be wrong; do not change correct behavior just to satisfy it. Preserve meaningful coverage and explain any test correction in the handoff.'}
+        return None
 
     def state(self, agent=None):
         files, _, digest = source_snapshot(self.workspace.root)
-        tests = []
+        tested_by = {}
+        latest_success = False
         for event in self.controller.store.events(self.controller.id):
             if event["event_type"] != "TOOL_COMPLETED" or event["payload"].get("tool") != "run_tests":
                 continue
             result = event["payload"].get("result", {})
-            if (result.get("success") is True and result.get("snapshot_sha256") == digest
+            if (result.get("snapshot_sha256") == digest
                     and result.get("test_selection") == {"start_directory": ".", "pattern": "test*.py"}):
                 if agent is None or agent.role != "verifier" or event["agent_id"] == agent.id:
-                    tests.append(event["agent_id"])
+                    latest_success = result.get('success') is True
+                    tested_by[event['agent_id']] = latest_success
+        # A later failure on the same source supersedes an earlier green run.
+        tests = [id_ for id_, passed in tested_by.items() if passed] if latest_success else []
         return files, digest, tests
 
     def rejected_snapshot(self, digest):
@@ -329,8 +360,7 @@ class ProgramWorkflow:
         required = {p for p in files if p.endswith('.py') or Path(p).name.lower().startswith('readme')}
         return sorted(required - read)
 
-    def context(self, agent):
-        files, digest, tests = self.state(agent)
+    def missing_files(self, files):
         missing = [p for p in self.required_files if p not in files]
         if not any(p.endswith('.py') and not Path(p).name.startswith('test') for p in files):
             missing.append('Python implementation (.py)')
@@ -338,34 +368,44 @@ class ProgramWorkflow:
             missing.append('unittest test file')
         if not any(Path(p).name.lower().startswith('readme') for p in files):
             missing.append('README with usage instructions')
+        return missing
+
+    def context(self, agent):
+        files, digest, tests = self.state(agent)
+        latest_execution = self.latest_execution(agent, digest)
+        missing = self.missing_files(files)
+        from .runtime import TERMINAL
+        active_workers = [a.id for a in self.controller.agents.values()
+                          if a.id != agent.id and a.role in {'worker', 'synthesizer'} and a.status not in TERMINAL]
+        is_worker = agent.id != self.controller.root_id and agent.role != 'verifier'
         own_artifacts = [a for a in self.controller.store.records(self.controller.id, 'artifact') if a['author'] == agent.id]
+        subtask = self.worker_feedback(agent, files, own_artifacts) if is_worker else {}
         review_evidence = []
+        readiness = {}
         if agent.role == "verifier":
             review_evidence = [a['id'] for a in own_artifacts]
-            executed = any(e['agent_id'] == agent.id and e['event_type'] == 'TOOL_COMPLETED'
-                           and e['payload'].get('tool') == 'run_tests'
-                           and e['payload'].get('result', {}).get('snapshot_sha256') == digest
-                           and e['payload'].get('result', {}).get('test_selection') == {'start_directory': '.', 'pattern': 'test*.py'}
-                           for e in self.controller.store.events(self.controller.id))
-            unread = self.unread_files(agent, files)
-            if unread:
-                next_step = "Inspect the actual current source/tests/README with read_file before passing. Files still unread: " + ', '.join(unread)
-            elif not executed:
-                next_step = "Independently call run_tests on the saved source with start_directory=. and pattern=test*.py for the full suite. Inspect the candidate and requirements; do not wait for the lead."
-            elif self.controller.task.validation_version and not self.independent_checks(agent, digest):
-                next_step = "Use run_check with your own assertions for a meaningful edge case or counterexample from the requirements, beyond simply invoking the producer's tests. Fixing source is the lead's job. Then assess EVERY validation_requirements entry, including documentation, with evidence; do not pass missing or unverified requirements."
-            elif not review_evidence:
-                next_step = "Your independent test execution is already recorded. Inspect source/requirements as needed, then publish_artifact with your independent findings and actual test outcome. Repeating unchanged tests adds no evidence."
+            readiness = self.review_readiness(agent, files, digest, tests, review_evidence)
+            if readiness['blockers']:
+                next_step = readiness['blockers'][0]['message'] + ' You may report failed/unresolved with evidence at any stage; do not rerun unchanged failures merely to obtain a pass.'
             else:
                 next_step = "Submit verification_report now, citing your own evidence IDs below. Choose passed, failed or unresolved based on your checks; a failing test or missing requirement must not pass. Do not wait for the lead."
         elif agent.id != self.controller.root_id:
-            next_step = "Finish only your assigned subtask and files; coordinate interface questions with your parent. Run focused tests for your module where appropriate. Publish a handoff artifact with filenames, interface details, actual test results and remaining limitations, then complete_agent with that artifact ID. Project-wide missing deliverables below belong to the lead's integration work, not an instruction to overwrite another agent's files. The lead owns the final README, full-suite test, final manifest and independent verification request; do not consume a verifier slot for an intermediate module unless your parent explicitly requests it."
+            next_step = subtask['next_step']
         elif self.rejected_snapshot(digest):
             next_step = "This source snapshot has a failed/unresolved review. Fix the saved files using the review findings, rerun the full suite, then publish a new manifest and request fresh review. Republishing unchanged source cannot clear the rejection."
         elif missing:
             next_step = "Use write_file to create: " + ', '.join(missing) + ". Supply path and actual complete file content. Read/list calls cannot create missing files. A stopped or budget_exhausted worker will never create them; take over its unfinished work."
+            if active_workers:
+                next_step = ("Active workers may own some missing files. Check their objectives and worker_contributions; "
+                             "coordinate interfaces, work on unassigned integration files, and wait for handoffs "
+                             "instead of overwriting active workers' modules. Remaining project files: " + ', '.join(missing))
+        elif active_workers:
+            next_step = "All project files exist, but workers are still active. Read their handoff artifacts and coordinate unresolved interfaces. Use wait for active_workers before final full-suite testing, publishing the final manifest or requesting review; their edits could otherwise invalidate the tested source."
         elif not tests:
-            next_step = "Finish writing source/tests/README, run_tests, inspect failures and fix files. Run again after every source edit. Do not request review of plans or untested code."
+            if latest_execution and latest_execution['success'] is False:
+                next_step = "The saved tests failed on these exact source bytes. Inspect latest_test_execution below and compare each failing assertion against the task requirements before editing source OR correcting an invalid test expectation. Explain the correction; do not delete coverage or weaken the contract. Rerun after a relevant change; repeating unchanged tests does not fix them."
+            else:
+                next_step = "Finish writing source/tests/README, run_tests, inspect failures and fix files. Run again after every source edit. Do not request review of plans or untested code."
         else:
             manifests = [a for a in own_artifacts if isinstance(a['content'], dict)
                          and a['content'].get('source_snapshot_sha256') == digest
@@ -373,7 +413,12 @@ class ProgramWorkflow:
                          and all(isinstance(p, str) for p in a['content']['filenames'])
                          and sorted(a['content']['filenames']) == sorted(files)]
             reviews = [self.controller._review_status(a['id']) for a in manifests]
-            if any(r['status'] == 'passed' for r in reviews):
+            if not self.controller.task.require_verification:
+                if manifests:
+                    next_step = "Independent verification is disabled for this task. Use complete_agent with your current manifest ID when the requirements are satisfied. Source-bound full-suite tests and all required files are still mandatory."
+                else:
+                    next_step = "Publish a final program manifest using manifest_template and actual test evidence. Then use complete_agent with the returned artifact ID when requirements are satisfied. Independent verification is disabled for this task."
+            elif any(r['status'] == 'passed' for r in reviews):
                 next_step = "Current source has passed independent review. Complete with the passed manifest ID from verification_status, if the task requirements are satisfied."
             elif any(r['active_verifier_ids'] for r in reviews):
                 next_step = "Independent review is in progress. Use wait for its active_verifier_ids from verification_status. Do not republish the unchanged manifest or start duplicate reviews."
@@ -381,10 +426,86 @@ class ProgramWorkflow:
                 next_step = "Read verification_status. Request verification of an unreviewed current manifest, or fix the source according to failed-review findings and rerun tests."
             else:
                 next_step = "Publish a final program manifest whose content contains source_snapshot_sha256 equal to the current hash below, filenames exactly equal to the files list below, and real full-suite test evidence. Then request verification of that manifest ID."
-        return {"mode": "python_program", "files": list(files), "required_files": self.required_files, "missing_deliverables": missing, "source_snapshot_sha256": digest,
-                "manifest_template": {"source_snapshot_sha256": digest, "filenames": list(files)},
+        repair_context = self.repairs.context() if agent.id == self.controller.root_id else {}
+        if agent.id == self.controller.root_id and repair_context.get('items'):
+            from .runtime import TERMINAL
+            active_review = any(a.role == 'verifier' and a.status not in TERMINAL for a in self.controller.agents.values())
+            if not active_review and tests and not missing and not self.rejected_snapshot(digest):
+                next_step = repair_context['next_step']
+            else:
+                next_step += ' Address EVERY repair_checklist item, including tests and README; then follow its next_step.'
+        return {"mode": "python_program", "independent_verification_required": self.controller.task.require_verification,
+                "files": list(files), "required_files": [] if is_worker else self.required_files,
+                "missing_deliverables": [] if is_worker else missing,
+                "project_missing_deliverables": missing, "active_workers": active_workers if agent.role != 'verifier' else [],
+                "completion_scope": 'assigned_subtask_handoff' if is_worker else 'independent_review' if agent.role == 'verifier' else 'final_project',
+                "subtask": subtask,
+                "source_snapshot_sha256": digest,
+                "manifest_template": None if is_worker else {"source_snapshot_sha256": digest, "filenames": list(files)},
+                "repair_checklist": repair_context,
+                "progress": self.progress.context(agent),
+                "file_ownership": self.controller.file_ownership.context(agent),
+                "worker_contributions": self.progress.contributions(agent, files),
+                "latest_test_execution": latest_execution,
+                "suggested_action": {'action': 'call_tool', 'arguments': {'name': 'run_tests',
+                    'arguments': {'start_directory': '.', 'pattern': 'test*.py'}}}
+                    if agent.id == self.controller.root_id and not missing and not tests
+                    and not active_workers and not (latest_execution and latest_execution['success'] is False) else None,
+                "review_planning": {} if is_worker or agent.role == 'verifier' or not self.controller.task.require_verification else self.repairs.planning(agent),
+                "review_readiness": readiness,
                 "own_review_evidence_ids": review_evidence,
                 "passing_tests_on_current_source": bool(tests), "next_step": next_step}
+
+    def worker_feedback(self, agent, files, artifacts):
+        ownership = self.controller.file_ownership.state()
+        paths = ownership['scopes'].get(agent.id)
+        if paths is None:
+            paths = [p for p, owner in ownership['owners'].items() if owner == agent.id]
+        hashes = {p: hashlib.sha256(files[p].encode()).hexdigest() for p in paths if p in files}
+        feedback = None
+        events = self.controller.store.events(self.controller.id)
+        for index in range(len(events) - 1, -1, -1):
+            event = events[index]
+            if (event['agent_id'] != agent.id or event['event_type'] != 'TOOL_COMPLETED'
+                    or event['payload'].get('tool') not in {'run_check', 'run_tests', 'run_python'}):
+                continue
+            result = event['payload']['result']
+            checked = {f['path']: f['sha256'] for f in result.get('files', [])}
+            call = next((e for e in reversed(events[:index]) if e['agent_id'] == agent.id
+                         and e['event_type'] == 'TOOL_CALLED'), None)
+            feedback = {'event_id': event['event_id'], 'tool': event['payload']['tool'],
+                        'success': result.get('success'), 'stderr_tail': result.get('stderr', '')[-3000:],
+                        'stdout_tail': result.get('stdout', '')[-500:],
+                        'check_code': call['payload']['arguments'].get('code', '')[:4000] if call else '',
+                        'assigned_bytes_unchanged': bool(hashes) and len(hashes) == len(paths)
+                            and all(checked.get(p) == digest for p, digest in hashes.items()),
+                        'note': 'Observed subtask check, not independent review or proof of correctness. Other modules may have changed.'}
+            break
+        missing = [p for p in paths if p not in files]
+        if artifacts:
+            next_step = ('Your artifact IDs are listed in subtask.own_artifact_ids. If your handoff describes the final '
+                         'assigned work, use complete_agent with its actual ID now. Otherwise publish an updated handoff. '
+                         'Do not invent IDs, request project verification, or redo unrelated project files.')
+        elif missing:
+            next_step = 'Create your assigned missing files: ' + ', '.join(missing) + '. Then check your subtask and publish a handoff artifact.'
+        elif feedback and feedback['assigned_bytes_unchanged'] and feedback['success']:
+            next_step = ('Your assigned files are saved and your latest subtask execution passed on these bytes. '
+                         'Publish a handoff artifact NOW with filenames, interfaces, actual checks and limitations; '
+                         'then complete_agent using the returned artifact ID. Do not rewrite working code for style '
+                         'or rerun checks without a specific new concern.')
+        elif feedback and feedback['assigned_bytes_unchanged'] and feedback['success'] is False and feedback['tool'] != 'run_tests':
+            next_step = ('Inspect subtask.latest_execution, including the assertion code and failure. Compare the '
+                         'expected value with the public contract before changing source; tests can be wrong. '
+                         'Fix the actual defect, run a focused check, then publish a handoff and complete.')
+        else:
+            next_step = ('Work only on agent.objective and assigned files. If your implementation is ready, use run_check '
+                         'for focused assertions or publish a handoff artifact explaining any untested parts. '
+                         'Then complete_agent using its returned ID. No project-wide suite, README, manifest or '
+                         'independent review is required for your worker handoff unless explicitly assigned to you.')
+        next_step += (' Coordinate interface changes with your parent; project-wide missing deliverables belong to lead integration; '
+                      'do not consume a verifier slot for an intermediate module unless your parent explicitly requests it.')
+        return {'assigned_missing_files': missing, 'own_artifact_ids': [a['id'] for a in artifacts],
+                'latest_execution': feedback, 'next_step': next_step}
 
     def independent_checks(self, agent, digest):
         return [e for e in self.controller.store.events(self.controller.id)
@@ -417,27 +538,65 @@ class ProgramWorkflow:
         return True
 
     def review_gate(self, agent, artifact):
-        return self.prerequisites([artifact])
+        check = self.prerequisites([artifact])
+        if check is not True:
+            return check
+        # Finish one review before selecting its findings as the repair baseline.
+        from .runtime import TERMINAL
+        active = [a.id for a in self.controller.agents.values() if a.role == 'verifier'
+                  and a.status not in TERMINAL and a.verification_target != artifact['id']]
+        if active:
+            return 'Wait for the active program review before requesting another: ' + ', '.join(active)
+        check = self.repairs.gate(artifact)
+        if check is not True:
+            return check
+        self.repairs.snapshot_record(artifact)
+        return True
 
     def report_gate(self, agent, verdict):
         if verdict != "passed":
             return True
-        _, digest, tested_by = self.state(agent)
-        artifact = self.controller._artifact(agent.verification_target)
+        files, digest, tested_by = self.state(agent)
+        blockers = self.review_blockers(agent, files, digest, tested_by)
+        return blockers[0]['message'] if blockers else True
+
+    def review_blockers(self, agent, files, digest, tested_by):
+        """One source for passing-report enforcement and advisory context."""
+        blockers = []
+        def add(code, message, action=None):
+            blockers.append({'code': code, 'message': message, 'suggested_action': action})
+        try:
+            artifact = self.controller._artifact(agent.verification_target)
+        except ValueError:
+            add('missing_candidate', 'No valid candidate is assigned for review; report the missing review target to the host.')
+            return blockers
         if not isinstance(artifact["content"], dict) or artifact["content"].get("source_snapshot_sha256") != digest:
-            return "Source changed since the assigned manifest. Submit an unresolved report; the lead must publish and review a new manifest."
+            add('source_changed', "Source changed since the assigned manifest. Submit an unresolved report; the lead must publish and review a new manifest.")
         if agent.id not in tested_by:
-            return "Run call_tool run_tests yourself on the current source before passing this review. The producer's test run does not count as your independent execution."
+            latest = self.latest_execution(agent, digest)
+            failed = latest and latest['success'] is False
+            add('independent_full_suite', "Run call_tool run_tests yourself on the current source before passing this review. The producer's test run does not count as your independent execution.",
+                None if failed else {'action': 'call_tool', 'arguments': {'name': 'run_tests', 'arguments': {'start_directory': '.', 'pattern': 'test*.py'}}})
+            if failed:
+                blockers[-1]['message'] = 'Your latest tests failed on the current source. Inspect the failure and actual source with read_file, then report failed/unresolved with evidence. You must run a successful full suite yourself before passing; do not approve failures or repeat unchanged tests.'
         check = self.prerequisites([artifact])
         if check is not True:
-            return check
-        files = self.state()[0]
+            add('candidate_prerequisites', check)
         unread = self.unread_files(agent, files)
         if unread:
-            return "Read the actual current source/tests/README before passing. Files still unread: " + ', '.join(unread)
+            add('source_inspection', "Read the actual current source/tests/README before passing. Files still unread: " + ', '.join(unread),
+                {'action': 'call_tool', 'arguments': {'name': 'read_file', 'arguments': {'path': unread[0]}}})
         if self.controller.task.validation_version and not self.independent_checks(agent, digest):
-            return "Execute your own run_check assertions on the current source before passing; the producer's suite alone is insufficient."
-        return True
+            add('independent_assertions', "Execute your own run_check assertions on the current source before passing; the producer's suite alone is insufficient. Design meaningful checks from the task requirements; only the lead may fix source.")
+        return blockers
+
+    def review_readiness(self, agent, files, digest, tested_by, evidence):
+        blockers = self.review_blockers(agent, files, digest, tested_by)
+        if not evidence:
+            blockers.append({'code': 'published_evidence', 'message': 'Publish an artifact describing your independent inspection and actual execution outcomes, then cite its returned artifact ID in the review.', 'suggested_action': None})
+        return {'source_snapshot_sha256': digest, 'ready_for_passing_report': not blockers,
+                'blockers': blockers, 'suggested_action': blockers[0]['suggested_action'] if blockers else None,
+                'note': 'Mechanical prerequisites only, not a correctness verdict. Assess every validation requirement with evidence. Failed/unresolved reports remain available without passing prerequisites.'}
 
     def acceptance(self, task, artifacts):
         check = self.prerequisites(artifacts)
@@ -453,7 +612,11 @@ class ProgramWorkflow:
 
 
 def enable_program_workflow(controller, workspace):
+    from .ownership import FileOwnership
+    controller.file_ownership = FileOwnership(controller, workspace)
     workflow = ProgramWorkflow(controller, workspace)
+    controller.repair_workflow = workflow.repairs
+    controller.action_observer = workflow.progress.observe
     controller.context_provider = workflow.context
     controller.review_gate = workflow.review_gate
     controller.verification_gate = workflow.report_gate

@@ -1,0 +1,89 @@
+# Repair coordination — October 21, 2026
+
+The stronger reviewer caught defects, missing tests and missing documentation,
+but the lead sometimes repaired only the function before spending another review
+slot. A different source hash proved that something changed, not that every
+finding had been addressed.
+
+## Implemented behavior
+
+Python program mode now gives the lead a persistent `host_workflow.repair_checklist`.
+It contains every failed or unverified criterion from the latest program review,
+including the objective and documentation requirements. Passed criteria are not
+repair obligations, but the next independent review must still check all original
+requirements. Legacy reviews without a criterion checklist keep their existing
+review rules.
+
+The lead fixes the files, reruns the full suite on the final bytes, publishes
+producer evidence and a final manifest, then calls `record_repairs` once with a
+note for each outstanding criterion. Partial submissions are saved, but cannot
+admit another verifier until the missing notes are supplied.
+
+Each note contains:
+
+- The host criterion ID and a concrete explanation of the change or new check.
+- Changed filenames, checked against host-captured hashes from review admission.
+  Historical reviews without those hashes explicitly report an unknown baseline.
+- Producer evidence published after the rejected review. The candidate itself and
+  earlier reviewer conclusions cannot substitute for producer repair evidence.
+- Optional execution IDs. When supplied, these must refer to successful producer
+  sandbox checks after the review, on the exact current source snapshot.
+
+Notes are bound to the candidate ID, source hash and rejected review ID. New
+source, a new candidate or a newer review requires matching notes. New reports
+determine the next outstanding checklist. Existing notes and host file baselines
+live in the append-only store, so clean continuation retains them without
+replaying tools. Notes do not change old verdicts or approve any deliverable.
+The existing prohibition on re-reviewing unchanged failed/unresolved source is
+retained; repair notes cannot override it.
+
+The checklist gate operates before creating another verifier or allocating its
+account. One program review must finish before a different candidate can start
+review. Fresh verifiers receive neither the repair checklist nor earlier review
+conclusions through the new context fields. Existing current-source reads,
+full-suite execution, independent probes and requirement checks remain mandatory.
+
+## Slots and spending
+
+`host_workflow.review_planning` recommends preserving slots for an initial review
+and a possible re-review. When independent verification is required, model-driven
+worker spawning cannot consume the last free lifetime slot. This does not force
+delegation, increase the host limit, recycle stopped agents or reserve money.
+
+The context shows the largest observed completed-review token/cost usage and the
+remaining budget after that amount. With no review history, estimates are unknown.
+These are advisory planning figures, not a prediction or admission guarantee;
+ordinary shared budget reservations still govern every model/tool call. The lead
+can work directly, use active workers, or stop for host continuation with larger
+limits. In fixed-team mode, the existing host assignment rules still apply.
+
+## Visibility
+
+The human-readable report includes **Repair history**, with candidate/review IDs,
+changed files and evidence references. It explicitly labels the entries as
+producer claims. JSON records and the full audit timeline remain available.
+
+The lead also receives a concrete repair-note template and a suggested full-suite
+action when current-source tests are missing. The OpenAI adapter advertises a
+strict native `aawf_run_tests` function alongside `aawf_run_check`. Both still pass
+through the same tool permissions, snapshot checks and accounting. Running checks
+or invoking unittest inside `run_check` does not replace the required `run_tests`.
+Stage-specific guidance distinguishes publishing a manifest, publishing producer
+evidence, recording notes and requesting review. The checklist separately lists
+eligible producer artifact IDs and successful execution-event IDs. Manifests
+cannot serve as repair evidence, and an evidence artifact containing a source hash
+alone cannot be mistaken for the final manifest. These are suggestions and validated
+references; the host does not fabricate repair claims or dispatch actions for the lead.
+
+## Scope and limitations
+
+This implementation covers the single shared Python program workspace. Generic
+research/planning artifacts continue using the existing revision workflow; they
+do not acquire an inferred global repair relationship.
+
+The host validates checklist coverage, file differences and evidence provenance.
+It cannot prove that a change actually fixes the cited requirement, that prose
+evidence is accurate, or that an executed assertion is meaningful. A lead can
+still make incorrect claims; independent re-review must reject those claims.
+This is not a learned scheduler, a semantic repair engine, or guaranteed completion.
+Broader repeated autonomous trials and host-authored acceptance cases remain needed.

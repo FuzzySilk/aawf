@@ -40,6 +40,22 @@ source. Single-agent mode is the explicit baseline without an independent verifi
 See the [architecture and execution model](docs/architecture.md) for delegation,
 the verification loop, and what happens during each agent turn.
 
+For real-model comparisons of single, fixed-team and adaptive programming runs,
+see the [programming evaluation runner](docs/program-evaluation.md), including
+host-owned acceptance checks, matched budgets and readable comparison reports.
+
+Current priority is a reliable working harness. See the
+[October 21 coordination and progress fixes](docs/harness-reliability-2026-10-21.md)
+and [file ownership, handoffs and live validation](docs/file-ownership-2026-10-21.md)
+for retained messages, worker handoffs, budget-preserving stops and remaining
+live-validation limits.
+
+The dashboard also supports [per-worker file assignments and visible ownership](docs/review-and-file-assignments-2026-10-21.md).
+That update adds typed review submissions to reduce avoidable evidence-reference errors.
+Python workers now receive a [focused context view](docs/focused-context-2026-10-21.md)
+with authorized retrieval of broader metadata; reviewers receive a host-backed
+checklist of passing-review prerequisites.
+
 ## Clone and set up
 
 Install Python 3.10 or newer and Git, then:
@@ -261,6 +277,12 @@ the previous executed action and its actual result back as a function-call/outpu
 pair; this is context, not a replay. Legacy structured text envelopes remain
 readable. Controller validation and permissions still govern every action.
 See the [coding reliability repair](docs/program-reliability-fix.md).
+
+Python builds also maintain a persistent repair checklist after a rejected review.
+The lead must record how every failed or unchecked requirement was addressed before
+spending another verifier slot. Repair claims appear in the human-readable report;
+fresh independent verification still decides acceptance. See
+[repair coordination and review-budget guidance](docs/repair-coordination.md).
 
 The adapter also uses phase-aware response parsing, sanitized
 diagnostics, and bounded recovery. Live smoke and investigation runs have now been

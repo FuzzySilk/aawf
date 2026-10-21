@@ -46,6 +46,29 @@ class ValidationTests(unittest.IsolatedAsyncioTestCase):
     def report(self, rows, verdict='passed'):
         return self.c._report(self.verifier, verdict, ['Requirement assessment'], [self.evidence], criterion_checks=rows)
 
+    async def test_native_report_still_requires_independent_owned_evidence(self):
+        from aawf.providers import OpenAIProvider
+        from tests.test_action_protocol import response
+        provider = OpenAIProvider('test', 1, 1, api_key='test')
+        args = dict(verdict='passed', findings=['Reviewed'], evidence=[self.evidence],
+                    confidence=None, criterion_checks=self.checks())
+        def decision(value):
+            return provider._parse_response(response(output=[dict(type='function_call',
+                name='aawf_verification_report', arguments=json.dumps(value))]))
+        parsed = decision(args)
+        with self.assertRaises(PolicyDenied):
+            await self.c.dispatch(self.root, parsed.action, parsed.arguments)
+        forged = decision({**args, 'evidence': ['artifact_forged']})
+        with self.assertRaises(ValueError):
+            await self.c.dispatch(self.verifier, forged.action, forged.arguments)
+        borrowed = decision({**args, 'evidence': [self.candidate['id']]})
+        with self.assertRaises(PolicyDenied):
+            await self.c.dispatch(self.verifier, borrowed.action, borrowed.arguments)
+        self.assertEqual(self.store.records(self.c.id, 'verification'), [])
+        await self.c.dispatch(self.verifier, parsed.action, parsed.arguments)
+        self.assertTrue(self.c._verified(self.candidate['id']))
+        self.assertTrue(self.store.verify_integrity())
+
     async def test_missing_failed_unverified_duplicate_unknown_and_malformed_checks_cannot_pass(self):
         variants = [None, [], self.checks()[:-1]]
         for status in ('failed', 'unverified'):

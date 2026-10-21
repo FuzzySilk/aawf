@@ -56,7 +56,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "reasoning_effort", "python_sandbox", "required_files"}:
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -103,8 +103,18 @@ def validate_request(data):
     required_files = validate_required_files(data.get('required_files', []))
     if required_files and not python_sandbox:
         raise ValueError("Required output files require Python build mode")
+    context = {"python_sandbox": python_sandbox, "required_files": required_files}
+    assignments = data.get('fixed_file_assignments')
+    if assignments is not None:
+        if mode != 'fixed' or not python_sandbox:
+            raise RunSettingsError('Explicit worker files require fixed-team Python build mode')
+        if not isinstance(assignments, list) or len(assignments) != len(subtasks):
+            raise RunSettingsError('Provide one file list per worker; an empty list means investigation only')
+        groups = [validate_required_files(group) for group in assignments]
+        validate_required_files([path for group in groups for path in group])
+        context['fixed_file_assignments'] = groups
     task = Task(goal.strip(), tuple(x.strip() for x in acceptance), budget=budget,
-                context={"python_sandbox": python_sandbox, "required_files": required_files},
+                context=context,
                 features=Features(mode=mode, verification=mode != "single"), require_verification=mode != "single",
                 fixed_subtasks=tuple(s.strip() for s in subtasks))
     return request_id, kind, task, effort
@@ -224,6 +234,7 @@ class Dashboard:
                            'acceptance': state['task']['acceptance_criteria'],
                            'mode': state['task']['features']['mode'],
                            'fixed_subtasks': state['task'].get('fixed_subtasks', []),
+                           'fixed_file_assignments': state['task']['context'].get('fixed_file_assignments'),
                            'required_files': state['task']['context'].get('required_files', []),
                            'budget': {**state['task']['budget'], **data.get('budget', {})},
                            'python_sandbox': data.get('python_sandbox', state['task']['context'].get('python_sandbox', False)),
@@ -420,6 +431,8 @@ class Dashboard:
         can_resume = (info['state'] not in ACTIVE and info['state'] != 'completed' and info['kind'] != 'demo'
                       and integrity is True and bool(events) and events[-1]['event_type'] in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'})
         info.update(agents=records("agent"), artifacts=records("artifact"), messages=records("message"),
+                    file_ownership=next(iter(records('file_ownership')), {'owners': {}, 'scopes': {}}),
+                    file_handoffs=records('file_handoff'),
                     verification=records("verification"), claims=records("claim"), result=result,
                     events=events[-200:], event_count=len(events), integrity=integrity,
                     budget=task.get('budget', {}), task_context=task.get('context', {}), execution_mode=task.get('features', {}).get('mode'), can_resume=can_resume,

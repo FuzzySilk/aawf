@@ -101,11 +101,14 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         enable_program_workflow(controller, workspace)
         worker = controller._new_agent('Implement CSV module only', root)
         context = controller._context(worker)['host_workflow']
-        self.assertIn('Finish only your assigned subtask', context['next_step'])
+        self.assertIn('Work only on agent.objective', context['next_step'])
         self.assertIn('handoff artifact', context['next_step'])
         self.assertIn('do not consume a verifier slot', context['next_step'])
-        self.assertIn('README with usage instructions', context['missing_deliverables'])
-        self.assertIn('create:', controller._context(root)['host_workflow']['next_step'])
+        self.assertEqual(context['missing_deliverables'], [])
+        self.assertNotIn('project_missing_deliverables', context)
+        expanded = controller._read_context(worker, ['host_workflow'])['host_workflow']
+        self.assertIn('README with usage instructions', expanded['project_missing_deliverables'])
+        self.assertIn('unassigned integration files', controller._context(root)['host_workflow']['next_step'])
         artifact = controller._publish(worker, 'module', 'CSV module', {'files': ['csv_inspector.py']})
         result = await controller._complete(worker, 'Module finished', [artifact['id']])
         self.assertEqual(result['status'], 'completed')

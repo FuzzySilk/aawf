@@ -1,0 +1,85 @@
+import copy
+import json
+import unittest
+
+from aawf.providers import ACTION_FORMAT, OpenAIProvider, ProviderError
+from tests.test_action_protocol import response
+
+
+class ReviewProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = OpenAIProvider('test-model', 2, 8, api_key='private-key')
+        self.context = {'agent': {'id': 'agent_reviewer', 'role': 'verifier'},
+            'artifact_index': [{'id': 'artifact_own', 'author': 'agent_reviewer'},
+                               {'id': 'artifact_other', 'author': 'agent_lead'}],
+            'validation_requirements': [{'id': 'criterion_1'}],
+            'execution_evidence': [{'event_id': 'event_own'}]}
+        self.report = {'verdict': 'passed', 'findings': ['Checked source and independent assertions'],
+            'evidence': ['artifact_own'], 'confidence': .9,
+            'criterion_checks': [{'criterion_id': 'criterion_1', 'status': 'passed',
+                'method': 'execution', 'rationale': 'Independent assertions succeeded',
+                'evidence': ['artifact_own'], 'tool_event_ids': ['event_own']}]}
+
+    def parse(self, arguments):
+        return self.provider._parse_response(response(output=[{'type': 'function_call',
+            'name': 'aawf_verification_report', 'arguments': json.dumps(arguments)}]))
+
+    def test_schema_uses_visible_own_evidence_and_is_verifier_only(self):
+        payload = self.provider._payload(self.context, 2048)
+        review, general = payload['tools']
+        self.assertEqual(review['name'], 'aawf_verification_report')
+        self.assertTrue(review['strict'])
+        schema = review['parameters']
+        self.assertEqual(set(schema['required']), set(schema['properties']))
+        self.assertFalse(schema['additionalProperties'])
+        self.assertEqual(schema['properties']['evidence']['items']['enum'], ['artifact_own'])
+        branches = schema['properties']['criterion_checks']['items']['anyOf']
+        self.assertEqual(branches[0]['properties']['tool_event_ids']['maxItems'], 0)
+        self.assertEqual(branches[1]['properties']['tool_event_ids']['items']['enum'], ['event_own'])
+        self.assertEqual(branches[1]['properties']['criterion_id']['enum'], ['criterion_1'])
+        self.assertNotIn('verification_report', general['parameters']['properties']['action']['enum'])
+        self.assertIn('verification_report', ACTION_FORMAT['schema']['properties']['action']['enum'])
+        other = self.provider._payload({**self.context, 'agent': {'role': 'lead'}}, 2048)
+        self.assertEqual([t['name'] for t in other['tools']], ['aawf_action'])
+
+    def test_typed_report_is_accounted_and_replayed_as_history_only(self):
+        decision = self.parse(self.report)
+        self.assertEqual(decision.action, 'verification_report')
+        self.assertEqual(decision.arguments, self.report)
+        self.assertEqual(decision.usage.tokens, 120)
+        self.assertEqual(decision.usage.reasoning_tokens, 10)
+        payload = self.provider._payload({**self.context, 'recent_history': [
+            {'action': decision.action, 'arguments': decision.arguments, 'result': {'status': 'passed'}}]}, 2048)
+        self.assertEqual(payload['input'][1]['name'], 'aawf_verification_report')
+        self.assertEqual(json.loads(payload['input'][1]['arguments']), self.report)
+        self.assertEqual(payload['input'][2]['type'], 'function_call_output')
+
+    def test_bad_review_shape_has_safe_categories_and_usage(self):
+        cases = [({'evidence': ['event_private']}, 'review_artifact_references'),
+                 ({'evidence': ['artifact_bad/path']}, 'review_artifact_references'),
+                 ({'evidence': []}, 'review_artifact_references'),
+                 ({'findings': []}, 'review_findings'),
+                 ({'confidence': True}, 'review_confidence'),
+                 ({'confidence': 1.1}, 'review_confidence'),
+                 ({'verdict': []}, 'review_verdict'),
+                 ({'private': 'secret'}, 'review_fields')]
+        for changes, category in cases:
+            with self.subTest(category=category), self.assertRaises(ProviderError) as caught:
+                self.parse({**self.report, **changes})
+            self.assertEqual(caught.exception.diagnostics['envelope_failure_category'], category)
+            self.assertEqual(caught.exception.usage.tokens, 120)
+            self.assertNotIn('private', json.dumps(caught.exception.diagnostics))
+
+    def test_execution_references_cannot_be_mixed_with_inspection(self):
+        for method, events, status in [('inspection', ['event_own'], 'passed'),
+                                       ('execution', [], 'passed'),
+                                       ('not_checked', [], 'passed')]:
+            report = copy.deepcopy(self.report)
+            report['criterion_checks'][0].update(method=method, tool_event_ids=events, status=status)
+            with self.subTest(method=method), self.assertRaises(ProviderError): self.parse(report)
+
+    def test_transport_does_not_assert_evidence_authority(self):
+        # Shape validation is deliberately separate from the controller's
+        # ownership, provenance, criterion coverage and source-hash checks.
+        report = {**self.report, 'evidence': ['artifact_forged']}
+        self.assertEqual(self.parse(report).arguments['evidence'], ['artifact_forged'])

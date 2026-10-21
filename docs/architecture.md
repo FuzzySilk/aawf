@@ -50,6 +50,13 @@ There is no implemented learned scheduler or guarantee that delegation is optima
 The diagram shows the intended repair path, not a guarantee of eventual success.
 An agent can report a blocker, stall, or exhaust its allowance before completion.
 
+Python program repairs now have a persistent checklist: the lead records changes
+and evidence for every failed/unverified requirement before another review is
+admitted. The host protects the final free agent slot from worker spawning when
+verification is required. Notes remain producer claims; fresh verifiers do not
+receive the repair checklist or earlier review conclusions through these fields.
+See [repair coordination](repair-coordination.md) for the exact scope and limits.
+
 ## One agent turn
 
 ```mermaid

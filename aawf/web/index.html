@@ -39,7 +39,15 @@ Propose non-invasive tests"></textarea>
           <textarea id="required-files" rows="3" placeholder="app.py&#10;test_app.py&#10;README.md"></textarea>
           <p class="field-note">Python build mode checks that every listed file exists before review and completion. Use relative paths. File presence alone does not prove correctness.</p>
           <label for="mode">Execution mode</label><select id="mode"><option value="adaptive">Adaptive · independent verification</option><option value="fixed">Fixed team · assigned workers + verifier</option><option value="single">Single agent · no independent verification</option></select>
-          <div id="fixed-team-fields" hidden><label for="fixed-subtasks">Worker assignments · one per line</label><textarea id="fixed-subtasks" rows="5" placeholder="Each line creates one worker. Describe its responsibility and owned files."></textarea><p class="field-note">Three assignments use five slots: lead + three workers + final verifier. Additional workers cannot be spawned in fixed mode.</p></div>
+          <div id="fixed-team-fields" hidden><label for="fixed-subtasks">Worker assignments · one per line</label><textarea id="fixed-subtasks" rows="5" placeholder="Each line creates one worker. Describe its responsibility."></textarea><p class="field-note">Three assignments use five slots: lead + three workers + final verifier. Additional workers cannot be spawned in fixed mode.</p>
+            <div id="file-assignment-options" hidden>
+              <label class="sandbox-toggle" for="explicit-files"><input id="explicit-files" type="checkbox"> Assign writable files to each worker</label>
+              <p class="field-note">Optional. Give each worker separate relative file paths, one per line. With this enabled, an empty file list means investigation only. Otherwise, the first writer claims each file. The lead can create unassigned integration files.</p>
+              <p class="field-note">Editing a worker's assignment text clears its file list; confirm the lists before starting.</p>
+              <input id="fixed-files-json" type="hidden" value="[]">
+              <div id="worker-file-inputs" hidden></div>
+            </div>
+          </div>
           <div class="field-row">
             <div><label for="timeout">Time limit · seconds</label><input id="timeout" type="number" min="1" max="3600" step="1" value="300" required></div>
             <div><label for="max-tokens">Total token limit</label><input id="max-tokens" type="number" min="1" max="2000000" step="1" value="200000" required></div>

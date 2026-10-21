@@ -11,6 +11,32 @@ from aawf.tools import FileWorkspace, PolicyDenied, Registry
 from tests.test_runtime import IdleProvider
 
 class ProgramGateTests(unittest.IsolatedAsyncioTestCase):
+    async def test_single_mode_guidance_completes_with_current_manifest_and_tests(self):
+        from dataclasses import replace
+        from aawf.models import Features
+        self.c.task = replace(self.c.task, features=Features(mode='single', verification=False),
+                              require_verification=False)
+        self.assertIn('run_tests', self.c.context_provider(self.root)['next_step'])
+        self.passed_tests(self.root)
+        guidance = self.c.context_provider(self.root)
+        self.assertFalse(guidance['independent_verification_required'])
+        self.assertIn('Publish a final program manifest', guidance['next_step'])
+        self.assertNotIn('Then request verification', guidance['next_step'])
+        candidate = self.candidate()
+        self.assertIn('complete_agent', self.c.context_provider(self.root)['next_step'])
+        with self.assertRaises(PolicyDenied):
+            self.reviewer(candidate)
+        # Single mode still rejects stale source/tests rather than bypassing build gates.
+        self.files.write('app.py', 'print(2)')
+        with self.assertRaises(PolicyDenied):
+            await self.c._complete(self.root, 'done', [candidate['id']])
+        self.passed_tests(self.root)
+        fresh = self.candidate()
+        await self.c._complete(self.root, 'done', [fresh['id']])
+        self.assertIsNotNone(self.c.final)
+        self.assertEqual(self.c.final['artifacts'], [fresh['id']])
+        self.assertEqual(self.store.records(self.c.id, 'verification'), [])
+
     async def test_required_files_cannot_be_omitted_from_truthful_manifest(self):
         self.c.task.context['required_files'] = ['app.py', 'cli.py', 'test_cli.py']
         enable_program_workflow(self.c, self.files)
@@ -142,7 +168,13 @@ class ProgramGateTests(unittest.IsolatedAsyncioTestCase):
             self.reviewer(self.candidate())
         self.files.write('test_app.py', '# revised coverage')
         self.passed_tests(self.root)
-        fresh = self.reviewer(self.candidate())
+        revised = self.candidate()
+        producer_evidence = self.c._publish(self.root, 'repair_evidence', 'Coverage update', 'Added edge coverage')['id']
+        report, rows = self.c.repair_workflow.obligations()
+        self.c._record_repairs(self.root, revised['id'], report['id'], [
+            {'criterion_id': row['criterion_id'], 'change_summary': 'Revised test coverage',
+             'files': ['test_app.py'], 'evidence': [producer_evidence], 'tool_event_ids': []} for row in rows])
+        fresh = self.reviewer(revised)
         context = self.c._context(fresh)
         self.assertNotIn('Missing edge coverage', str(context))
         self.assertEqual(context['verification_status'], [])

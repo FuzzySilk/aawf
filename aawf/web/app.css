@@ -8,3 +8,4 @@
 
 .report-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}.readable-report{display:block;width:100%;height:75vh;min-height:480px;border:0;border-radius:8px;background:white}
 .report-actions .button{width:auto;margin:0}
+.worker-file-assignment{border-top:1px solid var(--line);margin-top:14px;padding-top:2px}.worker-file-assignment .field-note{margin-bottom:8px;overflow-wrap:anywhere}

@@ -36,6 +36,7 @@ class ProtocolTests(unittest.TestCase):
     def test_native_code_operations_preserve_backslashes_quotes_and_newlines(self):
         source = 'text = "a\\nb"\npattern = r"\\b\\w+\\b"\n# Unicode: Straße\n'
         for name, parameters in [('write_file', dict(path='app.py', content=source)),
+                                 ('read_file', dict(path='app.py')), ('list_files', {}),
                                  ('edit_file', dict(path='app.py', old_text=source, new_text=source + '# fixed\n'))]:
             data = response()
             data['output'] = [dict(type='function_call', name='aawf_' + name, arguments=json.dumps(parameters), status='completed', call_id='call_1')]
@@ -58,6 +59,8 @@ class ProtocolTests(unittest.TestCase):
 
     def test_only_advertised_file_functions_are_in_request_and_cost_estimate(self):
         payload = self.provider._payload({'tools':[{'name':'read_file'}]}, 100)
+        self.assertEqual([f['name'] for f in payload['tools']], ['aawf_read_file', 'aawf_action'])
+        payload = self.provider._payload({'tools':[]}, 100)
         self.assertEqual([f['name'] for f in payload['tools']], ['aawf_action'])
         payload = self.provider._payload({'tools':[{'name':'write_file'}]}, 100)
         self.assertEqual([f['name'] for f in payload['tools']], ['aawf_write_file', 'aawf_action'])
@@ -68,9 +71,25 @@ class ProtocolTests(unittest.TestCase):
         data = response(output=[dict(type='function_call', name='aawf_action', arguments=wire('wait'))])
         self.assertEqual(self.provider._parse_response(data).action, 'wait')
         data['output'][0]['arguments'] = wire('call_tool', {'name':'write_file','arguments':{}})
-        self.rejected(data, 'dedicated_file_function_required')
+        self.rejected(data, 'file_function_keys')
         data['output'][0]['arguments'] = json.dumps({'action':'wait','arguments_json':'invalid private data'})
         self.rejected(data, 'json_decoding')
+
+    def test_general_wrapper_uses_identical_native_validation_without_executing(self):
+        source = 'text = "a\\nb"\n# Unicode: Straße\n'
+        args = {'name': 'write_file', 'arguments': {'path': 'app.py', 'content': source}}
+        data = response(output=[dict(type='function_call', name='aawf_action', arguments=wire('call_tool', args))])
+        normalized = self.provider._parse_response(data)
+        native = self.provider._parse_response(response(output=[dict(type='function_call', name='aawf_write_file', arguments=json.dumps(args['arguments']))]))
+        self.assertEqual(normalized.arguments, native.arguments)
+        self.assertEqual(normalized.usage, native.usage)
+        self.assertEqual(normalized.diagnostics['normalized_native_tool_call'], 'write_file')
+        for parameters, category in [({}, 'file_function_keys'), ({'path': 'app.py', 'content': 3}, 'file_function_argument_type'),
+                ({'path': 'app.py', 'content': source, 'extra': True}, 'file_function_keys')]:
+            data['output'][0]['arguments'] = wire('call_tool', {'name': 'write_file', 'arguments': parameters})
+            self.rejected(data, category)
+        data['output'][0]['arguments'] = wire('call_tool', {**args, 'extra': True})
+        self.rejected(data, 'file_function_keys')
 
     def setUp(self):
         self.provider = OpenAIProvider("test-model", 2, 8, api_key="private-key")
@@ -258,6 +277,25 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.cost["total_tokens"], 240)
         self.assertAlmostEqual(result.cost["external_cost"], .00072)
         self.assertFalse(any(e["event_type"] == "ACTION_REQUESTED" for e in self.store.events(result.task_id)))
+
+    async def test_normalized_write_is_not_reexecuted_during_later_recovery(self):
+        writes = []
+        controller = self.controller(tools=Registry([Tool('write_file', 'Fixture writer',
+            lambda path, content: writes.append((path, content)))]))
+        def replies():
+            yield response(output=[dict(type='function_call', name='aawf_action', arguments=wire('call_tool',
+                {'name': 'write_file', 'arguments': {'path': 'app.py', 'content': 'value=1\n'}}))])
+            yield response('malformed')
+            yield response(wire('publish_artifact', {'type': 'summary', 'title': 'Done', 'content': 'Saved'}))
+            artifact = controller.agents[controller.root_id].last_result['id']
+            yield response(wire('complete_agent', {'summary': 'Done', 'artifacts': [artifact]}))
+        result, request = await self.run_responses(controller, replies())
+        self.assertEqual(result.status, 'completed')
+        self.assertEqual(request.call_count, 4)
+        self.assertEqual(writes, [('app.py', 'value=1\n')])
+        self.assertEqual(result.cost['tool_calls'], 1)
+        self.assertEqual(result.cost['total_tokens'], 480)
+        self.assertEqual(result.cost['uncertain_calls'], 0)
 
     async def test_recovery_preserves_consumed_inbox_messages(self):
         controller = self.controller()

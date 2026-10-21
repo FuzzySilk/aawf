@@ -126,12 +126,17 @@ class FileWorkspace:
         if not isinstance(content, str) or len(content.encode("utf-8")) > self.max_bytes:
             raise ValueError("Text exceeds size limit")
         target = self.path(path)
+        import hashlib
+        data = content.encode('utf-8')
+        changed = not target.is_file() or target.stat().st_size != len(data) or target.read_bytes() != data
         target.parent.mkdir(parents=True, exist_ok=True)
         # Re-check immediately before opening. This does not defeat hostile races.
         # Preserve the model's source bytes on Windows as well as Linux. Implicit
         # newline translation can double CRLFs and corrupt exact edit matches.
-        self.path(path).write_text(content, encoding="utf-8", newline="")
-        return {"path": path, "bytes": len(content.encode("utf-8"))}
+        if changed:
+            self.path(path).write_text(content, encoding="utf-8", newline="")
+        return {"path": path, "bytes": len(data), 'changed': changed,
+                'sha256': hashlib.sha256(data).hexdigest()}
 
     def list_files(self):
         result = []

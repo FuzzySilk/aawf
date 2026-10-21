@@ -73,6 +73,25 @@ def report_markdown(data):
                     '**Assessment:** ' + str(row.get('rationale', 'No rationale recorded.')),
                     '**Evidence artifacts:** ' + (', '.join(row.get('evidence', [])) or 'None'),
                     '**Execution events:** ' + (', '.join(row.get('tool_event_ids', [])) or 'None')]
+    repairs = {}
+    for event in data.get('events', []):
+        if event.get('event_type') == 'REPAIR_RECORDED':
+            note = event.get('payload', {}).get('record', {})
+            if note.get('id'):
+                repairs[note['id']] = note
+    if repairs:
+        out += ['## Repair history',
+                'These are producer claims, not independent approvals. Notes apply only to the named '
+                'candidate and source hash; later edits or review findings require new notes. '
+                'Consult that candidate’s independent acceptance checklist for its verdict.']
+        for note in repairs.values():
+            out += [f"### {note['criterion_id']} — claimed addressed",
+                    readable(note['criterion']), '**Change / check:** ' + note['change_summary'],
+                    '**Candidate:** ' + note['artifact_id'], '**Responds to review:** ' + note['verification_id'],
+                    '**Source hash:** ' + note['source_snapshot_sha256'],
+                    '**Changed files:** ' + (', '.join(note['files']) or 'No file edits claimed'),
+                    '**Producer evidence:** ' + ', '.join(note['evidence']),
+                    '**Execution events:** ' + (', '.join(note['tool_event_ids']) or 'No execution claimed')]
     out.append(deliverable_heading)
 
     def artifact_text(artifact):

@@ -58,6 +58,19 @@ def budget_from(args):
 
 
 async def execute(args):
+    if args.command == 'eval-programs':
+        from .program_evaluation import build_plan, run_program_evaluations
+        options = dict(case_names=args.case, modes=args.mode, repetitions=args.repetitions,
+                       budget=budget_from(args), total_cost=args.total_cost)
+        plan = build_plan(**options)
+        if args.plan:
+            print(json.dumps(plan, indent=2))
+            return 0
+        if args.provider == 'scripted':
+            raise ValueError('eval-programs requires a live/custom provider; scripted fixtures use eval')
+        report = await run_program_evaluations(args.output, provider_factory(args), **options)
+        print(f"Comparison report: {(args.output / 'report.html').resolve()}")
+        return 0 if report['status'] == 'finished' and all(r['automated_success'] for r in report['rows']) else 1
     if args.command == "sandbox-check":
         state = sandbox_status()
         print(state["message"])
@@ -189,6 +202,17 @@ def main(argv=None):
     evaluation.add_argument("--scaling", action="store_true")
     add_provider(evaluation, "scripted")
     add_budget(evaluation)
+    from .program_cases import program_cases
+    programs = sub.add_parser('eval-programs', help='Compare live programming modes using host-owned Docker acceptance checks')
+    programs.add_argument('--case', action='append', choices=[c.name for c in program_cases()])
+    programs.add_argument('--mode', action='append', choices=['single', 'fixed', 'adaptive'])
+    programs.add_argument('--repetitions', type=int, default=1)
+    programs.add_argument('--total-cost', type=float, required=True, help='Aggregate API cap; must cover every planned per-run cap')
+    programs.add_argument('--plan', action='store_true', help='Show the matrix without credentials, Docker or API requests')
+    programs.add_argument('--output', type=Path, default=Path('runs/program_eval'))
+    add_provider(programs, 'openai')
+    add_budget(programs)
+    programs.set_defaults(max_cost=1, max_tokens=1_200_000, timeout=600, max_steps=80)
     trace = sub.add_parser("trace", help="Export one task as a standalone HTML trace")
     trace.add_argument("database", type=Path)
     trace.add_argument("--task")

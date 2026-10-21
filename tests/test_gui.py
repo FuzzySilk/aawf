@@ -213,6 +213,41 @@ class DashboardTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 validate_request({**base, **extra})
 
+    def test_explicit_file_assignments_validate_before_launch(self):
+        base = dict(request_id='files-validation', objective='Build modules', mode='fixed',
+                    python_sandbox=True, fixed_subtasks=['First module', 'Inspect interfaces'])
+        task = validate_request({**base, 'fixed_file_assignments': [['first.py', 'test_first.py'], []]})[2]
+        self.assertEqual(task.context['fixed_file_assignments'], [['first.py', 'test_first.py'], []])
+        self.assertNotIn('fixed_file_assignments', validate_request(base)[2].context)
+        for groups in ([['same.py'], ['SAME.py']], [['dir'], ['dir/file.py']],
+                       [['../escape.py'], []], [['.env'], []], [['ok.py']],
+                       ['ok.py', []], [[42], []], 'bad'):
+            with self.subTest(groups=groups), self.assertRaises(ValueError):
+                validate_request({**base, 'fixed_file_assignments': groups})
+        with self.assertRaises(ValueError):
+            validate_request({**base, 'python_sandbox': False, 'fixed_file_assignments': [[], []]})
+        with self.assertRaises(ValueError):
+            validate_request({**base, 'mode': 'adaptive', 'fixed_subtasks': [], 'fixed_file_assignments': []})
+
+    def test_snapshot_includes_durable_ownership_and_handoffs(self):
+        from aawf.store import Store
+        id_ = self.dashboard.start(dict(request_id='ownership-view', kind='demo'))
+        before = self.wait(id_)
+        self.assertEqual(before['file_ownership'], {'owners': {}, 'scopes': {}})
+        ownership = {'id': 'workspace', 'owners': {'app.py': 'agent_lead'}, 'scopes': {'agent_worker': ['app.py']}}
+        handoff = {'id': 'handoff_test', 'from': 'agent_worker', 'to': 'agent_lead',
+                   'files': {'app.py': 'test-hash'}, 'summary': 'Module ready'}
+        store = Store(self.root / id_ / 'trace.sqlite')
+        try:
+            store.put(before['task_id'], 'file_ownership', ownership, 'FILES_ASSIGNED')
+            store.put(before['task_id'], 'file_handoff', handoff, 'FILES_HANDED_OFF')
+        finally: store.close()
+        self.dashboard.close()
+        self.dashboard = Dashboard(self.root, settings_loader=lambda: dict(SETTINGS))
+        after = self.dashboard.snapshot(self.dashboard.history()[0]['id'])
+        self.assertEqual(after['file_ownership'], ownership)
+        self.assertEqual(after['file_handoffs'], [handoff])
+
     def test_fixed_team_five_agents_continue_without_recreating_workers(self):
         from aawf import Decision
         class FiveProvider:

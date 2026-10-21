@@ -14,6 +14,7 @@ from .providers import Decision, Provider, ProviderError, Usage
 from .store import Store, canonical, identifier
 from .tools import Permission, PolicyDenied, Registry
 from .validation import requirements, contract_hash, validate_checks, report_covers_contract
+from .context import CONTEXT_SECTIONS, focus_worker_context
 
 TERMINAL = {"completed", "blocked", "failed", "cancelled", "budget_exhausted", "paused"}
 VERIFICATION_TYPES = {"independent_review", "reproduction", "source_check", "test_execution", "counterexample_search"}
@@ -71,6 +72,9 @@ class Controller:
         self.context_provider = context_provider
         self.review_gate = review_gate
         self.verification_gate = verification_gate
+        self.repair_workflow = None  # Enabled by the trusted Python program host.
+        self.action_observer = None  # Trusted host feedback; never supplied by an agent.
+        self.file_ownership = None
         self.id = identifier("task")
         self.agents: dict[str, Agent] = {}
         self.runners: dict[str, asyncio.Task] = {}
@@ -117,7 +121,7 @@ class Controller:
         self.store.put(self.id, "agent", record, event, agent.id)
 
     def _new_agent(self, objective, parent=None, role="worker", snapshot=None,
-                   tools=None, budget=None, verification_target=None):
+                   tools=None, budget=None, verification_target=None, files=None):
         if len(self.agents) >= self.task.budget.max_agents:
             raise PolicyDenied("Lifetime agent cap reached (includes verifiers); reuse existing workers or stop")
         depth = parent.depth + 1 if parent else 0
@@ -129,6 +133,12 @@ class Controller:
             raise PolicyDenied("Children cannot acquire tools their parent lacks")
         if role == "verifier":
             selected = tuple(n for n in selected if self.tools.get(n).risk == "low" and self.tools.get(n).permission == Permission.AUTO)
+        if files is not None:
+            if not self.file_ownership or not parent or role == 'verifier':
+                raise PolicyDenied('File assignments require a parent producer and program workflow')
+            self.file_ownership.validate_assignment(parent, files)
+            if files and not {'write_file', 'edit_file'}.intersection(selected):
+                raise PolicyDenied('Recipient has no file writing tools')
         budget = budget or {}
         if not isinstance(budget, dict) or set(budget) - {"max_tokens", "max_external_cost"}:
             raise ValueError("Child budget accepts max_tokens and max_external_cost only")
@@ -139,6 +149,8 @@ class Controller:
         self.agents[agent.id] = agent
         self.mailboxes[agent.id] = []
         self._save_agent(agent, "AGENT_SPAWNED" if parent else "AGENT_STARTED")
+        if files is not None:
+            self.file_ownership.assign(parent, agent.id, files)
         self.runners[agent.id] = asyncio.create_task(self._run_agent(agent), name=agent.id)
         return agent
 
@@ -149,10 +161,11 @@ class Controller:
                  "role": a.role, "status": a.status, "tools": list(a.tools), "summary": a.summary}
                 for a in self.agents.values()]
 
-    def _context(self, agent):
+    def _context(self, agent, *, deliver_messages=True, focused=True):
         messages = self.mailboxes[agent.id][:50]
-        del self.mailboxes[agent.id][:50]
-        if messages:
+        if deliver_messages:
+            del self.mailboxes[agent.id][:50]
+        if messages and deliver_messages:
             self.emit("MESSAGES_DELIVERED", {"ids": [m["id"] for m in messages]}, agent)
         artifacts = self.store.records(self.id, "artifact")
         # Fresh verifier contexts do not automatically include producer history,
@@ -161,13 +174,21 @@ class Controller:
             artifacts = [a for a in artifacts if a["author"] == agent.id or a["id"] == agent.verification_target]
         elif not self.task.features.shared_workspace:
             artifacts = [a for a in artifacts if a["author"] == agent.id]
-        return {"task": {"id": self.id, "objective": self.task.objective,
+        delivered = {id_ for e in self.store.events(self.id) if e['agent_id'] == agent.id
+                     and e['event_type'] == 'MESSAGES_DELIVERED' for id_ in e['payload']['ids']}
+        retained = [m for m in self.store.records(self.id, 'message') if m['to'] == agent.id and m['id'] in delivered]
+        recent_messages = [{**m, 'message': m['message'][:1000], 'artifact_refs': m['artifact_refs'][:10],
+                            'truncated': len(m['message']) > 1000 or len(m['artifact_refs']) > 10}
+                           for m in retained[-10:]] if agent.role != 'verifier' else []
+        context = {"task": {"id": self.id, "objective": self.task.objective,
                          "acceptance_criteria": list(self.task.acceptance_criteria), "constraints": list(self.task.constraints),
                          "context": copy.deepcopy(self.task.context), "require_verification": self.task.require_verification},
                 "features": asdict(self.task.features),
                 "agent": {"id": agent.id, "parent_id": agent.parent_id, "objective": agent.objective,
                           "role": agent.role, "step": agent.steps, "verification_target": agent.verification_target},
                 "snapshot": copy.deepcopy(agent.snapshot), "messages": messages,
+                "recent_messages": recent_messages,
+                "older_message_count": max(0, len(retained) - 10) if agent.role != 'verifier' else 0,
                 "host_workflow": self.context_provider(agent) if self.context_provider else {},
                 "validation_requirements": requirements(self.task),
                 "execution_evidence": [{"event_id": e['event_id'], "tool": e['payload']['tool'],
@@ -184,8 +205,21 @@ class Controller:
                 "budget": {"remaining_tokens": self.ledger.remaining(agent.id)[0],
                            "remaining_cost": self.ledger.remaining(agent.id)[1],
                            "remaining_agent_slots": self.task.budget.max_agents - len(self.agents),
+                           "remaining_tool_calls": self.task.budget.max_tool_calls - self.ledger.tool_calls,
+                           "remaining_agent_turns": self.task.budget.max_steps_per_agent - agent.turns_used,
                            "remaining_seconds": max(0, self.task.budget.max_wall_time - (time.monotonic() - self.started))},
                 "tools": self.tools.describe(agent.tools)}
+        return focus_worker_context(context) if focused else context
+
+    def _read_context(self, agent, sections):
+        if (not isinstance(sections, list) or not sections or len(sections) > len(CONTEXT_SECTIONS)
+                or any(not isinstance(s, str) or s not in CONTEXT_SECTIONS for s in sections)
+                or len(set(sections)) != len(sections)):
+            raise ValueError('sections must be a nonempty distinct list from: ' + ', '.join(CONTEXT_SECTIONS))
+        # Reuse the same role/feature filters. Never read another agent's context
+        # or consume/acknowledge messages during this metadata retrieval.
+        context = self._context(agent, deliver_messages=False, focused=False)
+        return {name: context[name] for name in sections}
 
     def _settle(self, *args, **kwargs):
         try:
@@ -239,7 +273,8 @@ class Controller:
                 output_limit = self.task.budget.max_output_tokens
                 context, estimate, reservation = await self._prepare_model_call(agent, recovery_feedback, recovery_messages)
                 self.emit("MODEL_REQUESTED", {"reserved_tokens": estimate.tokens, "reserved_cost": estimate.cost,
-                                               "recovery_attempt": recovery_attempt}, agent)
+                                               "recovery_attempt": recovery_attempt,
+                                               "context_profile": context.get('context_profile', {})}, agent)
                 agent.turns_used += 1
                 try:
                     decision = await self.provider.next(copy.deepcopy(context), output_limit)
@@ -295,6 +330,15 @@ class Controller:
                 agent.history.append(entry)
                 agent.history = agent.history[-8:]
                 self._pending_messages[agent.id] = []
+                if self.action_observer and agent.status not in TERMINAL:
+                    reason = self.action_observer(agent, decision.action, decision.arguments, result)
+                    if reason:
+                        agent.status, agent.summary = 'blocked', reason
+                        self._save_agent(agent, 'AGENT_STALLED')
+                        if agent.id == self.root_id:
+                            self._pause_requested = True
+                        elif agent.role != 'verifier' and self.agents[agent.parent_id].status not in TERMINAL:
+                            self._send(agent, agent.parent_id, reason, type='BLOCKER', priority='high')
                 if agent.status in TERMINAL:
                     return
                 await asyncio.sleep(0)  # Fairness for providers that return synchronously.
@@ -331,8 +375,10 @@ class Controller:
             self.root_id = root.id
         try:
             if not self._resuming and self.task.features.mode == "fixed":
-                for objective in self.task.fixed_subtasks:
-                    self._new_agent(objective, root, snapshot={"task": self.task.objective})
+                assignments = self.task.context.get('fixed_file_assignments')
+                for index, objective in enumerate(self.task.fixed_subtasks):
+                    self._new_agent(objective, root, snapshot={"task": self.task.objective},
+                                    files=assignments[index] if assignments is not None else None)
             await asyncio.wait_for(asyncio.shield(self.runners[root.id]), timeout=max(0, self.task.budget.max_wall_time - self._elapsed_before))
             if root.status == 'budget_exhausted':
                 self._pause_requested = True
@@ -441,15 +487,27 @@ class Controller:
         handlers = {"publish_artifact": self._publish, "spawn_agent": self._spawn,
                     "request_verification": self._verify, "verification_report": self._report,
                     "read_workspace": self._read, "query_agents": self._query,
+                    "read_message": self._read_message, "read_context": self._read_context,
                     "message_agent": self._message, "broadcast": self._broadcast,
                     "create_claim": self._claim, "resolve_claim": self._resolve,
                     "complete_agent": self._complete, "report_blocker": self._block,
-                    "wait": self._wait, "cancel_agent": self._cancel, "call_tool": self._tool}
+                    "wait": self._wait, "cancel_agent": self._cancel, "call_tool": self._tool,
+                    "record_repairs": self._record_repairs, "assign_files": self._assign_files}
         if action not in handlers:
             raise ValueError(f"Unknown action: {action}")
         self.emit("ACTION_REQUESTED", {"action": action}, agent)
         value = handlers[action](agent, **args)
         return await value if inspect.isawaitable(value) else value
+
+    def _record_repairs(self, agent, artifact_id, verification_id, repairs):
+        if self.repair_workflow is None:
+            raise PolicyDenied('Repair checklists require host-enabled Python program mode')
+        return self.repair_workflow.record(agent, artifact_id, verification_id, repairs)
+
+    def _assign_files(self, agent, agent_id, files):
+        if self.file_ownership is None:
+            raise PolicyDenied('File assignments require host-enabled program mode')
+        return self.file_ownership.assign(agent, agent_id, files)
 
     def _publish(self, agent, type, title, content, evidence=None, confidence=None, objective=None):
         validate_confidence(confidence)
@@ -461,10 +519,14 @@ class Controller:
         return self.store.put(self.id, "artifact", artifact, "ARTIFACT_CREATED", agent.id)
 
     def _spawn(self, agent, objective, metadata, context_mode="fork", role="worker", tools=None,
-               budget=None, snapshot=None, duplication_mode="prohibited"):
+               budget=None, snapshot=None, duplication_mode="prohibited", files=None):
         text(objective, "objective")
         if self.task.features.mode != "adaptive" or agent.role == "verifier":
             raise PolicyDenied("Spawning is unavailable in this mode/role")
+        if (self.repair_workflow and self.task.require_verification
+                and self.task.budget.max_agents - len(self.agents) <= 1):
+            raise PolicyDenied('The last lifetime slot is reserved for independent verification. '
+                               'Finish directly or use active workers; increasing limits requires host continuation.')
         if role not in {"worker", "synthesizer"} or context_mode not in {"fork", "fresh"} or duplication_mode not in {"prohibited", "independent_validation"}:
             raise ValueError("Invalid spawn option")
         if not isinstance(metadata, dict):
@@ -495,7 +557,7 @@ class Controller:
             if len(canonical(snapshot).encode()) > 16_000:
                 raise ValueError("Fork snapshot exceeds 16 KB")
             inherited = {"task": self.task.objective, "subtask": objective, **snapshot}
-        child = self._new_agent(objective, agent, role, inherited, tools, budget)
+        child = self._new_agent(objective, agent, role, inherited, tools, budget, files=files)
         return {"agent_id": child.id, "score": score}
 
     def _verify(self, agent, artifact_id, verification_type="independent_review"):
@@ -526,8 +588,14 @@ class Controller:
         if verdict not in {"passed", "failed", "unresolved"}:
             raise ValueError("Unknown verdict")
         strings(findings, "findings")
-        if not findings or not self._evidence(evidence):
-            raise ValueError("Verification requires findings and evidence")
+        own = [a['id'] for a in self.store.records(self.id, 'artifact') if a['author'] == agent.id]
+        try:
+            if not findings or not self._evidence(evidence):
+                raise ValueError('Verification requires nonempty findings and evidence')
+        except ValueError as exc:
+            raise ValueError(f'{exc}. evidence must cite your published artifact IDs: {own[-20:]}. '
+                             'Publish independent evidence first if this list is empty. '
+                             'Put execution event IDs only in tool_event_ids of execution criteria.') from None
         if not any(self._artifact(id_)["author"] == agent.id for id_ in evidence):
             own = [a["id"] for a in self.store.records(self.id, "artifact") if a["author"] == agent.id]
             raise PolicyDenied("Publish independent verification evidence; citing only the candidate is insufficient. "
@@ -564,6 +632,7 @@ class Controller:
             artifacts = [a for a in artifacts if a["author"] == agent.id or a["id"] in refs]
         matches = [a for a in artifacts if (not artifact_types or a["type"] in artifact_types) and query.casefold() in canonical(a).casefold()]
         return {"artifacts": matches[:20], "truncated": len(matches) > 20,
+                "scope": "Published artifacts only, not source files. Use call_tool read_file with a saved path to inspect actual code/tests/README; list_files lists paths.",
                 "claims": self.store.records(self.id, "claim") if self.task.features.shared_workspace else [],
                 "verification": self.store.records(self.id, "verification") if agent.role != "verifier" and self.task.features.shared_workspace else []}
 
@@ -575,6 +644,14 @@ class Controller:
 
     def _message(self, agent, agent_id, message, type="FYI", priority="normal", artifact_refs=None):
         return self._send(agent, agent_id, message, type, priority, artifact_refs)
+
+    def _read_message(self, agent, message_id):
+        if agent.role == 'verifier':
+            raise PolicyDenied('Verifier evidence is isolated from peer messages')
+        message = self.store.get(self.id, 'message', message_id)
+        if agent.id not in {message['from'], message['to']}:
+            raise PolicyDenied('Only the sender or recipient can read this message')
+        return message
 
     def _broadcast(self, agent, message, category="finding"):
         if category not in {"finding", "warning", "blocker", "decision", "question"}:
@@ -611,7 +688,12 @@ class Controller:
 
     async def _complete(self, agent, summary, artifacts=None, unresolved=None, confidence=None):
         text(summary, "summary")
-        artifact_ids = self._evidence(artifacts or [])
+        try:
+            artifact_ids = self._evidence(artifacts or [])
+        except ValueError as exc:
+            own = [a['id'] for a in self.store.records(self.id, 'artifact') if a['author'] == agent.id]
+            raise ValueError(f'{exc}. Your actual published artifact IDs: {own[-20:]}. '
+                             'If none, publish_artifact first and use the returned ID; filenames and invented IDs are invalid.') from None
         unresolved = strings(unresolved or [], "unresolved")
         validate_confidence(confidence)
         if agent.role == "verifier":
@@ -636,6 +718,8 @@ class Controller:
                 if accepted is not True:
                     raise PolicyDenied("Host acceptance check failed" + (": " + accepted if isinstance(accepted, str) else ""))
             self.final = {"summary": summary, "artifacts": artifact_ids, "unresolved": unresolved, "confidence": confidence}
+        if self.file_ownership:
+            self.file_ownership.complete(agent, artifact_ids, summary)
         agent.status = "completed"
         agent.summary = summary
         self._save_agent(agent, "AGENT_COMPLETED")
@@ -715,6 +799,8 @@ class Controller:
             if approved is not True:
                 raise PolicyDenied("Host approval is required for this exact invocation")
             self.emit("APPROVAL_GRANTED", {"tool": name}, agent)
+        if self.file_ownership:
+            self.file_ownership.before_write(agent, name, arguments)
         reservation = self.ledger.reserve(agent.id, cost=tool.cost)
         try:
             self.ledger.count_tool()
