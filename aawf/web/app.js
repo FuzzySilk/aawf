@@ -6,6 +6,8 @@ let selectedRun = null, selectedAgent = null, current = null, tab = 'timeline';
 let liveReady = false, submitting = false, polling = false, runs = [], ticks = 0;
 let renderKey = '', historyKey = '', pendingStart = null;
 let projectFiles = null, filesLoading = false;
+let projectChanges = null, changesLoading = false;
+let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion = 0, inputError = false;
 let pendingResume = null, sandboxReady = false;
 const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
 function savePreferences() {
@@ -98,7 +100,7 @@ async function api(path, method = 'GET', body) {
 }
 function controls() {
   const active = runs.some(r => activeStates.has(r.state)) || (current && activeStates.has(current.state));
-  $('start').disabled = submitting || active || !liveReady;
+  $('start').disabled = submitting || active || !liveReady || inputLoading || inputError || (Object.keys(inputFiles).length > 0 && !inputReviewed);
   $('demo').disabled = submitting || active;
   $('stop').hidden = !current || !activeStates.has(current.state);
   $('stop').disabled = current?.state === 'stopping';
@@ -108,6 +110,7 @@ function controls() {
   $('resume-submit').disabled = submitting || active || !liveReady;
   $('export').hidden = !current || activeStates.has(current.state) || !current.task_id;
   $('project-zip').hidden = !current || activeStates.has(current.state) || !current.task_id;
+  $('changes-zip').hidden = !current?.task_context?.project_input || activeStates.has(current.state);
 }
 async function config() {
   const data = await api('/api/config');
@@ -143,7 +146,7 @@ async function history() {
 async function selectRun(id) {
   selectedRun = id; selectedAgent = null; renderKey = ''; current = null;
   $('resume-form').hidden = true;
-  projectFiles = null;
+  projectFiles = null; projectChanges = null;
   $('run-title').textContent = 'Loading run…';
   try { await loadSnapshot(); await history(); } catch (e) { error(e.message); }
 }
@@ -152,6 +155,7 @@ async function loadSnapshot() {
   const id = selectedRun;
   const data = await api('/api/runs/' + id);
   if (id !== selectedRun) return;
+  if (activeStates.has(data.state) || (current && current.state !== data.state)) projectChanges = null;
   current = data;
   render();
 }
@@ -238,7 +242,7 @@ function renderPanel() {
   panel.replaceChildren();
   $('timeline-count').textContent = current.event_count;
   for (const type of ['messages', 'artifacts', 'verification']) $(type + '-count').textContent = current[type].length;
-  $('clear-filter').hidden = !selectedAgent || ['result','files','report'].includes(tab);
+  $('clear-filter').hidden = !selectedAgent || ['result','files','changes','report'].includes(tab);
   $('view-note').textContent = selectedAgent ? nameOf(selectedAgent) : tab === 'timeline' && current.event_count > 200 ? 'Latest 200 events · full history in export' : 'Updates automatically';
   const query = $('search').value.toLowerCase();
   const matches = item => (!query || JSON.stringify(item).toLowerCase().includes(query)) && (!selectedAgent ||
@@ -278,6 +282,24 @@ function renderPanel() {
         item.append(row);
       }
       detailsPayload(item, report, report.id); panel.append(item);
+    }
+  } else if (tab === 'changes') {
+    if (activeStates.has(current.state)) {
+      projectChanges = null;
+      panel.append(el('p', 'Pause the run or wait for completion to compare its working copy with the original import.', 'quiet'));
+    } else if (!projectChanges) {
+      panel.append(el('p', 'Loading changes…', 'quiet')); loadProjectChanges();
+    } else if (projectChanges.error || !projectChanges.available) {
+      panel.append(el('p', projectChanges.error || projectChanges.message, 'quiet'));
+    } else {
+      panel.append(el('h3', `${projectChanges.files.length} changed files · ${projectChanges.status}`));
+      panel.append(el('p', projectChanges.note, 'quiet'));
+      for (const row of projectChanges.files.filter(r => !query || r.path.toLowerCase().includes(query))) {
+        panel.append(el('p', `${row.change.toUpperCase()} · ${row.path}`));
+      }
+      if (!projectChanges.files.length) panel.append(el('p', 'No changes from the selected original files.'));
+      panel.append(el('pre', projectChanges.patch || 'No textual diff. Empty-file changes are listed above.', 'json'));
+      panel.append(el('p', 'Download changes ZIP for the patch, change list and changed files. Nothing is applied to your original project.', 'quiet'));
     }
   } else if (tab === 'files') {
     panel.append(el('h3', 'File ownership'));
@@ -362,7 +384,7 @@ function settings() {
   const fileSettings = $('mode').value === 'fixed' && $('python-sandbox').checked && $('explicit-files').checked
     ? {fixed_file_assignments: JSON.parse($('fixed-files-json').value).map(row => row.files.split('\n').map(s => s.trim()).filter(Boolean))} : {};
   return {kind: 'live', objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
-    ...fileSettings,
+    ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     mode: $('mode').value, fixed_subtasks: $('mode').value === 'fixed' ? $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean) : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
     required_files: $('required-files').value.split('\n').map(s => s.trim()).filter(Boolean),
     budget: {max_external_cost: numeric('max-cost'), max_agents: numeric('max-agents'), max_wall_time: numeric('timeout'),
@@ -392,7 +414,7 @@ function setTab(next) {
   $('content-panel').setAttribute('aria-labelledby', 'tab-' + tab);
   $('search').placeholder = `Filter ${tab === 'result' ? 'activity' : tab}…`;
   $('search').hidden = ['result','report'].includes(tab);
-  $('clear-filter').hidden = !selectedAgent || ['result','files','report'].includes(tab);
+  $('clear-filter').hidden = !selectedAgent || ['result','files','changes','report'].includes(tab);
   if (current) render(); else $('content-panel').replaceChildren(...[...welcome.childNodes].map(n => n.cloneNode(true)));
 }
 $('goal-form').onsubmit = e => { e.preventDefault(); startRun('live'); };
@@ -525,3 +547,76 @@ async function downloadReport(runId, format) {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) { if (popup) popup.close(); error(e.message); }
 }
+
+function renderInputFiles(note) {
+  $('input-note').textContent = note;
+  const list = $('input-files-list'); list.replaceChildren();
+  for (const [path, body] of Object.entries(inputFiles)) {
+    const row = el('div', undefined, 'input-file-row');
+    row.append(el('span', `${path} · ${new TextEncoder().encode(body).length.toLocaleString()} bytes`));
+    const remove = el('button', 'Remove', 'text-button'); remove.type = 'button';
+    remove.setAttribute('aria-label', 'Remove ' + path);
+    remove.onclick = () => { delete inputFiles[path]; inputVersion++; inputReviewed = false; inputLoading = false; renderInputFiles('Selection changed. Review the import before starting.'); controls(); };
+    row.append(remove); list.append(row);
+  }
+  controls();
+}
+async function selectInputFiles(event) {
+  const version = ++inputVersion;
+  inputFiles = {}; inputReviewed = false; inputLoading = true; inputError = false; controls();
+  try {
+    const excluded = new Set(['node_modules','build','dist','runs','data','outputs','logs','venv','__pycache__','credentials','secrets','id_rsa','id_ed25519']);
+    const selected = []; let skipped = 0, bytes = 0;
+    for (const file of event.target.files) {
+      const path = file.webkitRelativePath ? file.webkitRelativePath.split('/').slice(1).join('/') : file.name;
+      const parts = path.toLowerCase().split('/');
+      if (parts.some(p => p.startsWith('.') || excluded.has(p)) || !/\.(py|md|txt|toml|json|csv)$/i.test(path)) { skipped++; continue; }
+      bytes += file.size;
+      if (selected.length >= 200 || file.size > 1000000 || bytes > 4000000) throw new Error('Import limit: 200 files, 1 MB per file and 4 MB total. Select fewer files.');
+      selected.push([path, file]);
+    }
+    if (!selected.length) throw new Error('No supported source files selected. Clear the import to start an empty project.');
+    const files = {};
+    for (const [path, file] of selected) {
+      if (Object.hasOwn(files, path)) throw new Error('Duplicate relative filename. Use folder selection to preserve subdirectories.');
+      files[path] = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(await file.arrayBuffer());
+    }
+    if (version !== inputVersion) return;
+    inputFiles = files;
+    renderInputFiles(`${selected.length} files selected; ${skipped} excluded. Review the import before starting.`);
+  } catch(e) { if (version === inputVersion) { inputFiles = {}; inputError = true; renderInputFiles('Import could not be read: ' + e.message); } }
+  finally { if (version === inputVersion) { inputLoading = false; controls(); } }
+}
+$('project-input-files').onchange = selectInputFiles;
+$('project-input-folder').onchange = selectInputFiles;
+$('clear-input').onclick = () => {
+  inputVersion++; inputFiles = {}; inputReviewed = false; inputLoading = false; inputError = false;
+  $('project-input-files').value = ''; $('project-input-folder').value = '';
+  renderInputFiles('No project selected. Files are kept only for this page session.');
+};
+$('preview-input').onclick = async () => {
+  const version = inputVersion; inputLoading = true; controls();
+  try {
+    const result = await api('/api/project-preview', 'POST', {project_files: inputFiles});
+    if (version !== inputVersion) return;
+    inputReviewed = true;
+    renderInputFiles(`${result.file_count} files reviewed · ${result.bytes.toLocaleString()} bytes. These files will be copied into the run; the original stays unchanged.`);
+  } catch(e) { if (version === inputVersion) { inputReviewed = false; renderInputFiles(e.message); } }
+  finally { if (version === inputVersion) { inputLoading = false; controls(); } }
+};
+async function loadProjectChanges() {
+  if (changesLoading) return;
+  const id = selectedRun; changesLoading = true;
+  try { const data = await api('/api/runs/' + id + '/changes'); if (id === selectedRun) projectChanges = data; }
+  catch(e) { if (id === selectedRun) projectChanges = {error:e.message}; }
+  finally { changesLoading = false; renderKey = ''; render(); }
+}
+$('changes-zip').onclick = async () => {
+  try {
+    const response = await fetch('/api/runs/' + selectedRun + '/changes.zip', {headers:{'X-AAWF-Token':token}});
+    if (!response.ok) throw new Error('Changes export is unavailable; check the Changes tab.');
+    const url = URL.createObjectURL(await response.blob()); const link = el('a');
+    link.href = url; link.download = 'aawf-changes.zip'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch(e) { error(e.message); }
+};

@@ -10,6 +10,7 @@ from typing import Any, Protocol
 from .models import positive
 from .store import canonical
 from .review_protocol import review_schema, validate_review_shape
+from .delivery import PROGRAM_ACTIONS, program_schema, validate_program_action
 
 
 @dataclass(frozen=True)
@@ -112,7 +113,7 @@ def http_error(exc):
     return ProviderError(f"OpenAI HTTP {exc.code}", code=code, details=" ".join(details))
 
 
-ACTION_NAMES = ("publish_artifact", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
+ACTION_NAMES = ("publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
                 "spawn_agent", "request_verification", "verification_report", "create_claim",
                 "resolve_claim", "call_tool", "wait", "cancel_agent", "complete_agent", "report_blocker", "record_repairs")
 
@@ -137,6 +138,13 @@ DIRECT_FUNCTIONS = {
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
 
 PROTOCOL = """You operate one agent inside AAWF. Perform exactly ONE action per turn.
+For the integrated Python program, use aawf_publish_program(title, summary) when
+advertised. The host supplies actual filenames, source hash and test-event evidence;
+do not reconstruct these yourself. Publication does NOT request review or complete
+the task. Request verification using its returned artifact ID. After passing review,
+choose an eligible_artifact_id from host_workflow.delivery and use
+aawf_complete_program(artifact_id, summary). A new publication has a different ID
+and does not inherit review. Workers still publish ordinary handoff artifacts.
 When aawf_verification_report is advertised, submit your review through that typed
 function. Its evidence fields contain your published artifact IDs; only execution
 criterion checks accept event IDs in tool_event_ids. Publish independent evidence
@@ -215,8 +223,8 @@ is normally the next thing to fix, not an external blocker.
 Each execution uses a fresh offline snapshot; runtime file changes are discarded.
 Use temporary files inside tests. No packages can be installed; use the standard
 library. Test results identify the exact source snapshot hash. Publish a final
-manifest with filenames exactly matching ALL current host_workflow.files (no
-invented or omitted files), that hash and actual test evidence. A verifier must read
+manifest with publish_program; the host binds ALL current saved files and actual
+full-suite evidence. A verifier must read
 every source/test/README file before passing, check every acceptance criterion,
 and rerun the full suite (run_tests with start_directory=. and pattern=test*.py).
 Exercise negative/error cases such as unreadable files, not just happy paths.
@@ -241,6 +249,8 @@ verification_status and verification_required are host feedback for the artifact
 you can see, not a requirement to review every intermediate artifact in the workspace.
 Actions and arguments:
 publish_artifact: type, title, content, evidence (list of artifact IDs), confidence (0..1), objective (optional)
+publish_program: title, summary. Program lead only; host assembles metadata after saved files and full tests are ready. Returns the artifact ID for request_verification. Identical retries reuse the same artifact.
+complete_program: artifact_id, summary. Program lead only; explicitly select a current eligible artifact. All existing completion and independent review gates still apply.
 read_workspace: query (string), artifact_types (optional list); searches published artifacts ONLY, never source file contents
 read_message: message_id (a message you sent or received; never another agent's private exchange)
 read_context: sections (nonempty list from task|agents|artifact_index|verification_status|validation_requirements|host_workflow); returns broader CURRENT metadata filtered for your existing permissions, not another agent's private context
@@ -390,6 +400,17 @@ class OpenAIProvider:
                           "required": list(fields), "additionalProperties": False}}
                      for name, fields in DIRECT_FUNCTIONS.items() if name in advertised]
         verifier = context.get('agent', {}).get('role') == 'verifier'
+        workflow = context.get('host_workflow') or {}
+        program_lead = (context.get('agent', {}).get('role') == 'lead'
+                        and workflow.get('mode') == 'python_program'
+                        and workflow.get('completion_scope') == 'final_project')
+        if program_lead:
+            for action in PROGRAM_ACTIONS:
+                functions.append({'type': 'function', 'name': 'aawf_' + action, 'strict': True,
+                                  'description': ('Publish the integrated program. Host assembles exact source metadata and real test evidence; does not approve or complete it.'
+                                                  if action == 'publish_program' else
+                                                  'Complete with an explicitly chosen eligible program artifact and your final summary. All host gates are rechecked.'),
+                                  'parameters': program_schema(action, context)})
         if verifier:
             functions.append({'type': 'function', 'name': 'aawf_verification_report', 'strict': True,
                               'description': 'Submit your independent review after publishing evidence. Artifact references and execution references are separate. Host validation remains mandatory.',
@@ -406,6 +427,8 @@ class OpenAIProvider:
             action, arguments = previous["action"], previous["arguments"]
             if action == 'verification_report' and verifier:
                 name, parameters = 'aawf_verification_report', arguments
+            elif action in PROGRAM_ACTIONS and program_lead:
+                name, parameters = 'aawf_' + action, arguments
             elif action == "call_tool" and arguments.get("name") in DIRECT_FUNCTIONS:
                 name, parameters = "aawf_" + arguments["name"], arguments["arguments"]
             else:
@@ -538,7 +561,7 @@ class OpenAIProvider:
             if len(functions) != 1 or texts:
                 reject("multiple_action_candidates")
             call = functions[0]
-            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", *["aawf_" + n for n in DIRECT_FUNCTIONS]}
+            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
                     or not isinstance(call.get("arguments"), str)):
                 reject("invalid_file_function")
             texts = [call["arguments"]]
@@ -590,7 +613,10 @@ class OpenAIProvider:
             if any(not isinstance(v, str) for v in parameters.values()):
                 reject('file_function_argument_type')
 
-        if functions and functions[0]['name'] == 'aawf_verification_report':
+        if functions and functions[0]['name'].removeprefix('aawf_') in PROGRAM_ACTIONS:
+            action = {'action': functions[0]['name'].removeprefix('aawf_')}
+            args = decode(texts[0], 'function_arguments')
+        elif functions and functions[0]['name'] == 'aawf_verification_report':
             args = decode(texts[0], 'function_arguments')
             try:
                 validate_review_shape(args)
@@ -626,6 +652,11 @@ class OpenAIProvider:
                 diag['normalized_native_tool_call'] = args['name']
         if not isinstance(args, dict):
             reject("arguments_not_object")
+        if action['action'] in PROGRAM_ACTIONS:
+            try:
+                validate_program_action(action['action'], args)
+            except ValueError as exc:
+                reject(str(exc))
         if len(canonical(args).encode("utf-8")) > 100_000:
             reject("arguments_too_large")
         return Decision(action["action"], args, usage, diag)

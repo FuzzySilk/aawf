@@ -72,6 +72,7 @@ class Controller:
         self.context_provider = context_provider
         self.review_gate = review_gate
         self.verification_gate = verification_gate
+        self.program_delivery = None  # Enabled only by the trusted Python program host.
         self.repair_workflow = None  # Enabled by the trusted Python program host.
         self.action_observer = None  # Trusted host feedback; never supplied by an agent.
         self.file_ownership = None
@@ -492,12 +493,23 @@ class Controller:
                     "create_claim": self._claim, "resolve_claim": self._resolve,
                     "complete_agent": self._complete, "report_blocker": self._block,
                     "wait": self._wait, "cancel_agent": self._cancel, "call_tool": self._tool,
-                    "record_repairs": self._record_repairs, "assign_files": self._assign_files}
+                    "record_repairs": self._record_repairs, "assign_files": self._assign_files,
+                    "publish_program": self._publish_program, "complete_program": self._complete_program}
         if action not in handlers:
             raise ValueError(f"Unknown action: {action}")
         self.emit("ACTION_REQUESTED", {"action": action}, agent)
         value = handlers[action](agent, **args)
         return await value if inspect.isawaitable(value) else value
+
+    def _publish_program(self, agent, title, summary):
+        if self.program_delivery is None:
+            raise PolicyDenied('Program publication requires host-enabled Python program mode')
+        return self.program_delivery.publish(agent, title, summary)
+
+    async def _complete_program(self, agent, artifact_id, summary):
+        if self.program_delivery is None:
+            raise PolicyDenied('Program completion requires host-enabled Python program mode')
+        return await self.program_delivery.complete(agent, artifact_id, summary)
 
     def _record_repairs(self, agent, artifact_id, verification_id, repairs):
         if self.repair_workflow is None:
@@ -686,6 +698,20 @@ class Controller:
         record.update(status=status, resolution_evidence=evidence, resolved_by=agent.id)
         return self.store.put(self.id, "claim", record, "CLAIM_REJECTED" if status == "rejected" else "CLAIM_RESOLVED", agent.id)
 
+    def _completion_preflight(self, agent, artifact_ids, unresolved):
+        active = [a.id for a in self.agents.values() if a.id != agent.id and a.status not in TERMINAL]
+        if active:
+            raise PolicyDenied("Wait for or cancel active agents before completing")
+        if not artifact_ids or unresolved:
+            raise PolicyDenied("Completed tasks need final artifacts and no unresolved questions; report_blocker otherwise")
+        claims = {c["id"]: c for c in self.store.records(self.id, "claim")}
+        disputed = [c["id"] for c in claims.values() if c["status"] == "disputed" or
+                    (c["status"] != "rejected" and any(claims[id_]["status"] != "rejected" for id_ in c["contradictions"]))]
+        if disputed:
+            raise PolicyDenied(f"Unresolved disputed claims: {disputed}")
+        if self.task.require_verification and not all(self._verified(id_) for id_ in artifact_ids):
+            raise VerificationRequired([self._review_status(id_) for id_ in artifact_ids if not self._verified(id_)])
+
     async def _complete(self, agent, summary, artifacts=None, unresolved=None, confidence=None):
         text(summary, "summary")
         try:
@@ -699,18 +725,7 @@ class Controller:
         if agent.role == "verifier":
             raise PolicyDenied("Verifier must submit verification_report")
         if agent.id == self.root_id:
-            active = [a.id for a in self.agents.values() if a.id != agent.id and a.status not in TERMINAL]
-            if active:
-                raise PolicyDenied("Wait for or cancel active agents before completing")
-            if not artifact_ids or unresolved:
-                raise PolicyDenied("Completed tasks need final artifacts and no unresolved questions; report_blocker otherwise")
-            claims = {c["id"]: c for c in self.store.records(self.id, "claim")}
-            disputed = [c["id"] for c in claims.values() if c["status"] == "disputed" or
-                        (c["status"] != "rejected" and any(claims[id_]["status"] != "rejected" for id_ in c["contradictions"]))]
-            if disputed:
-                raise PolicyDenied(f"Unresolved disputed claims: {disputed}")
-            if self.task.require_verification and not all(self._verified(id_) for id_ in artifact_ids):
-                raise VerificationRequired([self._review_status(id_) for id_ in artifact_ids if not self._verified(id_)])
+            self._completion_preflight(agent, artifact_ids, unresolved)
             if self.acceptance:
                 accepted = self.acceptance(self.task, [self._artifact(id_) for id_ in artifact_ids])
                 if inspect.isawaitable(accepted):

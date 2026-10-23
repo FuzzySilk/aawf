@@ -55,6 +55,9 @@ That update adds typed review submissions to reduce avoidable evidence-reference
 Python workers now receive a [focused context view](docs/focused-context-2026-10-21.md)
 with authorized retrieval of broader metadata; reviewers receive a host-backed
 checklist of passing-review prerequisites.
+Program leads can now [publish host-assembled manifests and explicitly select a
+reviewed final artifact](docs/program-delivery-2026-10-23.md), reducing source-hash,
+filename and artifact-reference mistakes without bypassing verification.
 
 ## Clone and set up
 
@@ -159,8 +162,8 @@ text-file workspace under `runs/gui_<id>/`. Select a paused or blocked run and c
 **Continue run** to adjust its **total** allowances, optionally enable Python testing,
 and provide guidance about a resolved blocker. Existing usage is not reset. Budget
 exhaustion pauses work; time spent paused does not consume the active-time limit.
-The GUI remembers new-run form settings in this browser. It does not yet upload inputs
-or approve restricted tools. Unclean crashes with ambiguous action outcomes cannot
+The GUI remembers new-run form settings in this browser. It supports selected source
+imports for Python builds; it does not yet approve restricted tools. Unclean crashes with ambiguous action outcomes cannot
 be automatically resumed; see [continuation and its limits](docs/continuation.md). Saved
 runs remain readable after restart. It displays recorded actions and outputs,
 not private model reasoning. Task contents in saved traces should remain private.
@@ -170,6 +173,10 @@ The server binds only to loopback and uses same-origin checks plus a per-server
 session token. It is a local, single-user tool, not a remotely hosted service.
 
 ### Build and test Python programs
+
+You can also [start from an existing Python project](docs/project-inputs.md): select
+source files in the dashboard, review the import, and download a readable diff and
+changed files afterward. Work happens in a confined copy; the original stays unchanged.
 
 New runs use a requirement-by-requirement acceptance checklist. Put each essential
 requirement on its own line under **What does success look like?** A passing review

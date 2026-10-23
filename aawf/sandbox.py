@@ -85,7 +85,7 @@ def sandbox_status():
         result = _probe("image", "inspect", IMAGE, "--format", "{{.Id}}")
         if result.returncode or not re.fullmatch(r"sha256:[0-9a-f]{64}", result.stdout.strip()):
             return {"ready": False, "message": f"Prepare the Python image once: docker pull {IMAGE}"}
-        return {"ready": True, "image_id": result.stdout.strip(), "message": "Python 3.12 sandbox ready · no network · standard library only"}
+        return {"ready": True, "image_id": result.stdout.strip(), "message": "Python 3.12 sandbox ready Â· no network Â· standard library only"}
     except (OSError, ValueError, subprocess.SubprocessError):
         return {"ready": False, "message": "Start Docker Desktop (Linux containers), then refresh. No host execution fallback is used."}
 
@@ -417,15 +417,15 @@ class ProgramWorkflow:
                 if manifests:
                     next_step = "Independent verification is disabled for this task. Use complete_agent with your current manifest ID when the requirements are satisfied. Source-bound full-suite tests and all required files are still mandatory."
                 else:
-                    next_step = "Publish a final program manifest using manifest_template and actual test evidence. Then use complete_agent with the returned artifact ID when requirements are satisfied. Independent verification is disabled for this task."
+                    next_step = "Publish a final program manifest with publish_program(title, summary); the host supplies source metadata and test evidence. Then use complete_agent with the returned artifact ID when requirements are satisfied. Independent verification is disabled for this task."
             elif any(r['status'] == 'passed' for r in reviews):
-                next_step = "Current source has passed independent review. Complete with the passed manifest ID from verification_status, if the task requirements are satisfied."
+                next_step = "Current source has passed independent review. Choose an eligible_artifact_id from host_workflow.delivery and call complete_program with that exact artifact_id and your final summary, if the task requirements are satisfied."
             elif any(r['active_verifier_ids'] for r in reviews):
                 next_step = "Independent review is in progress. Use wait for its active_verifier_ids from verification_status. Do not republish the unchanged manifest or start duplicate reviews."
             elif manifests:
                 next_step = "Read verification_status. Request verification of an unreviewed current manifest, or fix the source according to failed-review findings and rerun tests."
             else:
-                next_step = "Publish a final program manifest whose content contains source_snapshot_sha256 equal to the current hash below, filenames exactly equal to the files list below, and real full-suite test evidence. Then request verification of that manifest ID."
+                next_step = "Publish a final program manifest with publish_program(title, summary). The host supplies exact source metadata and actual full-suite execution evidence. Then request_verification of its returned artifact ID."
         repair_context = self.repairs.context() if agent.id == self.controller.root_id else {}
         if agent.id == self.controller.root_id and repair_context.get('items'):
             from .runtime import TERMINAL
@@ -443,6 +443,7 @@ class ProgramWorkflow:
                 "source_snapshot_sha256": digest,
                 "manifest_template": None if is_worker else {"source_snapshot_sha256": digest, "filenames": list(files)},
                 "repair_checklist": repair_context,
+                "delivery": self.controller.program_delivery.context(agent),
                 "progress": self.progress.context(agent),
                 "file_ownership": self.controller.file_ownership.context(agent),
                 "worker_contributions": self.progress.contributions(agent, files),
@@ -532,7 +533,7 @@ class ProgramWorkflow:
             claimed = artifact['content'].get('filenames')
             if (not isinstance(claimed, list) or any(not isinstance(p, str) for p in claimed)
                     or len(claimed) != len(set(claimed)) or set(claimed) != set(files)):
-                return "Manifest content.filenames must list every actual saved file exactly once. Copy host_workflow.manifest_template into publish_artifact.content; its required keys are source_snapshot_sha256 and filenames. Then request review of the new artifact ID."
+                return "Manifest content.filenames must list every actual saved file exactly once. Use publish_program(title, summary) to assemble exact filenames and source metadata from the host. Then request review of the new artifact ID."
         if self.rejected_snapshot(digest):
             return "This source snapshot has a failed/unresolved review. Fix the saved source/tests/README and rerun the full suite before requesting a new review; a new manifest cannot erase the rejection."
         return True
@@ -615,6 +616,8 @@ def enable_program_workflow(controller, workspace):
     from .ownership import FileOwnership
     controller.file_ownership = FileOwnership(controller, workspace)
     workflow = ProgramWorkflow(controller, workspace)
+    from .delivery import ProgramDelivery
+    controller.program_delivery = ProgramDelivery(workflow)
     controller.repair_workflow = workflow.repairs
     controller.action_observer = workflow.progress.observe
     controller.context_provider = workflow.context

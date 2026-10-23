@@ -14,9 +14,10 @@ from .providers import OpenAIProvider, REASONING_EFFORTS
 from .runtime import Controller
 from .smoke import smoke_controller
 from .store import Store
-from .tools import FileWorkspace, Registry
+from .tools import FileWorkspace, Registry, PolicyDenied
 from .trace import export_trace
 from .sandbox import DockerPython, sandbox_status, enable_program_workflow, validate_required_files
+from .project_inputs import read_selected, preview as preview_project, seed_project, changes_zip, ProjectInputError
 
 
 def provider_factory(args):
@@ -58,6 +59,30 @@ def budget_from(args):
 
 
 async def execute(args):
+    if args.command == 'project-preview':
+        print(json.dumps(preview_project(read_selected(args.directory, args.file)), indent=2))
+        return 0
+    if args.command == 'changes':
+        directory = Path(args.directory).absolute()
+        for item in (directory, *directory.parents, directory / 'trace.sqlite'):
+            FileWorkspace._reject_link(item)
+        if not (directory / 'trace.sqlite').is_file():
+            raise ProjectInputError('Choose an existing saved run directory.')
+        store = Store.readonly(directory / 'trace.sqlite')
+        try:
+            events = store.events()
+            task_id = args.task or next((e['task_id'] for e in reversed(events) if e['event_type'] == 'TASK_STARTED'), None)
+            task_events = [e for e in events if e['task_id'] == task_id]
+            if not task_events or task_events[-1]['event_type'] not in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'}:
+                raise ProjectInputError('Export only a settled saved run; pause it or wait for completion first.')
+            data = changes_zip(store, task_id, directory / 'files')
+            destination = FileWorkspace(args.output.absolute().parent).path(args.output.name)
+            with destination.open('xb') as stream:
+                stream.write(data)
+            print(destination)
+        finally:
+            store.close()
+        return 0
     if args.command == 'eval-programs':
         from .program_evaluation import build_plan, run_program_evaluations
         options = dict(case_names=args.case, modes=args.mode, repetitions=args.repetitions,
@@ -124,6 +149,18 @@ async def execute(args):
         finally:
             store.close()
         return 0
+    input_files = None
+    if args.command == 'run' and (args.project_dir is not None or args.project_file):
+        if not args.python_sandbox or args.project_dir is None:
+            raise ProjectInputError('--project-dir and --project-file require --python-sandbox.')
+        source_root, output_root = args.project_dir.absolute().resolve(), args.output.absolute().resolve()
+        if output_root == source_root or output_root.is_relative_to(source_root):
+            raise ProjectInputError('Use a run output directory outside the original project.')
+        for item in (args.output.absolute(), *args.output.absolute().parents):
+            FileWorkspace._reject_link(item)
+        if args.output.exists() and any(args.output.iterdir()):
+            raise ProjectInputError('Project import requires a new run output directory.')
+        input_files = read_selected(args.project_dir, args.project_file)
     args.output.mkdir(parents=True, exist_ok=True)
     store = Store(args.output / "trace.sqlite")
     try:
@@ -152,6 +189,8 @@ async def execute(args):
                 capabilities += DockerPython(workspace, state["image_id"]).tools()
             tools = Registry(capabilities)
         controller = Controller(task, provider, store, tools)
+        if input_files is not None:
+            seed_project(controller, workspace, input_files)
         if args.command == "run" and args.python_sandbox:
             enable_program_workflow(controller, workspace)
         result = await controller.run()
@@ -184,6 +223,8 @@ def main(argv=None):
     run.add_argument("--single", action="store_true", help="Single-agent baseline; independent verification disabled")
     run.add_argument("--python-sandbox", action="store_true", help="Build a Python program with saved source, README and executed unittest checks in local Docker")
     run.add_argument("--required-file", action="append", default=[], help="Required output filename in Python build mode (repeat for each file)")
+    run.add_argument('--project-dir', type=Path, help='Existing project directory; only explicitly selected files are copied')
+    run.add_argument('--project-file', action='append', default=[], help='Relative source file to import; repeat for every selected file')
     run.add_argument("--output", type=Path, default=Path("runs/live"))
     add_provider(run, "openai")
     add_budget(run)
@@ -217,6 +258,13 @@ def main(argv=None):
     trace.add_argument("database", type=Path)
     trace.add_argument("--task")
     trace.add_argument("--output", type=Path, default=Path("runs/trace.html"))
+    project = sub.add_parser('project-preview', help='Preview selected source files without API calls')
+    project.add_argument('directory', type=Path)
+    project.add_argument('--file', action='append', required=True)
+    changes = sub.add_parser('changes', help='Export reviewable changes from an imported project run')
+    changes.add_argument('directory', type=Path)
+    changes.add_argument('--task', help='Task ID when selecting a specific saved task')
+    changes.add_argument('--output', type=Path, required=True, help='New ZIP path; existing files are not overwritten')
     args = parser.parse_args(argv)
     try:
         if args.command == "gui":
@@ -230,6 +278,6 @@ def main(argv=None):
     except KeyboardInterrupt:
         print("Interrupted", file=sys.stderr)
         return 130
-    except (ValueError, OSError, ImportError, AttributeError) as exc:
+    except (ValueError, OSError, ImportError, AttributeError, PolicyDenied) as exc:
         print(f"aawf: {exc}", file=sys.stderr)
         return 2

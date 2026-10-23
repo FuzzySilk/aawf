@@ -30,6 +30,8 @@ from .providers import OpenAIProvider, REASONING_EFFORTS
 from .runtime import Controller
 from .store import Store
 from .tools import FileWorkspace, PolicyDenied, Registry
+from .project_inputs import (validate_files, preview as preview_project, seed_project,
+                             changes, changes_zip, ProjectInputError, MAX_REQUEST_BYTES)
 from .trace import export_trace
 from .sandbox import DockerPython, sandbox_status, source_snapshot, source_zip, enable_program_workflow, validate_required_files
 from .continuation import load_checkpoint, restore_controller
@@ -56,7 +58,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files"}:
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -65,6 +67,8 @@ def validate_request(data):
     if kind not in ("live", "demo"):
         raise ValueError("Choose a live run or the scripted demo")
     if kind == "demo":
+        if data.get('project_files'):
+            raise ProjectInputError('Project inputs require a Python build run, not the scripted demo.')
         return request_id, kind, None, None
     goal = data.get("objective")
     if not isinstance(goal, str) or not goal.strip() or len(goal) > 16000:
@@ -104,6 +108,10 @@ def validate_request(data):
     if required_files and not python_sandbox:
         raise ValueError("Required output files require Python build mode")
     context = {"python_sandbox": python_sandbox, "required_files": required_files}
+    if 'project_files' in data:
+        if not python_sandbox:
+            raise ProjectInputError('Enable Python build mode to import an existing project.')
+        validate_files(data['project_files'])
     assignments = data.get('fixed_file_assignments')
     if assignments is not None:
         if mode != 'fixed' or not python_sandbox:
@@ -200,7 +208,7 @@ class Dashboard:
                       sandbox_image=sandbox["image_id"] if sandbox else None)
             self.runs[id_] = run
             self.requests[request_id] = id_
-            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings), self.loop)
+            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, input_files=data.get('project_files')), self.loop)
             return id_
 
     def resume(self, id_, data):
@@ -271,7 +279,7 @@ class Dashboard:
             run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, state, note), self.loop)
             return id_
 
-    async def _execute(self, run, task, settings, continuation=None, note=''):
+    async def _execute(self, run, task, settings, continuation=None, note='', input_files=None):
         store = None
         try:
             if continuation is None:
@@ -301,6 +309,8 @@ class Dashboard:
                     capabilities += DockerPython(workspace, run.sandbox_image).tools()
                 registry = Registry(capabilities)
             controller = Controller(task, provider, store, registry)
+            if input_files is not None and not continuation:
+                seed_project(controller, workspace, input_files)
             if continuation:
                 restore_controller(controller, continuation, task.budget, python_sandbox=task.context.get('python_sandbox'), note=note)
             if run.sandbox_image:
@@ -476,6 +486,21 @@ class Dashboard:
         return {"files": manifest, "snapshot_sha256": digest, "directory": str(run.directory / "files"),
                 "note": "Current saved source files. CLI runs sharing one directory may have overwritten files from older tasks."}
 
+    def project_changes(self, id_, archive=False):
+        with self.lock:
+            run = self.runs.get(id_)
+            if run is None:
+                raise KeyError('Unknown run')
+            if run.state in ACTIVE:
+                raise BusyError('Pause the run or wait for it to finish before reviewing changes')
+            if run.directory.parent != self.root:
+                raise ValueError('Run is outside the configured directory')
+            # Use the same read-only, path-checked connection as saved-run views.
+            with closing(self._database(run.directory)) as db:
+                reader = Store.__new__(Store)
+                reader.db = db
+                return (changes_zip if archive else changes)(reader, run.task_id, run.directory / 'files')
+
     def _all_events(self, id_):
         run = self.runs[id_]
         with closing(self._database(run.directory)) as db:
@@ -561,6 +586,11 @@ def make_server(dashboard, port=8765):
                     self.send(200, dashboard.project_files(path.split("/")[3]))
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/project.zip", path):
                     self.send(200, dashboard.project_files(path.split("/")[3], archive=True), "application/zip", download=True)
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/changes(?:\.zip)?", path):
+                    archive = path.endswith('.zip')
+                    self.send(200, dashboard.project_changes(path.split('/')[3], archive),
+                              'application/zip' if archive else 'application/json; charset=utf-8',
+                              download='aawf-changes.zip' if archive else False)
                 else:
                     self.send(404, {"error": "Not found"})
             except KeyError:
@@ -576,10 +606,15 @@ def make_server(dashboard, port=8765):
             path = urlsplit(self.path).path
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 100_000 or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
-                    raise ValueError("Send a JSON request under 100 KB")
+                limit = MAX_REQUEST_BYTES if path in {'/api/runs', '/api/project-preview'} else 100_000
+                if not 0 < length <= limit or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                    raise ValueError("Send a bounded JSON request")
                 data = json.loads(self.rfile.read(length))
-                if path == "/api/runs":
+                if path == '/api/project-preview':
+                    if not isinstance(data, dict) or set(data) != {'project_files'}:
+                        raise ProjectInputError('Preview needs only the selected source files.')
+                    self.send(200, preview_project(data['project_files']))
+                elif path == "/api/runs":
                     self.send(202, {"id": dashboard.start(data)})
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/stop", path):
                     self.send(200, {"stopping": dashboard.stop(path.split("/")[3])})
@@ -591,7 +626,7 @@ def make_server(dashboard, port=8765):
                 self.send(409, {"error": str(exc)})
             except KeyError:
                 self.send(404, {"error": "Run not found"})
-            except RunSettingsError as exc:
+            except (RunSettingsError, ProjectInputError) as exc:
                 self.send(400, {'error': str(exc)})
             except (ValueError, TypeError):
                 # Validation errors are host-authored, but JSON decoding errors

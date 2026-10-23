@@ -49,6 +49,11 @@ class ProgramProgress:
                     identity['result'] = result
                 token = hashlib.sha256(canonical(identity).encode()).hexdigest()
                 state['last_action'] = name
+        elif action in {'publish_program', 'complete_program'}:
+            identity = {'action': action, 'arguments': args, 'artifact_id': result.get('id'),
+                        'error_type': result.get('error_type'), 'source': self.workflow.state()[1]}
+            token = hashlib.sha256(canonical(identity).encode()).hexdigest()
+            state['last_action'] = action
         elif action in {'read_workspace', 'query_agents', 'read_message', 'read_context'}:
             observed = result
             if action == 'read_context' and isinstance(result, dict):

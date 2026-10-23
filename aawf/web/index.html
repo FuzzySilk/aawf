@@ -34,6 +34,16 @@ Propose non-invasive tests"></textarea>
         <p class="field-note" id="sandbox-note">Checking the local sandbox…</p>
         <p class="field-note" id="capability-note">File editing only · cannot execute tests</p>
         <p class="field-note" id="build-limits-note" hidden>Build preset: 8,192 output tokens per call. Total budget stays unchanged. Adjust this in Advanced settings.</p>
+        <details class="advanced"><summary>Start from an existing project <span>+</span></summary>
+          <p class="field-note">Select source files or a folder, then review the import list. Only selected text files are copied. Your original project stays unchanged. Requires Python build mode.</p>
+          <label for="project-input-files">Choose individual files</label><input id="project-input-files" type="file" multiple accept=".py,.md,.txt,.toml,.json,.csv">
+          <label for="project-input-folder">Or choose a project folder</label><input id="project-input-folder" type="file" webkitdirectory multiple>
+          <p class="field-note">Python, Markdown, text, TOML, JSON and CSV; up to 200 files, 1 MB each, 4 MB total. Private folders, credentials and generated output are excluded. Review selected contents yourself before sending them to the configured model.</p>
+          <button id="preview-input" type="button" class="text-button">Review selected import</button>
+          <button id="clear-input" type="button" class="text-button">Clear import</button>
+          <p id="input-note" class="field-note" role="status">No project selected. Files are kept only for this page session.</p>
+          <div id="input-files-list" class="input-files-list"></div>
+        </details>
         <details class="advanced"><summary>Advanced settings <span>+</span></summary>
           <label for="required-files">Required output files · one per line <span class="optional">Optional</span></label>
           <textarea id="required-files" rows="3" placeholder="app.py&#10;test_app.py&#10;README.md"></textarea>
@@ -101,13 +111,14 @@ Propose non-invasive tests"></textarea>
         <button class="tab" id="tab-report" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="report">Report</button>
         <button class="tab" id="tab-result" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="result">Result</button>
         <button class="tab" id="tab-files" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="files">Files</button>
+        <button class="tab" id="tab-changes" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="changes">Changes</button>
       </div>
       <div class="panel-toolbar"><input id="search" type="search" placeholder="Filter activity…" aria-label="Filter current view"><button class="text-button" id="clear-filter" hidden>Show all agents</button><span class="quiet" id="view-note">Events update automatically</span></div>
       <div id="content-panel" role="tabpanel" aria-labelledby="tab-timeline" tabindex="0">
         <div class="welcome"><div class="orbit"><span>◎</span></div><h3>A clear view of every step.</h3><p>Start with your own goal or try the free demo.<br>See actions, handoffs, findings, and verification as they happen.</p><div class="welcome-flow"><span>Goal</span><b>→</b><span>Agents</span><b>→</b><span>Verified result</span></div></div>
       </div>
     </section>
-    <footer><span id="audit">Activity comes from the controller’s audit log.</span><button class="text-button" id="project-zip" type="button" hidden>Download project ZIP ↗</button><button class="text-button" id="export" type="button" hidden>Download trace ↗</button></footer>
+    <footer><span id="audit">Activity comes from the controller’s audit log.</span><button class="text-button" id="changes-zip" type="button" hidden>Download changes ZIP ↗</button><button class="text-button" id="project-zip" type="button" hidden>Download project ZIP ↗</button><button class="text-button" id="export" type="button" hidden>Download trace ↗</button></footer>
     <p class="workspace-note" id="run-directory"></p>
   </section>
 </main>

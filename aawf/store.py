@@ -20,6 +20,14 @@ def identifier(prefix: str) -> str:
 
 
 class Store:
+    @classmethod
+    def readonly(cls, path):
+        """Read an existing trace without creating files, tables or WAL settings."""
+        reader = cls.__new__(cls)
+        reader.path = Path(path).absolute()
+        reader.db = sqlite3.connect(reader.path.as_uri() + '?mode=ro', uri=True, timeout=1)
+        return reader
+
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
