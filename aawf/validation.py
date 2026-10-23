@@ -2,6 +2,7 @@
 import hashlib
 from .store import canonical
 from .tools import PolicyDenied
+from .dependencies import execution_matches
 
 
 def requirements(task):
@@ -63,6 +64,8 @@ def validate_checks(controller, agent, verdict, checks, report_evidence):
                     raise PolicyDenied('Execution evidence must reference your recorded sandbox execution')
                 if digest and result.get('snapshot_sha256') != digest:
                     raise PolicyDenied('Execution evidence belongs to a different source snapshot')
+                if not execution_matches(controller.task, result):
+                    raise PolicyDenied('Execution evidence belongs to a different Python environment')
                 if status == 'passed' and result['success'] is not True:
                     raise PolicyDenied('A failed execution cannot support a passed criterion')
         elif row['tool_event_ids']:

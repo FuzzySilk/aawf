@@ -18,6 +18,7 @@ from .tools import FileWorkspace, Registry, PolicyDenied
 from .trace import export_trace
 from .sandbox import DockerPython, sandbox_status, enable_program_workflow, validate_required_files
 from .project_inputs import read_selected, preview as preview_project, seed_project, changes_zip, ProjectInputError
+from .dependencies import PROFILES, prepare_profile
 
 
 def provider_factory(args):
@@ -59,6 +60,11 @@ def budget_from(args):
 
 
 async def execute(args):
+    if args.command == 'sandbox-prepare':
+        print('Preparing the host-approved package image; setup may use the network. No model calls.')
+        state = await prepare_profile(args.profile)
+        print(state['message'])
+        return 0
     if args.command == 'project-preview':
         print(json.dumps(preview_project(read_selected(args.directory, args.file)), indent=2))
         return 0
@@ -97,7 +103,7 @@ async def execute(args):
         print(f"Comparison report: {(args.output / 'report.html').resolve()}")
         return 0 if report['status'] == 'finished' and all(r['automated_success'] for r in report['rows']) else 1
     if args.command == "sandbox-check":
-        state = sandbox_status()
+        state = sandbox_status(args.profile)
         print(state["message"])
         return 0 if state["ready"] else 1
     if args.command == "smoke":
@@ -150,6 +156,8 @@ async def execute(args):
             store.close()
         return 0
     input_files = None
+    if args.command == 'run' and args.python_profile != 'stdlib' and not args.python_sandbox:
+        raise ValueError('--python-profile requires --python-sandbox')
     if args.command == 'run' and (args.project_dir is not None or args.project_file):
         if not args.python_sandbox or args.project_dir is None:
             raise ProjectInputError('--project-dir and --project-file require --python-sandbox.')
@@ -176,17 +184,18 @@ async def execute(args):
             required_files = validate_required_files(args.required_file)
             if required_files and not args.python_sandbox:
                 raise ValueError("--required-file requires --python-sandbox")
-            task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context={"python_sandbox": args.python_sandbox, "required_files": required_files},
+            task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context={"python_sandbox": args.python_sandbox, "required_files": required_files, 'python_profile': args.python_profile},
                         features=Features(mode="single", verification=False) if args.single else Features(),
                         require_verification=not args.single)
             provider = provider_factory(args)()
             workspace = FileWorkspace(args.output / "files")
             capabilities = workspace.tools()
             if args.python_sandbox:
-                state = sandbox_status()
+                state = sandbox_status(args.python_profile)
                 if not state["ready"]:
                     raise ValueError(state["message"])
-                capabilities += DockerPython(workspace, state["image_id"]).tools()
+                task.context['execution_environment'] = state['execution_environment']
+                capabilities += DockerPython(workspace, state["image_id"], state['execution_environment']).tools()
             tools = Registry(capabilities)
         controller = Controller(task, provider, store, tools)
         if input_files is not None:
@@ -206,7 +215,10 @@ async def execute(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="aawf", description="Bounded, observable adaptive agent collaboration")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("sandbox-check", help="Check the local Docker Python sandbox without running generated code")
+    check = sub.add_parser("sandbox-check", help="Check the local Docker Python sandbox without running generated code")
+    check.add_argument('--profile', choices=PROFILES, default='stdlib')
+    prepare = sub.add_parser('sandbox-prepare', help='Prepare a host-approved package image; uses network, no API credits')
+    prepare.add_argument('--profile', choices=['yaml'], required=True)
     gui = sub.add_parser("gui", help="Open the local goal-entry and live agent dashboard")
     gui.add_argument("--port", type=int, default=8765)
     gui.add_argument("--runs-dir", type=Path, default=Path("runs"))
@@ -222,6 +234,7 @@ def main(argv=None):
     run.add_argument("--acceptance", action="append", default=[])
     run.add_argument("--single", action="store_true", help="Single-agent baseline; independent verification disabled")
     run.add_argument("--python-sandbox", action="store_true", help="Build a Python program with saved source, README and executed unittest checks in local Docker")
+    run.add_argument('--python-profile', choices=PROFILES, default='stdlib', help='Host-approved packages, prepared before starting a run')
     run.add_argument("--required-file", action="append", default=[], help="Required output filename in Python build mode (repeat for each file)")
     run.add_argument('--project-dir', type=Path, help='Existing project directory; only explicitly selected files are copied')
     run.add_argument('--project-file', action='append', default=[], help='Relative source file to import; repeat for every selected file')

@@ -16,6 +16,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .tools import FileWorkspace, Tool
+from .dependencies import profile_spec, environment, validate_environment, execution_matches, export_metadata, LABEL
 
 IMAGE = "python:3.12-slim"
 MAX_FILES = 200
@@ -62,8 +63,11 @@ def _probe(*args):
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def sandbox_status():
+def sandbox_status(profile='stdlib', image_id=None):
     """Fixed diagnostics only; never return Docker configuration or environment."""
+    spec = profile_spec(profile)
+    if image_id is not None:
+        environment(profile, image_id)
     if not shutil.which("docker"):
         return {"ready": False, "message": "Install Docker Desktop with Linux containers to enable Python execution."}
     try:
@@ -82,10 +86,21 @@ def sandbox_status():
         info = json.loads(result.stdout)
         if info.get("OSType") != "linux" or not all(info.get(k) for k in ("MemoryLimit", "SwapLimit", "PidsLimit", "CpuCfsQuota")):
             return {"ready": False, "message": "Use a Linux Docker engine with memory, swap, PID and CPU limits enabled."}
-        result = _probe("image", "inspect", IMAGE, "--format", "{{.Id}}")
+        result = _probe("image", "inspect", image_id or spec['image'], "--format", "{{.Id}}")
         if result.returncode or not re.fullmatch(r"sha256:[0-9a-f]{64}", result.stdout.strip()):
-            return {"ready": False, "message": f"Prepare the Python image once: docker pull {IMAGE}"}
-        return {"ready": True, "image_id": result.stdout.strip(), "message": "Python 3.12 sandbox ready Â· no network Â· standard library only"}
+            message = 'The saved immutable Python image is missing. Restore that image or start a new run.' if image_id else (
+                f'Prepare the Python image once: docker pull {IMAGE}' if profile == 'stdlib'
+                else 'Prepare YAML support once: python -m aawf sandbox-prepare --profile yaml')
+            return {'ready': False, 'message': message}
+        resolved = result.stdout.strip()
+        if image_id is not None and resolved != image_id:
+            raise ValueError()
+        if profile != 'stdlib':
+            labels = _probe('image', 'inspect', resolved, '--format', '{{json .Config.Labels}}')
+            if labels.returncode or (json.loads(labels.stdout) or {}).get(LABEL) != spec['lock_sha256']:
+                return {'ready': False, 'message': 'Dependency image lock mismatch. Run python -m aawf sandbox-prepare --profile yaml'}
+        return {'ready': True, 'image_id': resolved, 'execution_environment': environment(profile, resolved),
+                'message': 'Python 3.12 sandbox ready / no network / ' + spec['label']}
     except (OSError, ValueError, subprocess.SubprocessError):
         return {"ready": False, "message": "Start Docker Desktop (Linux containers), then refresh. No host execution fallback is used."}
 
@@ -138,11 +153,15 @@ def source_snapshot(root):
     return files, manifest, digest
 
 
-def source_zip(root):
+def source_zip(root, execution_environment=None):
     files, _, _ = source_snapshot(root)
+    metadata = export_metadata(execution_environment)
+    if any(name.casefold() == p.casefold() or name.casefold().startswith(p.casefold() + '/')
+           for p in metadata for name in files):
+        raise ValueError('Project source conflicts with reserved AAWF export metadata filenames')
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name, content in files.items():
+        for name, content in {**files, **metadata}.items():
             archive.writestr(name, content.encode("utf-8"))
     return stream.getvalue()
 
@@ -208,16 +227,20 @@ async def capture_command(argv, *, data=None, timeout=10, limit=MAX_OUTPUT):
 
 
 class DockerPython:
-    def __init__(self, workspace, image_id):
+    def __init__(self, workspace, image_id, execution_environment=None):
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id):
             raise ValueError("Sandbox needs a locally inspected immutable image ID")
         self.workspace = workspace
         self.image_id = image_id
+        self.environment = validate_environment(execution_environment) if execution_environment is not None else environment('stdlib', image_id)
+        if self.environment['image_id'] != image_id:
+            raise ValueError('Execution image differs from the saved environment')
         self.lock = asyncio.Semaphore(1)
         self.cleanup_failed = False
 
     def tools(self):
-        return [Tool("run_python", "Run a saved .py file in a disposable offline Python 3.12 container. Standard library only. Source is copied in; runtime file changes are discarded. No interactive input. Returns exit code, stdout/stderr and source hash.", self.run_python,
+        packages = ', '.join(self.environment['packages']) or 'standard library only'
+        return [Tool("run_python", f"Run a saved .py file in a disposable offline Python 3.12 container. Available: {packages}. No package installation or network. Source is copied in; runtime file changes are discarded. No interactive input. Returns exit code, stdout/stderr and source hash.", self.run_python,
                      parameters={"path": "existing relative .py path", "args": "optional list of CLI argument strings", "timeout_seconds": "optional integer 1..60 (default 20)"}),
                 Tool("run_tests", "Execute unittest discovery in a fresh offline Python container against a source snapshot. Zero discovered tests is a failure. Returns real output and source hash; do not infer a pass from an empty output.", self.run_tests,
                      parameters={"start_directory": "relative directory, default .", "pattern": "test filename glob, default test*.py", "timeout_seconds": "optional integer 1..60 (default 30)"}),
@@ -271,6 +294,7 @@ class DockerPython:
                 payload = json.dumps({"files": files, "argv": argv, "timeout": timeout}).encode()
                 result = await capture_command(["docker", "start", "-ai", name], data=payload, timeout=timeout)
                 result.update(snapshot_sha256=digest, files=manifest[:50], file_count=len(manifest), files_truncated=len(manifest)>50,
+                              execution_environment=self.environment,
                               runtime="Python 3.12 / Docker", network=False,
                               filesystem_changes="discarded", success=result["exit_code"] == 0 and result["stopped_reason"] is None)
                 return result
@@ -308,7 +332,7 @@ class ProgramWorkflow:
             if agent.id == self.controller.root_id and author.role == 'verifier':
                 continue
             result = event['payload'].get('result', {})
-            if result.get('snapshot_sha256') != digest:
+            if result.get('snapshot_sha256') != digest or not execution_matches(self.controller.task, result):
                 continue
             return {'event_id': event['event_id'], 'agent_id': author.id, 'success': result.get('success'),
                     'test_selection': result.get('test_selection'), 'source_snapshot_sha256': digest,
@@ -324,7 +348,7 @@ class ProgramWorkflow:
             if event["event_type"] != "TOOL_COMPLETED" or event["payload"].get("tool") != "run_tests":
                 continue
             result = event["payload"].get("result", {})
-            if (result.get("snapshot_sha256") == digest
+            if (execution_matches(self.controller.task, result) and result.get("snapshot_sha256") == digest
                     and result.get("test_selection") == {"start_directory": ".", "pattern": "test*.py"}):
                 if agent is None or agent.role != "verifier" or event["agent_id"] == agent.id:
                     latest_success = result.get('success') is True
@@ -434,14 +458,21 @@ class ProgramWorkflow:
                 next_step = repair_context['next_step']
             else:
                 next_step += ' Address EVERY repair_checklist item, including tests and README; then follow its next_step.'
+        import_changes = self.import_changes(files)
+        if import_changes and agent.role in {'lead', 'verifier'}:
+            next_step += ' Compare import_changes against ALL requested deliverables. Passing behavior tests does not prove that new saved tests or documentation updates were delivered; unchanged files were not updated. Do not rely on summary claims.'
         return {"mode": "python_program", "independent_verification_required": self.controller.task.require_verification,
+                'import_changes': import_changes,
+                'execution_environment': self.controller.task.context.get('execution_environment'),
                 "files": list(files), "required_files": [] if is_worker else self.required_files,
                 "missing_deliverables": [] if is_worker else missing,
                 "project_missing_deliverables": missing, "active_workers": active_workers if agent.role != 'verifier' else [],
                 "completion_scope": 'assigned_subtask_handoff' if is_worker else 'independent_review' if agent.role == 'verifier' else 'final_project',
                 "subtask": subtask,
                 "source_snapshot_sha256": digest,
-                "manifest_template": None if is_worker else {"source_snapshot_sha256": digest, "filenames": list(files)},
+                "manifest_template": None if is_worker else {"source_snapshot_sha256": digest, "filenames": list(files),
+                    **({'execution_environment': self.controller.task.context['execution_environment']}
+                       if self.controller.task.context.get('execution_environment') else {})},
                 "repair_checklist": repair_context,
                 "delivery": self.controller.program_delivery.context(agent),
                 "progress": self.progress.context(agent),
@@ -456,6 +487,10 @@ class ProgramWorkflow:
                 "review_readiness": readiness,
                 "own_review_evidence_ids": review_evidence,
                 "passing_tests_on_current_source": bool(tests), "next_step": next_step}
+
+    def import_changes(self, files):
+        from .project_inputs import input_change_summary
+        return input_change_summary(self.controller, files)
 
     def worker_feedback(self, agent, files, artifacts):
         ownership = self.controller.file_ownership.state()
@@ -513,6 +548,7 @@ class ProgramWorkflow:
                 if e['agent_id'] == agent.id and e['event_type'] == 'TOOL_COMPLETED'
                 and e['payload'].get('tool') == 'run_check'
                 and e['payload'].get('result', {}).get('snapshot_sha256') == digest
+                and execution_matches(self.controller.task, e['payload'].get('result', {}))
                 and e['payload']['result'].get('success') is True]
 
     def prerequisites(self, artifacts):
@@ -527,6 +563,10 @@ class ProgramWorkflow:
             return "Save a README with usage instructions using write_file."
         if not tests:
             return "Use run_tests on the current saved files and fix failures before requesting review. No passing execution exists for this source snapshot."
+        expected = self.controller.task.context.get('execution_environment')
+        if expected is not None and any(a['content'].get('execution_environment') != expected
+                                      for a in artifacts if isinstance(a.get('content'), dict)):
+            return 'Publish with publish_program to bind the program to the saved Python environment before review/completion.'
         if any(not isinstance(a["content"], dict) or a["content"].get("source_snapshot_sha256") != digest for a in artifacts):
             return "Publish a NEW program manifest with content.source_snapshot_sha256 set to the current host_workflow.source_snapshot_sha256, filenames and actual test results. Review applies to those exact source bytes."
         for artifact in artifacts:

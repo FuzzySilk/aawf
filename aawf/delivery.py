@@ -1,5 +1,6 @@
 """Host-assembled program metadata; agents still choose publication and completion."""
 from .tools import PolicyDenied
+from .dependencies import execution_matches
 
 
 PROGRAM_ACTIONS = {
@@ -45,6 +46,8 @@ class ProgramDelivery:
             raise PolicyDenied('Wait for active agents before publishing the integrated program')
         files, digest, _ = self.program.state()
         content = {'source_snapshot_sha256': digest, 'filenames': list(files), 'summary': summary}
+        if self.c.task.context.get('execution_environment'):
+            content['execution_environment'] = self.c.task.context['execution_environment']
         check = self.program.prerequisites([{'content': content}])
         if check is not True:
             raise PolicyDenied(check)
@@ -52,6 +55,7 @@ class ProgramDelivery:
         executions = [e for e in self.c.store.events(self.c.id)
                       if e['event_type'] == 'TOOL_COMPLETED' and e['payload'].get('tool') == 'run_tests'
                       and e['payload'].get('result', {}).get('snapshot_sha256') == digest
+                      and execution_matches(self.c.task, e['payload'].get('result', {}))
                       and e['payload']['result'].get('test_selection') == {'start_directory': '.', 'pattern': 'test*.py'}
                       and e['agent_id'] in self.c.agents and self.c.agents[e['agent_id']].role != 'verifier']
         if not executions or executions[-1]['payload']['result'].get('success') is not True:

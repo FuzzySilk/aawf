@@ -9,7 +9,8 @@ let projectFiles = null, filesLoading = false;
 let projectChanges = null, changesLoading = false;
 let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion = 0, inputError = false;
 let pendingResume = null, sandboxReady = false;
-const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
+let pythonProfiles = [];
+const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
 function savePreferences() {
   try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
 }
@@ -100,7 +101,10 @@ async function api(path, method = 'GET', body) {
 }
 function controls() {
   const active = runs.some(r => activeStates.has(r.state)) || (current && activeStates.has(current.state));
-  $('start').disabled = submitting || active || !liveReady || inputLoading || inputError || (Object.keys(inputFiles).length > 0 && !inputReviewed);
+  const profile = pythonProfiles.find(p => p.id === $('python-profile').value);
+  $('python-profile').disabled = !$('python-sandbox').checked;
+  $('profile-note').textContent = profile?.message || 'Checking approved package profiles…';
+  $('start').disabled = submitting || active || !liveReady || ($('python-sandbox').checked && !profile?.ready) || inputLoading || inputError || (Object.keys(inputFiles).length > 0 && !inputReviewed);
   $('demo').disabled = submitting || active;
   $('stop').hidden = !current || !activeStates.has(current.state);
   $('stop').disabled = current?.state === 'stopping';
@@ -115,10 +119,11 @@ function controls() {
 async function config() {
   const data = await api('/api/config');
   liveReady = data.live.ready;
-  sandboxReady = data.sandbox.ready;
-  $('python-sandbox').disabled = !data.sandbox.ready;
-  if (!data.sandbox.ready) $('python-sandbox').checked = false;
-  $('sandbox-note').textContent = data.sandbox.message;
+  pythonProfiles = data.python_profiles || [];
+  sandboxReady = pythonProfiles.some(p => p.ready);
+  $('python-sandbox').disabled = !sandboxReady;
+  if (!sandboxReady) $('python-sandbox').checked = false;
+  $('sandbox-note').textContent = sandboxReady ? 'Docker is ready. Programs and tests run offline in disposable containers.' : data.sandbox.message;
   capabilityNote();
   $('model-note').textContent = liveReady ? `${data.live.model} · Uses your .env key · Live runs use API credits` : data.live.message;
   controls();
@@ -387,6 +392,7 @@ function settings() {
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     mode: $('mode').value, fixed_subtasks: $('mode').value === 'fixed' ? $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean) : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
     required_files: $('required-files').value.split('\n').map(s => s.trim()).filter(Boolean),
+    python_profile: $('python-sandbox').checked ? $('python-profile').value : 'stdlib',
     budget: {max_external_cost: numeric('max-cost'), max_agents: numeric('max-agents'), max_wall_time: numeric('timeout'),
       max_tokens: numeric('max-tokens'), max_output_tokens: numeric('max-output'), max_steps_per_agent: numeric('max-steps'), max_action_retries: numeric('retries')}};
 }
@@ -418,7 +424,7 @@ function setTab(next) {
   if (current) render(); else $('content-panel').replaceChildren(...[...welcome.childNodes].map(n => n.cloneNode(true)));
 }
 $('goal-form').onsubmit = e => { e.preventDefault(); startRun('live'); };
-$('goal-form').addEventListener('change', () => { capabilityNote(); savePreferences(); });
+$('goal-form').addEventListener('change', () => { capabilityNote(); savePreferences(); controls(); });
 $('goal-form').addEventListener('input', savePreferences);
 const resumeFields = {
   max_external_cost: ['Total budget · USD', 0, 100, .01], max_tokens: ['Total tokens', 1, 2000000, 1],

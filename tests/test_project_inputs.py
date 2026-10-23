@@ -1,3 +1,4 @@
+from aawf.dependencies import environment
 import asyncio
 import io
 import json
@@ -32,6 +33,26 @@ SOURCE = {'calc.py': 'def add(a, b):\n    return a - b\n',
 
 
 class ProjectInputTests(unittest.IsolatedAsyncioTestCase):
+    async def test_import_context_distinguishes_claimed_from_actual_test_and_doc_changes(self):
+        from aawf.project_inputs import input_change_summary
+        from aawf.sandbox import source_snapshot
+        seed_project(self.c,self.workspace,SOURCE)
+        self.workspace.write('calc.py','def add(a,b): return a+b\n')
+        lead=self.c._new_agent('Fix',role='lead');self.c.root_id=lead.id
+        self.c._publish(lead,'note','Claims','Added tests and updated README')
+        enable_program_workflow(self.c,self.workspace)
+        summary=self.c.context_provider(lead)['import_changes']
+        self.assertEqual(summary['modified'],['calc.py'])
+        self.assertEqual(summary['unchanged'],['README.md','test_calc.py'])
+        self.assertEqual(summary['changed_test_files'],[])
+        self.assertEqual(summary['changed_documentation_files'],[])
+        self.workspace.write('test_regression.py','import unittest\n')
+        self.workspace.write('README.md','Updated instructions\n')
+        summary=input_change_summary(self.c,source_snapshot(self.workspace.root)[0])
+        self.assertEqual(summary['changed_test_files'],['test_regression.py'])
+        self.assertEqual(summary['changed_documentation_files'],['README.md'])
+        self.assertEqual(summary['unchanged'],['test_calc.py'])
+
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
@@ -157,7 +178,7 @@ class ProjectCLITests(unittest.TestCase):
             args=['run','Fix','--python-sandbox','--project-dir',str(original.root),
                   '--project-file','app.py','--output',str(output)]
             with patch('aawf.cli.provider_factory',return_value=OfflineProvider), \
-                 patch('aawf.cli.sandbox_status',return_value={'ready':True,'image_id':'sha256:'+'a'*64}), \
+                 patch('aawf.cli.sandbox_status',return_value={'ready':True,'image_id':'sha256:'+'a'*64,'execution_environment':environment('stdlib','sha256:'+'a'*64)}), \
                  redirect_stdout(io.StringIO()):
                 self.assertEqual(main(args),1)  # Deliberately blocked, but persisted/exportable.
             FileWorkspace(output/'files').write('app.py','value=2\n')
@@ -212,7 +233,7 @@ class ProjectHTTPTests(unittest.TestCase):
                 return Decision('report_blocker', {'reason':'Offline import/export control'})
         self.dashboard.live_factory=StopProvider
         self.dashboard.load_settings=lambda:dict(gui_tests.SETTINGS)
-        self.dashboard.sandbox_probe=lambda:{'ready':True,'message':'test','image_id':'sha256:'+'a'*64}
+        self.dashboard.sandbox_probe=lambda **kwargs:{'ready':True,'message':'test','image_id':'sha256:'+'a'*64}
         data={'request_id':'import-http-request','objective':'Fix addition','python_sandbox':True,'project_files':SOURCE}
         code,_,body=self.request('POST','/api/runs',data,authenticated=True)
         self.assertEqual(code,202);id_=json.loads(body)['id']

@@ -32,6 +32,9 @@ Propose non-invasive tests"></textarea>
         <p class="field-note">Slots include the lead, workers, and each verifier.</p>
         <label class="sandbox-toggle" for="python-sandbox"><input id="python-sandbox" type="checkbox" disabled> Build &amp; test a Python program</label>
         <p class="field-note" id="sandbox-note">Checking the local sandbox…</p>
+        <label for="python-profile">Python packages</label>
+        <select id="python-profile"><option value="stdlib">Standard library</option><option value="yaml">YAML · PyYAML 6.0.3</option></select>
+        <p class="field-note" id="profile-note">Packages are prepared before a run. Agent execution stays offline.</p>
         <p class="field-note" id="capability-note">File editing only · cannot execute tests</p>
         <p class="field-note" id="build-limits-note" hidden>Build preset: 8,192 output tokens per call. Total budget stays unchanged. Adjust this in Advanced settings.</p>
         <details class="advanced"><summary>Start from an existing project <span>+</span></summary>

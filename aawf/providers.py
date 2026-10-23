@@ -183,6 +183,14 @@ Use canonical saved paths exactly as listed, without a ./ prefix or spaces.
 For Python reviewers, host_workflow.review_readiness lists unmet prerequisites
 for a passing report. Follow its suggested_action when useful. Ready means only
 host execution prerequisites are met; you still decide whether behavior is correct.
+For imported projects, host_workflow.import_changes lists the actual changed and
+unchanged files. Check it before publication and review. Do not claim new saved
+regression tests or updated documentation when those files are unchanged.
+Independent run_check assertions do not add regression tests to the delivered project.
+A published summary (including your own evidence summary) is a claim, not proof.
+Assess each requirement against actual current source, tests, docs and execution.
+If evidence contradicts an earlier summary, correct the summary and report the
+missing requirement as failed/unverified; never pass based on repeating the claim.
 messages contains newly delivered messages; recent_messages retains the latest
 delivered agreements and handoffs across turns. Use read_message with its ID for
 full text when truncated. Refer to handoff artifact IDs with read_workspace;

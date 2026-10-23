@@ -49,6 +49,17 @@ def report_markdown(data):
             "This report presents the agents’ recorded conclusions. Verification is a review, not a guarantee. Recommendations and claimed tests are not proof that an action was executed; consult the trace and saved test evidence.",
             "## Final deliverable" if status == "completed" else "## Saved deliverable / work in progress"]
     deliverable_heading = out.pop()
+    saved_task = next((e.get('payload', {}).get('task', {}) for e in reversed(data.get('events', []))
+                       if e.get('event_type') == 'TASK_RESUMED'), None)
+    if saved_task is None:
+        saved_task = next((e.get('payload', {}) for e in data.get('events', [])
+                           if e.get('event_type') == 'TASK_STARTED'), {})
+    runtime = saved_task.get('context', {}).get('execution_environment')
+    if runtime:
+        out += ['## Python execution environment',
+                '**Packages:** ' + (', '.join(runtime.get('packages', [])) or 'Standard library only'),
+                '**Immutable image:** ' + runtime.get('image_id', 'Not recorded'),
+                'Program execution was offline. This environment is retained on continuation; exported source does not bundle the Docker image.']
     out += ['## Acceptance checklist',
             'Each checklist belongs to its reviewed artifact. Inspection is reviewer judgment; execution references recorded sandbox checks. Neither guarantees complete correctness. Superseded reviews do not establish acceptance of the final deliverable.']
     reviews = data.get('verification') or result.get('verification_summary') or []

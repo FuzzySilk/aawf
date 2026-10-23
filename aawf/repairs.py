@@ -7,6 +7,7 @@ import hashlib
 
 from .store import canonical
 from .tools import PolicyDenied
+from .dependencies import execution_matches
 
 
 class RepairWorkflow:
@@ -116,6 +117,7 @@ class RepairWorkflow:
                 result = payload.get('result')
                 if (payload.get('tool') in {'run_tests', 'run_check', 'run_python'}
                         and isinstance(result, dict) and result.get('success') is True
+                        and execution_matches(self.c.task, result)
                         and result.get('snapshot_sha256') == digest):
                     checks.append({'event_id': event['event_id'], 'tool': payload['tool']})
         return evidence, checks

@@ -68,6 +68,13 @@ def load_checkpoint(store, task_id):
 def restore_controller(controller, state, budget, *, python_sandbox=None, note=''):
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
+    saved_env = state['task']['context'].get('execution_environment')
+    selected_env = controller.task.context.get('execution_environment')
+    if saved_env is not None:
+        from .dependencies import validate_environment
+        validate_environment(saved_env)
+        if selected_env != saved_env:
+            raise ValueError('Continuation requires the same immutable Python environment')
     if python_sandbox and not {'run_python', 'run_tests'}.issubset(controller.tools.names()):
         raise ValueError('The Python execution tools are unavailable')
     cumulative = {'max_agents', 'max_agent_depth', 'max_tokens', 'max_tool_calls',
@@ -77,6 +84,10 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     if budget.max_wall_time <= state['elapsed']:
         raise ValueError('Increase the total time allowance before continuing')
     task = copy.deepcopy(state['task'])
+    if saved_env is None and selected_env is not None:
+        # Historical test evidence lacks an environment and must be rerun.
+        task['context']['execution_environment'] = selected_env
+        task['context']['python_profile'] = selected_env['profile']
     task['budget'] = asdict(budget)
     if python_sandbox is not None:
         if task['context'].get('python_sandbox') and not python_sandbox:

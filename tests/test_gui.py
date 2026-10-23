@@ -166,7 +166,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.wait(id_)["state"], "completed")
 
     def test_sandbox_is_opt_in_and_unavailable_engine_prevents_paid_run(self):
-        self.dashboard.sandbox_probe = lambda: {"ready": False, "message": "Docker unavailable"}
+        self.dashboard.sandbox_probe = lambda **kwargs: {"ready": False, "message": "Docker unavailable"}
         base = dict(request_id="sandbox-request", objective="Create a program")
         self.assertFalse(validate_request(base)[2].context["python_sandbox"])
         with self.assertRaises(ValueError):
@@ -327,7 +327,7 @@ class DashboardHTTPTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dashboard = Dashboard(Path(self.tmp.name), settings_loader=lambda: dict(SETTINGS), demo_delay=.01,
-                                   sandbox_probe=lambda: {'ready': False, 'message': 'Unit test: Docker probe disabled'})
+                                   sandbox_probe=lambda **kwargs: {'ready': False, 'message': 'Unit test: Docker probe disabled'})
         self.server = make_server(self.dashboard, 0)
         self.port = self.server.server_port
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": .02}, daemon=True)

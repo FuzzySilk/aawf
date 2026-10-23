@@ -59,6 +59,14 @@ Program leads can now [publish host-assembled manifests and explicitly select a
 reviewed final artifact](docs/program-delivery-2026-10-23.md), reducing source-hash,
 filename and artifact-reference mistakes without bypassing verification.
 
+Python builds can use [host-approved dependency profiles](docs/python-dependencies.md).
+The first additional profile provides PyYAML 6.0.3. Prepare it once with
+`python -m aawf sandbox-prepare --profile yaml`, then select **Python packages →
+YAML** in the dashboard. Agents still execute offline; no host Python packages
+are installed. Program downloads include the tested runtime and package versions.
+For imported projects, agents now see [actual changed and unchanged files during
+review](docs/import-review.md), helping distinguish delivered work from summary claims.
+
 ## Clone and set up
 
 Install Python 3.10 or newer and Git, then:

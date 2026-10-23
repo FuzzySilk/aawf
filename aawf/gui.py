@@ -35,6 +35,7 @@ from .project_inputs import (validate_files, preview as preview_project, seed_pr
 from .trace import export_trace
 from .sandbox import DockerPython, sandbox_status, source_snapshot, source_zip, enable_program_workflow, validate_required_files
 from .continuation import load_checkpoint, restore_controller
+from .dependencies import PROFILES, profile_spec, validate_profile, validate_environment, environment
 
 DEFAULT_BUDGET = asdict(Budget(max_external_cost=1, max_wall_time=300))
 ACTIVE = {"starting", "running", "stopping"}
@@ -58,7 +59,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files"}:
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -104,10 +105,13 @@ def validate_request(data):
     python_sandbox = data.get("python_sandbox", False)
     if not isinstance(python_sandbox, bool):
         raise ValueError("Python sandbox must be enabled or disabled")
+    profile = validate_profile(data.get('python_profile', 'stdlib'))
+    if profile != 'stdlib' and not python_sandbox:
+        raise RunSettingsError('Package profiles require Python build mode')
     required_files = validate_required_files(data.get('required_files', []))
     if required_files and not python_sandbox:
         raise ValueError("Required output files require Python build mode")
-    context = {"python_sandbox": python_sandbox, "required_files": required_files}
+    context = {"python_sandbox": python_sandbox, "required_files": required_files, 'python_profile': profile}
     if 'project_files' in data:
         if not python_sandbox:
             raise ProjectInputError('Enable Python build mode to import an existing project.')
@@ -179,8 +183,28 @@ class Dashboard:
         except (ValueError, OSError):
             public = {"ready": False, "message": "Live configuration needs attention. Check OPENAI_API_KEY, AAWF_MODEL and prices in .env. The demo works without a key."}
         sandbox = self.sandbox_probe()
+        profiles = []
+        for profile in PROFILES:
+            status = sandbox if profile == 'stdlib' else self.sandbox_probe(profile=profile)
+            profiles.append({'id': profile, 'label': profile_spec(profile)['label'],
+                             'ready': status['ready'], 'message': status['message']})
         return {"live": public, "budget": DEFAULT_BUDGET, "runs_directory": str(self.root),
-                "sandbox": {k: sandbox[k] for k in ("ready", "message")}}
+                'python_profiles': profiles, "sandbox": {k: sandbox[k] for k in ("ready", "message")}}
+
+    def _sandbox(self, task, saved=None):
+        profile = task.context.get('python_profile', 'stdlib')
+        if saved is not None:
+            validate_environment(saved)
+            if saved['profile'] != profile:
+                raise RunSettingsError('Continuation cannot change the saved Python profile')
+        state = self.sandbox_probe(profile=profile, image_id=saved['image_id'] if saved else None)
+        if not state['ready']:
+            raise RunSettingsError(state['message'])
+        selected = environment(profile, state['image_id'])
+        if saved is not None and saved != selected:
+            raise RunSettingsError('Continuation requires the same immutable Python environment')
+        task.context['execution_environment'] = selected
+        return state
 
     def start(self, data):
         request_id, kind, task, effort = validate_request(data)
@@ -197,9 +221,7 @@ class Dashboard:
                 check_execution_request(task)
                 settings = self.load_settings()
                 if task.context.get("python_sandbox"):
-                    sandbox = self.sandbox_probe()
-                    if not sandbox["ready"]:
-                        raise ValueError(sandbox["message"])
+                    sandbox = self._sandbox(task)
                 if effort is not None:
                     settings = {**settings, "reasoning_effort": effort}
             id_ = "gui_" + uuid4().hex
@@ -244,6 +266,7 @@ class Dashboard:
                            'fixed_subtasks': state['task'].get('fixed_subtasks', []),
                            'fixed_file_assignments': state['task']['context'].get('fixed_file_assignments'),
                            'required_files': state['task']['context'].get('required_files', []),
+                           'python_profile': state['task']['context'].get('python_profile', 'stdlib'),
                            'budget': {**state['task']['budget'], **data.get('budget', {})},
                            'python_sandbox': data.get('python_sandbox', state['task']['context'].get('python_sandbox', False)),
                            'reasoning_effort': data.get('reasoning_effort')}
@@ -262,11 +285,9 @@ class Dashboard:
                 workspace = FileWorkspace(run.directory / 'files')
                 capabilities = workspace.tools()
                 if task.context.get('python_sandbox'):
-                    sandbox = self.sandbox_probe()
-                    if not sandbox['ready']:
-                        raise RunSettingsError(sandbox['message'])
+                    sandbox = self._sandbox(task, state['task']['context'].get('execution_environment'))
                     image_id = sandbox['image_id']
-                    capabilities += DockerPython(workspace, image_id).tools()
+                    capabilities += DockerPython(workspace, image_id, task.context['execution_environment']).tools()
                 # Preflight all restore constraints before accepting/paying.
                 probe = Controller(task, None, store, Registry(capabilities))
                 restore_controller(probe, state, task.budget, python_sandbox=task.context.get('python_sandbox'), note=note)
@@ -306,7 +327,7 @@ class Dashboard:
                 workspace = FileWorkspace(run.directory / "files")
                 capabilities = workspace.tools()
                 if run.sandbox_image:
-                    capabilities += DockerPython(workspace, run.sandbox_image).tools()
+                    capabilities += DockerPython(workspace, run.sandbox_image, task.context['execution_environment']).tools()
                 registry = Registry(capabilities)
             controller = Controller(task, provider, store, registry)
             if input_files is not None and not continuation:
@@ -480,10 +501,15 @@ class Dashboard:
                 raise BusyError("Wait for the run to finish before downloading its files")
         if run.directory.parent != self.root:
             raise ValueError("Run is outside the configured directory")
+        snapshot = self.snapshot(id_)
+        if snapshot['integrity'] is False:
+            raise ValueError('Audit integrity failed; cannot export saved runtime metadata')
+        runtime = snapshot.get('task_context', {}).get('execution_environment')
         if archive:
-            return source_zip(run.directory / "files")
+            return source_zip(run.directory / "files", runtime)
         _, manifest, digest = source_snapshot(run.directory / "files")
         return {"files": manifest, "snapshot_sha256": digest, "directory": str(run.directory / "files"),
+                'execution_environment': runtime,
                 "note": "Current saved source files. CLI runs sharing one directory may have overwritten files from older tasks."}
 
     def project_changes(self, id_, archive=False):

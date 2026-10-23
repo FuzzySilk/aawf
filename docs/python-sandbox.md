@@ -65,7 +65,9 @@ uses unittest discovery and rejects zero discovered tests. Both copy a bounded
 UTF-8 snapshot through stdin into a fresh container, using a locally inspected
 immutable image ID. They return exit status, bounded stdout/stderr and source hash.
 
-- Python 3.12 standard library only; no pip, network, interactive input or shell tool.
+- Python 3.12 with the standard library or an explicitly selected
+  [host-approved package profile](python-dependencies.md); no network, interactive
+  input, package-install tool or shell tool during agent execution.
 - No host mounts, Docker socket, inherited host environment or `.env` files.
 - Non-root user, read-only root, dropped capabilities and no-new-privileges.
 - One CPU, 256 MB memory with no extra swap, 64 PIDs, limited open files.

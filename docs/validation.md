@@ -17,6 +17,9 @@ python -m unittest discover -s tests -v
 
 On macOS/Linux: `AAWF_DOCKER_TESTS=1 python -m unittest discover -s tests -v`.
 
+To include YAML integration tests, first run `python -m aawf sandbox-prepare --profile yaml`
+and set `AAWF_DEPENDENCY_TESTS=1` in addition to `AAWF_DOCKER_TESTS=1`.
+
 For a paid live API check, configure your own `.env` and run `python -m aawf smoke`.
 Review its limits first. Live tests consume provider credit; offline tests do not.
 
