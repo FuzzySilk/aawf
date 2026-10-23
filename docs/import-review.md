@@ -23,8 +23,25 @@ are mechanical prerequisites, not proof that every claim is true. A reviewer can
 still overlook a requirement. Review the Changes tab and final source when it
 matters; do not rely solely on a completed badge or confident summary.
 
+For host-assembled program artifacts, the initial verifier view omits the
+producer's completion summary and confidence. The canonical artifact and audit
+record remain unchanged and can still be read explicitly. This reduces exposure
+to a producer's claimed conclusion while preserving source and execution metadata.
+
+`host_workflow.source_inspections` retains exact current files the verifier has
+already read, including read-event IDs, byte counts and hashes. Up to 8,000 UTF-8
+bytes of whole-file content stay visible across turns, prioritizing tests/docs.
+Included content is explicitly complete; larger files have metadata and an
+explicit omission flag, and can be reread. Changed files lose their prior-read
+evidence. This supplements the existing read gate; it does not bypass it or infer
+whether a test or document is correct.
+
 For independently checkable validation, run additional host-authored behavior
 checks and verify saved deliverables. A disposable mutation test can temporarily
 restore the original bug underneath the delivered regression suite; that suite
 should then fail. This is a useful targeted check, not a universal proof of
 coverage. Never mutate the original project or the reviewed final workspace for it.
+
+The [bounded review-control suite](review-evaluation.md) makes several of these
+failure modes reproducible, scores false approvals separately from inconclusive
+runs, and includes a positive control to detect indiscriminate rejection.

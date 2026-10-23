@@ -8,13 +8,18 @@ dashboard and source export, disposable Python execution, independent review,
 typed review submissions, requirement checklists, repair coordination, focused
 worker context, reviewer readiness, host-assembled program delivery, selected project
 imports with audited baselines, reviewable diff/changed-file exports, factual imported-file
-change context, and pinned Python package profiles with immutable run environments.
+change context, pinned Python package profiles with immutable run environments,
+and bounded false-approval review controls with independent host oracles.
 Real-model comparison tools are available
 as diagnostics; broad autonomous completion reliability remains unfinished.
 
-Next priorities: broaden false-approval checks for saved deliverables and add
-controlled read-only web research. Expand curated packages for concrete use cases
+Next priorities: controlled read-only web research, while retaining and extending
+the saved-deliverable review controls. Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.
+
+Known review limits: the controls have exposed stale-documentation false approvals
+and invented secondary defects. Exact source evidence helps inspection but is not
+a semantic correctness gate; keep independent host checks where practical.
 
 Further planned work:
 

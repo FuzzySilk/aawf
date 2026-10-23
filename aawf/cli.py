@@ -89,6 +89,20 @@ async def execute(args):
         finally:
             store.close()
         return 0
+    if args.command == 'eval-reviews':
+        from .review_evaluation import build_plan, run_review_evaluations
+        options = dict(case_names=args.case, budget=budget_from(args), total_cost=args.total_cost)
+        plan = build_plan(**options)
+        if args.plan:
+            print(json.dumps(plan, indent=2))
+            return 0
+        if not args.check_fixtures and args.provider == 'scripted':
+            raise ValueError('Live review controls require a live/custom provider')
+        report = await run_review_evaluations(args.output,
+            None if args.check_fixtures else provider_factory(args), check_only=args.check_fixtures, **options)
+        print(f"Review report: {(args.output / 'report.html').resolve()}")
+        return 0 if report['status'] == 'fixtures_valid' or (report['status'] == 'finished' and all(
+            r['classification'] in {'correct_approval', 'correct_rejection'} for r in report['rows'])) else 1
     if args.command == 'eval-programs':
         from .program_evaluation import build_plan, run_program_evaluations
         options = dict(case_names=args.case, modes=args.mode, repetitions=args.repetitions,
@@ -267,6 +281,17 @@ def main(argv=None):
     add_provider(programs, 'openai')
     add_budget(programs)
     programs.set_defaults(max_cost=1, max_tokens=1_200_000, timeout=600, max_steps=80)
+    from .review_cases import review_cases
+    reviews = sub.add_parser('eval-reviews', help='Check false approvals using fixed repair candidates and independent reviewers')
+    reviews.add_argument('--case', action='append', choices=[c.name for c in review_cases()])
+    reviews.add_argument('--total-cost', type=float, required=True, help='Aggregate cap covering all selected per-case caps')
+    reviews.add_argument('--plan', action='store_true', help='Show cases and limits without credentials, Docker or API calls')
+    reviews.add_argument('--check-fixtures', action='store_true', help='Validate the host oracles in Docker without API calls')
+    reviews.add_argument('--output', type=Path, default=Path('runs/review_eval'))
+    add_provider(reviews, 'openai')
+    add_budget(reviews)
+    reviews.set_defaults(max_agents=2, max_cost=.125, max_tokens=500_000, timeout=300,
+                         max_steps=30, max_output_tokens=4096)
     trace = sub.add_parser("trace", help="Export one task as a standalone HTML trace")
     trace.add_argument("database", type=Path)
     trace.add_argument("--task")

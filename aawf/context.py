@@ -8,6 +8,29 @@ CONTEXT_SECTIONS = ('task', 'agents', 'artifact_index', 'verification_status',
                     'validation_requirements', 'host_workflow')
 
 
+def focus_verifier_context(context):
+    """Do not prime a program review with its producer's claimed conclusion.
+
+    Canonical artifacts/audit records are unchanged and remain explicitly readable.
+    Non-program artifacts can themselves be the deliverable, so retain them intact.
+    """
+    if context['agent']['role'] != 'verifier':
+        return context
+    artifact = context.get('snapshot', {}).get('artifact', {})
+    content = artifact.get('content')
+    if artifact.get('type') != 'program' or not isinstance(content, dict) or not content.get('host_assembled'):
+        return context
+    result = copy.deepcopy(context)
+    projected = result['snapshot']['artifact']
+    projected['content'].pop('summary', None)
+    projected.pop('confidence', None)
+    result['snapshot']['producer_claim_note'] = (
+        'The producer completion summary is omitted from this initial view. Review actual saved files '
+        'against the task contract. Source hashes, filenames and recorded execution metadata are retained. '
+        'The canonical artifact is available through read_workspace if needed; its summary is only a claim.')
+    return result
+
+
 def focus_worker_context(context):
     """Keep the public contract and current result intact; reduce repeated context.
 

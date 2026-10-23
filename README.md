@@ -66,6 +66,9 @@ YAML** in the dashboard. Agents still execute offline; no host Python packages
 are installed. Program downloads include the tested runtime and package versions.
 For imported projects, agents now see [actual changed and unchanged files during
 review](docs/import-review.md), helping distinguish delivered work from summary claims.
+The [false-approval review controls](docs/review-evaluation.md) test whether a
+reviewer catches missing regression tests, stale documentation and vacuous tests,
+with a complete repair as a positive control and explicit per-case spending caps.
 
 ## Clone and set up
 

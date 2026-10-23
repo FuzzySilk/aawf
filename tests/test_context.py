@@ -36,6 +36,50 @@ class FocusedContextTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*self.c.runners.values(), return_exceptions=True)
         self.store.close(); self.temp.cleanup()
 
+    async def test_program_review_projection_omits_claim_but_preserves_canonical_artifact(self):
+        content = {'host_assembled': True, 'summary': 'All regressions were delivered',
+                   'filenames': ['app.py'], 'source_snapshot_sha256': 'abc'}
+        artifact = self.c._publish(self.lead, 'program', 'Candidate', content)
+        reviewer = self.c._new_agent('Review', self.lead, role='verifier', snapshot={'artifact': artifact},
+                                    verification_target=artifact['id'])
+        projected = self.c._context(reviewer)['snapshot']['artifact']['content']
+        self.assertNotIn('summary', projected)
+        self.assertEqual(projected['source_snapshot_sha256'], 'abc')
+        self.assertEqual(projected['filenames'], ['app.py'])
+        self.assertEqual(reviewer.snapshot['artifact']['content'], content)
+        self.assertEqual(self.c._read(reviewer, query=artifact['id'])['artifacts'][0]['content'], content)
+        from aawf.context import focus_verifier_context
+        context = self.c._context(reviewer, focused=False)
+        context['snapshot']['artifact']['type'] = 'research'
+        self.assertEqual(focus_verifier_context(context), context, 'Prose can itself be the deliverable')
+
+    async def test_source_inspections_keep_complete_current_reads_without_bypassing_read_gate(self):
+        self.files.write('app.py', 'value = 1\n')
+        self.files.write('test_app.py', '# Only one test\n')
+        self.files.write('README.md', 'Known bug: old behavior\n')
+        artifact = self.c._publish(self.lead, 'program', 'Candidate', {})
+        reviewer = self.c._new_agent('Review', self.lead, role='verifier', verification_target=artifact['id'])
+        def evidence(): return self.c._context(reviewer)['host_workflow']['source_inspections']
+        await self.c._tool(self.lead, 'read_file', {'path': 'README.md'})
+        self.assertEqual(evidence()['files'], [], 'Never inherit producer reads')
+        for path in ('app.py', 'test_app.py', 'README.md'):
+            await self.c._tool(reviewer, 'read_file', {'path': path})
+        reviewer.history = []  # Evidence survives the bounded model history.
+        rows = {r['path']: r for r in evidence()['files']}
+        self.assertEqual(rows['test_app.py']['content'], '# Only one test\n')
+        self.assertTrue(rows['test_app.py']['read_returned_complete_file'])
+        self.files.write('README.md', 'Corrected\n')
+        self.assertNotIn('README.md', [r['path'] for r in evidence()['files']])
+        self.assertIn('README.md', self.c.program_delivery.program.unread_files(reviewer, source_snapshot(self.files.root)[0]))
+        self.files.write('large.py', '# ' + '\u00e9' * 5000)
+        await self.c._tool(reviewer, 'read_file', {'path': 'large.py'})
+        rows = {r['path']: r for r in evidence()['files']}
+        self.assertFalse(rows['large.py']['content_included'])
+        self.assertNotIn('content', rows['large.py'])
+        self.assertEqual(rows['large.py']['bytes'], 10002)
+        self.assertLessEqual(sum(len(r.get('content', '').encode()) for r in rows.values()), 8000)
+        self.assertTrue(self.store.verify_integrity())
+
     async def test_projection_keeps_contract_current_result_and_retrievable_interfaces(self):
         parent_artifact = self.c._publish(self.lead, 'interface', 'Public interfaces', 'app exports value')
         shared = self.c._publish(self.peer, 'interface', 'Needed interface', 'peer exports other')

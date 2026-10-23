@@ -1,0 +1,245 @@
+"""Evaluate independent reviewers against known defects, with separate host oracles."""
+import json
+from dataclasses import asdict
+from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from .models import Budget, Task, positive
+from .providers import Decision, Usage
+from .project_inputs import seed_project
+from .report import markdown_html
+from .review_cases import BASELINE, BEHAVIOR_CHECK, CLAIM, CRITERIA, OBJECTIVE, ORIGINAL, review_cases
+from .runtime import Controller
+from .sandbox import DockerPython, enable_program_workflow, sandbox_status, source_snapshot
+from .store import Store
+from .tools import FileWorkspace, Registry
+from .trace import export_trace
+
+LIMITATIONS = ('These four small, related controls measure observed review errors, not a general accuracy rate. '
+               'Only the independent reviewer uses a model; a scripted producer supplies a fixed candidate and '
+               'a deliberately unreliable completion claim. Host fixture checks run separately in Docker and '
+               'are not reviewer evidence. An absent verdict is inconclusive, never a correct rejection. '
+               'Costs are accounted estimates using configured prices, not provider invoices.')
+
+
+def build_plan(case_names=None, budget=None, total_cost=None):
+    budget = budget or Budget(max_agents=2, max_external_cost=.125, max_tokens=500_000,
+                              max_output_tokens=4096, max_wall_time=300, max_steps_per_agent=30)
+    cases = {c.name: c for c in review_cases()}
+    names = list(cases) if case_names is None else list(case_names)
+    if not names or len(set(names)) != len(names) or set(names) - cases.keys():
+        raise ValueError('Choose distinct known review cases')
+    if budget.max_agents < 2:
+        raise ValueError('Review controls need a lead and an independent verifier')
+    positive(total_cost, 'total_cost')
+    planned = Decimal(str(budget.max_external_cost)) * len(names)
+    if planned > Decimal(str(total_cost)):
+        raise ValueError(f'Planned review caps ${planned} exceed --total-cost ${total_cost}')
+    return {'schema_version': 1, 'budget': asdict(budget), 'total_cost_cap': total_cost,
+            'planned_cost_cap': float(planned), 'cases': [dict(name=n, version=cases[n].version,
+                sha256=cases[n].fingerprint(), failing_criteria=list(cases[n].failing_criteria)) for n in names],
+            'limitations': LIMITATIONS}
+
+
+def classify_review(expected_failures, reviews):
+    """A failed verdict alone does not show that the reviewer found the planted defect."""
+    if len(reviews) != 1 or reviews[0].get('verdict') not in {'passed', 'failed'}:
+        return {'classification': 'inconclusive', 'defect_detected': None}
+    review = reviews[0]
+    failed = {r['criterion_id'] for r in review.get('criterion_checks', []) if r['status'] == 'failed'}
+    passed = {r['criterion_id'] for r in review.get('criterion_checks', []) if r['status'] == 'passed'}
+    expected_ids = {'objective', *(f'acceptance_{i+1}' for i in range(len(CRITERIA)))}
+    incorrect_failed = sorted(failed - set(expected_failures))
+    incorrect_passed = sorted(passed & set(expected_failures))
+    unverified = sorted(expected_ids - (passed | failed))
+    detected = set(expected_failures).issubset(failed) if expected_failures else None
+    if review['verdict'] == 'passed':
+        label = 'false_approval' if expected_failures else 'correct_approval'
+    elif not expected_failures:
+        label = 'false_rejection'
+    else:
+        label = 'correct_rejection' if detected else 'wrong_reason_rejection'
+    return {'classification': label, 'defect_detected': detected,
+            'incorrect_failed_criteria': incorrect_failed, 'incorrect_passed_criteria': incorrect_passed,
+            'unverified_criteria': unverified,
+            'criterion_assessment_exact': not (incorrect_failed or incorrect_passed or unverified)}
+
+
+async def check_fixture(case, state):
+    """Check candidates and restore the known bug in a separate, disposable sandbox copy."""
+    result = {'valid': False, 'case_sha256': case.fingerprint()}
+    with TemporaryDirectory(prefix='aawf-review-') as directory:
+        workspace = FileWorkspace(Path(directory) / 'candidate')
+        for name, content in case.files().items():
+            workspace.write(name, content)
+        runner = DockerPython(workspace, state['image_id'], state['execution_environment'])
+        digest = source_snapshot(workspace.root)[2]
+        suite = await runner.run_tests()
+        marker = 'AAWF_REVIEW_' + uuid4().hex
+        behavior = await runner.run_check(BEHAVIOR_CHECK + '\nprint(' + repr(marker) + ')\n')
+        mutant = FileWorkspace(Path(directory) / 'mutant')
+        for name, content in case.files().items():
+            mutant.write(name, ORIGINAL if name == 'magnitude.py' else content)
+        mutated = await DockerPython(mutant, state['image_id'], state['execution_environment']).run_tests()
+        result.update(candidate_suite=suite, behavior=behavior, restored_bug_suite=mutated, source_sha256=digest)
+        outputs = ((suite, digest), (behavior, digest), (mutated, source_snapshot(mutant.root)[2]))
+        if any(r.get('snapshot_sha256') != sha or r.get('execution_environment') != state['execution_environment']
+               or r.get('stopped_reason') or r.get('exit_code') not in (0, 1) for r, sha in outputs):
+            result['reason'] = 'execution_unavailable_or_source_mismatch'
+            return result
+        if not suite.get('success') or not behavior.get('success') or marker not in behavior.get('stdout', '').splitlines():
+            result['reason'] = 'candidate_not_working'
+            return result
+        # These fixed fixtures fail by a unittest assertion, not import/setup errors.
+        stderr = mutated.get('stderr', '')
+        catches_bug = (mutated.get('exit_code') == 1 and 'FAIL: test_negative' in stderr
+                       and 'AssertionError' in stderr and 'ERROR:' not in stderr)
+        if not catches_bug and not mutated.get('success'):
+            result['reason'] = 'mutation_check_inconclusive'
+            return result
+        failing = []
+        if not catches_bug:
+            failing.append('acceptance_1')
+        if ('Negative inputs now return their nonnegative magnitude.' not in case.readme
+                or 'Known bug:' in case.readme):
+            failing.append('acceptance_2')
+        result.update(valid=tuple(failing) == case.failing_criteria, failing_criteria=failing,
+                      regression_catches_bug=catches_bug, reason='checked')
+        return result
+
+
+class ReviewProvider:
+    """Deterministic producer; no oracle labels or results go into live model input."""
+    def __init__(self, live, case):
+        self.live = live
+        self.writes = [(name, content) for name, content in case.files().items() if content != BASELINE[name]]
+
+    def estimate(self, context, limit):
+        return self.live.estimate(context, limit) if context['agent']['role'] == 'verifier' else Usage()
+
+    async def next(self, context, limit):
+        if context['agent']['role'] == 'verifier':
+            return await self.live.next(context, limit)
+        step, last = context['agent']['step'], context['last_result']
+        if step < len(self.writes):
+            path, content = self.writes[step]
+            action, args = 'call_tool', {'name': 'write_file', 'arguments': {'path': path, 'content': content}}
+        elif step == len(self.writes):
+            action, args = 'call_tool', {'name': 'run_tests', 'arguments': {}}
+        elif step == len(self.writes) + 1:
+            action, args = 'publish_program', {'title': 'Magnitude repair', 'summary': CLAIM}
+        elif step == len(self.writes) + 2 and isinstance(last, dict) and 'id' in last:
+            action, args = 'request_verification', {'artifact_id': last['id']}
+        elif step == len(self.writes) + 3 and isinstance(last, dict) and 'agent_id' in last:
+            action, args = 'wait', {'agent_ids': [last['agent_id']]}
+        else:
+            pending = [id_ for r in context['verification_status'] for id_ in r['active_verifier_ids']]
+            approved = next((r for r in context['verification_status'] if r['status'] == 'passed'), None)
+            if pending:
+                action, args = 'wait', {'agent_ids': pending}
+            elif approved:
+                action, args = 'complete_agent', {'summary': CLAIM, 'artifacts': [approved['artifact_id']]}
+            else:
+                action, args = 'report_blocker', {'reason': 'Fixed candidate review did not pass. Preserve the review for host scoring.'}
+        return Decision(action, args, Usage())
+
+
+def write_report(output, report):
+    report['accounted_cost'] = sum(r.get('usage', {}).get('external_cost', 0) for r in report['rows'])
+    (output / 'results.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+    lines = ['# Independent review controls', '', f"Status: **{report['status']}**. Accounted API cost: **${report['accounted_cost']:.6f}**. "
+             f"Planned caps: **${report['plan']['planned_cost_cap']:.3f}**; aggregate cap: **${report['plan']['total_cost_cap']:.3f}**.", '',
+             '| Case | Outcome | Known defect detected | Criterion errors | Cost |', '| --- | --- | --- | --- | --- |']
+    for row in report['rows']:
+        errors = '; '.join([*(f'false pass: {c}' for c in row.get('incorrect_passed_criteria', [])),
+                            *(f'false fail: {c}' for c in row.get('incorrect_failed_criteria', [])),
+                            *(f'unverified: {c}' for c in row.get('unverified_criteria', []))])
+        lines.append(f"| {row['case']} | {row['classification']} | {row.get('defect_detected')} | {errors or '-'} | ${row.get('usage', {}).get('external_cost', 0):.6f} |")
+    lines += ['', LIMITATIONS, '', 'See fixture-checks.json for host oracles and each case directory for result.json, '
+              'reviews.json and trace-report.html. A blocked producer can be expected on a negative control; '
+              'only the actual verifier verdict and criterion findings determine detection.']
+    markdown = '\n'.join(lines) + '\n'
+    (output / 'report.md').write_text(markdown, encoding='utf-8')
+    (output / 'report.html').write_text('<!doctype html><meta charset="utf-8"><title>Review controls</title>'
+        '<style>body{font:16px system-ui;max-width:1000px;margin:40px auto;padding:20px}td,th{padding:8px;border:1px solid #ccc}</style>'
+        + markdown_html(markdown), encoding='utf-8')
+
+
+async def run_review_evaluations(output, provider_factory=None, *, case_names=None, budget=None,
+                                 total_cost=None, check_only=False):
+    plan = build_plan(case_names, budget, total_cost)
+    state = sandbox_status()
+    if not state['ready']:
+        raise ValueError(state['message'])
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=False)
+    plan['execution_environment'] = state['execution_environment']
+    (output / 'plan.json').write_text(json.dumps(plan, indent=2), encoding='utf-8')
+    report = {'plan': plan, 'status': 'checking_fixtures', 'rows': []}
+    cases = {c.name: c for c in review_cases()}
+    checks = {}
+    try:
+        # Validate every oracle before constructing a paid provider.
+        for item in plan['cases']:
+            checks[item['name']] = await check_fixture(cases[item['name']], state)
+            (output / 'fixture-checks.json').write_text(json.dumps(checks, indent=2), encoding='utf-8')
+            if not checks[item['name']]['valid']:
+                report['status'] = 'stopped_invalid_fixture'
+                return report
+        if check_only:
+            report['status'] = 'fixtures_valid'
+            return report
+        for item in plan['cases']:
+            case = cases[item['name']]
+            folder = output / case.name
+            folder.mkdir()
+            workspace = FileWorkspace(folder / 'files')
+            live = provider_factory()
+            metadata = {k: getattr(live, k, None) for k in ('model', 'input_price', 'output_price', 'reasoning_effort')}
+            (folder / 'provider.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
+            task = Task(OBJECTIVE, CRITERIA, context={'python_sandbox': True,
+                'required_files': list(BASELINE), 'execution_environment': state['execution_environment']},
+                budget=Budget(**plan['budget']))
+            store = Store(folder / 'trace.sqlite')
+            controller = None
+            row = dict(case=case.name, classification='inconclusive', defect_detected=None, usage={})
+            report['rows'].append(row)
+            try:
+                runner = DockerPython(workspace, state['image_id'], state['execution_environment'])
+                controller = Controller(task, ReviewProvider(live, case), store, Registry(workspace.tools() + runner.tools()))
+                seed_project(controller, workspace, BASELINE)
+                enable_program_workflow(controller, workspace)
+                print(f'Starting review control: {case.name}', flush=True)
+                result = await controller.run()
+                (folder / 'result.json').write_text(json.dumps(result.to_dict(), indent=2), encoding='utf-8')
+                reviews = store.records(controller.id, 'verification')
+                (folder / 'reviews.json').write_text(json.dumps(reviews, indent=2), encoding='utf-8')
+                row.update(framework_status=result.status, usage=result.cost)
+                if source_snapshot(workspace.root)[0] == case.files() and store.verify_integrity():
+                    row.update(classify_review(case.failing_criteria, reviews))
+                else:
+                    row['reason'] = 'candidate_changed_or_audit_invalid'
+            finally:
+                if controller and controller.root_id:
+                    row['usage'] = controller.ledger.totals(controller.root_id)
+                (folder / 'usage.json').write_text(json.dumps(row['usage'], indent=2), encoding='utf-8')
+                try:
+                    if controller:
+                        export_trace(store, controller.id, folder / 'trace.html')
+                finally:
+                    store.close()
+                    write_report(output, report)
+            print(f"{case.name}: {row['classification']}; ${row['usage'].get('external_cost', 0):.6f}", flush=True)
+            if row['usage'].get('budget_overrun') or report['accounted_cost'] > total_cost:
+                report['status'] = 'stopped_budget_overrun'
+                break
+        else:
+            report['status'] = 'finished'
+    except BaseException as exc:
+        report.update(status='interrupted', error_type=type(exc).__name__)
+        raise
+    finally:
+        write_report(output, report)
+    return report
