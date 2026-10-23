@@ -23,7 +23,8 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .benchmarks import ScriptedProvider, builtin_cases
-from .config import openai_settings
+from .config import openai_settings, brave_settings
+from .brave_search import configure_search
 from .evaluation import make_task
 from .models import Budget, Features, Task
 from .providers import OpenAIProvider, REASONING_EFFORTS
@@ -59,7 +60,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile"}:
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -112,6 +113,8 @@ def validate_request(data):
     if required_files and not python_sandbox:
         raise ValueError("Required output files require Python build mode")
     context = {"python_sandbox": python_sandbox, "required_files": required_files, 'python_profile': profile}
+    from .web_research import research_policy
+    context['web_research'] = research_policy(data.get('web_research'))
     if 'project_files' in data:
         if not python_sandbox:
             raise ProjectInputError('Enable Python build mode to import an existing project.')
@@ -148,13 +151,14 @@ class Run:
 
 
 class Dashboard:
-    def __init__(self, runs_dir, env_file=None, *, settings_loader=None, live_factory=OpenAIProvider, demo_delay=.4, sandbox_probe=sandbox_status):
+    def __init__(self, runs_dir, env_file=None, *, settings_loader=None, search_settings_loader=None, live_factory=OpenAIProvider, demo_delay=.4, sandbox_probe=sandbox_status):
         self.root = Path(runs_dir).absolute()
         FileWorkspace(self.root)  # Reject symlink/reparse ancestors before resolving.
         self.root = self.root.resolve()
         self.load_settings = settings_loader or (lambda: openai_settings(Namespace(
             env_file=env_file, model=None, input_price=None, output_price=None, reasoning_effort=None)))
         self.live_factory = live_factory
+        self.load_search_settings = search_settings_loader or (lambda: brave_settings(env_file))
         self.demo_delay = demo_delay
         self.sandbox_probe = sandbox_probe
         self.runs = {}
@@ -182,13 +186,18 @@ class Dashboard:
                       "input_price": settings["input_price"], "output_price": settings["output_price"]}
         except (ValueError, OSError):
             public = {"ready": False, "message": "Live configuration needs attention. Check OPENAI_API_KEY, AAWF_MODEL and prices in .env. The demo works without a key."}
+        try:
+            search = self.load_search_settings()
+            discovery = {'ready': bool(search), 'cost_per_search': search['cost_per_search'] if search else None}
+        except (ValueError, OSError):
+            discovery = {'ready': False, 'cost_per_search': None}
         sandbox = self.sandbox_probe()
         profiles = []
         for profile in PROFILES:
             status = sandbox if profile == 'stdlib' else self.sandbox_probe(profile=profile)
             profiles.append({'id': profile, 'label': profile_spec(profile)['label'],
                              'ready': status['ready'], 'message': status['message']})
-        return {"live": public, "budget": DEFAULT_BUDGET, "runs_directory": str(self.root),
+        return {"live": public, 'brave': discovery, "budget": DEFAULT_BUDGET, "runs_directory": str(self.root),
                 'python_profiles': profiles, "sandbox": {k: sandbox[k] for k in ("ready", "message")}}
 
     def _sandbox(self, task, saved=None):
@@ -217,8 +226,10 @@ class Dashboard:
                 raise BusyError("A run is already active. Stop it or wait for it to finish")
             settings = None
             sandbox = None
+            search_settings = None
             if kind == "live":
                 check_execution_request(task)
+                search_settings = self._search(task)
                 settings = self.load_settings()
                 if task.context.get("python_sandbox"):
                     sandbox = self._sandbox(task)
@@ -230,8 +241,13 @@ class Dashboard:
                       sandbox_image=sandbox["image_id"] if sandbox else None)
             self.runs[id_] = run
             self.requests[request_id] = id_
-            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, input_files=data.get('project_files')), self.loop)
+            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, input_files=data.get('project_files'), search_settings=search_settings), self.loop)
             return id_
+
+    def _search(self, task):
+        settings = self.load_search_settings() if (task.context.get('web_research') or {}).get('search') else None
+        configure_search(task, settings)
+        return settings
 
     def resume(self, id_, data):
         if not isinstance(data, dict) or set(data) - {'request_id', 'budget', 'python_sandbox', 'reasoning_effort', 'note'}:
@@ -267,10 +283,14 @@ class Dashboard:
                            'fixed_file_assignments': state['task']['context'].get('fixed_file_assignments'),
                            'required_files': state['task']['context'].get('required_files', []),
                            'python_profile': state['task']['context'].get('python_profile', 'stdlib'),
+                           'web_research': state['task']['context'].get('web_research'),
                            'budget': {**state['task']['budget'], **data.get('budget', {})},
                            'python_sandbox': data.get('python_sandbox', state['task']['context'].get('python_sandbox', False)),
                            'reasoning_effort': data.get('reasoning_effort')}
                 _, _, task, effort = validate_request(request)
+                if 'web_search_cost' in state['task']['context']:
+                    task.context['web_search_cost'] = state['task']['context']['web_search_cost']
+                search_settings = self._search(task)
                 check_execution_request(task)
                 note = data.get('note', '')
                 if not isinstance(note, str) or len(note) > 4000:
@@ -290,6 +310,8 @@ class Dashboard:
                     capabilities += DockerPython(workspace, image_id, task.context['execution_environment']).tools()
                 # Preflight all restore constraints before accepting/paying.
                 probe = Controller(task, None, store, Registry(capabilities))
+                from .web_research import enable_web_research
+                enable_web_research(probe, search_settings)
                 restore_controller(probe, state, task.budget, python_sandbox=task.context.get('python_sandbox'), note=note)
             except ValueError as exc:
                 raise RunSettingsError(str(exc)) from None
@@ -297,10 +319,10 @@ class Dashboard:
                 store.close()
             run.sandbox_image, run.state, run.error, run.controller = image_id, 'starting', None, None
             self.requests[key] = id_
-            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, state, note), self.loop)
+            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, state, note, search_settings=search_settings), self.loop)
             return id_
 
-    async def _execute(self, run, task, settings, continuation=None, note='', input_files=None):
+    async def _execute(self, run, task, settings, continuation=None, note='', input_files=None, search_settings=None):
         store = None
         try:
             if continuation is None:
@@ -330,6 +352,8 @@ class Dashboard:
                     capabilities += DockerPython(workspace, run.sandbox_image, task.context['execution_environment']).tools()
                 registry = Registry(capabilities)
             controller = Controller(task, provider, store, registry)
+            from .web_research import enable_web_research
+            enable_web_research(controller, search_settings)
             if input_files is not None and not continuation:
                 seed_project(controller, workspace, input_files)
             if continuation:
@@ -603,6 +627,12 @@ def make_server(dashboard, port=8765):
                     self.send(200, dashboard.snapshot(path.rsplit("/", 1)[1]))
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/export", path):
                     self.send(200, dashboard.export(path.split("/")[3]), "text/html; charset=utf-8", download=True)
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/sources\.(html|md)", path):
+                    from .research_report import sources_html, sources_markdown
+                    markdown = path.endswith('.md')
+                    content = (sources_markdown if markdown else sources_html)(dashboard.report_data(path.split('/')[3]))
+                    self.send(200, content, 'text/markdown; charset=utf-8' if markdown else 'text/html; charset=utf-8',
+                              download='aawf-sources.md' if markdown else 'aawf-sources.html')
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/report\.(html|md)", path):
                     markdown = path.endswith(".md")
                     self.send(200, dashboard.report(path.split("/")[3], markdown=markdown),

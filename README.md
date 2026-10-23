@@ -334,6 +334,11 @@ explicitly through the embedding API when needed. Writing an artifact to shared
 memory does not by itself create an output file; the agent may also use `write_file`.
 `--python-sandbox` adds the isolated Python build workflow described above.
 
+[Read-only web research](docs/web-research.md) is now opt-in through the dashboard
+or `--web-url`. It saves cited source snapshots and supports optional Brave Search
+with a separate local key and `--web-search`. Exact approved hosts, request/byte
+limits and shared cost accounting apply; the Python sandbox remains offline.
+
 Custom providers implement `estimate(context, max_output_tokens) -> Usage` and
 `async next(context, max_output_tokens) -> Decision`. Pass one to `Controller` or
 use `--provider your_module:create_provider`. A provider factory takes no arguments;

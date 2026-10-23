@@ -377,6 +377,27 @@ class DashboardHTTPTests(unittest.TestCase):
             duplicate = make_server(self.dashboard, self.port)
             duplicate.server_close()
 
+    def test_saved_sources_export_requires_session_and_contains_recorded_lines(self):
+        from aawf.store import Store
+        code, _, body = self.request('POST', '/api/runs', {'kind':'demo', 'request_id':'source-export-test'}, authenticated=True)
+        self.assertEqual(code, 202)
+        id_ = json.loads(body)['id']
+        self.dashboard.runs[id_].future.result(timeout=8)
+        run = self.dashboard.runs[id_]
+        store = Store(run.directory / 'trace.sqlite')
+        try:
+            store.put(run.task_id, 'web_source', {'id':'source_export', 'url':'https://docs.example.com/',
+                      'retrieved_at':'2026-10-23', 'content_sha256':'abc', 'lines':['<script>bad()</script>', 'Evidence']}, 'WEB_SOURCE_SAVED')
+        finally: store.close()
+        for extension in ('html', 'md'):
+            path = '/api/runs/' + id_ + '/sources.' + extension
+            self.assertEqual(self.request('GET', path)[0], 403)
+            status, headers, content = self.request('GET', path, authenticated=True)
+            self.assertEqual(status, 200)
+            self.assertIn('aawf-sources.' + extension, headers['Content-Disposition'])
+            self.assertIn('2: Evidence', content)
+            if extension == 'html': self.assertNotIn('<script>', content)
+
     def test_resume_requires_session_and_exposes_actionable_preflight(self):
         self.assertEqual(self.request('POST', '/api/runs/example/resume', {})[0], 403)
         code, _, body = self.request('POST', '/api/runs', {'request_id':'missing-sandbox', 'objective':'Execute tests in the sandbox'}, authenticated=True)

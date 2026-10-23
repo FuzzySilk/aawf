@@ -9,7 +9,8 @@ from dataclasses import asdict
 from .budgets import Account, Ledger, BudgetExceeded
 from .models import Agent, Budget, Features, Task
 
-SAFE_TOOLS = {'read_file', 'write_file', 'edit_file', 'list_files', 'run_python', 'run_tests', 'run_check'}
+SAFE_TOOLS = {'read_file', 'write_file', 'edit_file', 'list_files', 'run_python', 'run_tests', 'run_check',
+              'web_fetch', 'web_read', 'web_sources', 'web_find', 'web_search'}
 
 
 def task_from_dict(value):
@@ -69,6 +70,10 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
     saved_env = state['task']['context'].get('execution_environment')
+    if state['task']['context'].get('web_research') != controller.task.context.get('web_research'):
+        raise ValueError('Continuation requires the same web research hosts, seed URLs and request limit')
+    if state['task']['context'].get('web_search_cost') != controller.task.context.get('web_search_cost'):
+        raise ValueError('Continuation requires the same configured Brave per-search cost')
     selected_env = controller.task.context.get('execution_environment')
     if saved_env is not None:
         from .dependencies import validate_environment

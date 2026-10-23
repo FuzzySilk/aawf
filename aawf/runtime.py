@@ -616,6 +616,8 @@ class Controller:
         report = {"id": identifier("verification"), "artifact_id": agent.verification_target,
                   "author": agent.id, "verdict": verdict, "findings": findings,
                   "evidence": evidence, "confidence": validate_confidence(confidence)}
+        from .web_research import validate_source_review
+        validate_source_review(self, agent, verdict)
         if self.verification_gate:
             accepted = self.verification_gate(agent, verdict)
             if accepted is not True:

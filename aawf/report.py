@@ -60,6 +60,13 @@ def report_markdown(data):
                 '**Packages:** ' + (', '.join(runtime.get('packages', [])) or 'Standard library only'),
                 '**Immutable image:** ' + runtime.get('image_id', 'Not recorded'),
                 'Program execution was offline. This environment is retained on continuation; exported source does not bundle the Docker image.']
+    from .research_report import saved_sources
+    sources = saved_sources(data)
+    if sources:
+        out += ['## Retrieved web sources',
+            'These are host-recorded snapshots, not proof of the agents\' conclusions. Use the saved source export for numbered page text.'] + [
+            f"- {s['id']} — {s['url']} — retrieved {s['retrieved_at']} — {len(s['lines'])} lines — SHA-256 {s['content_sha256']}"
+            for s in sources]
     out += ['## Acceptance checklist',
             'Each checklist belongs to its reviewed artifact. Inspection is reviewer judgment; execution references recorded sandbox checks. Neither guarantees complete correctness. Superseded reviews do not establish acceptance of the final deliverable.']
     reviews = data.get('verification') or result.get('verification_summary') or []

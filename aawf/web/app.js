@@ -15,7 +15,8 @@ function savePreferences() {
   try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
 }
 function capabilityNote() {
-  $('capability-note').textContent = $('python-sandbox').checked ? 'Python build mode · isolated tests + independent review' : 'File editing only · cannot execute tests';
+  $('capability-note').textContent = ($('python-sandbox').checked ? 'Python build mode · isolated tests + independent review' : 'File tools · cannot execute tests') +
+    ($('web-urls').value.trim() || $('web-search').checked ? ' · read-only web research' : '');
   $('file-assignment-options').hidden = !$('python-sandbox').checked;
 }
 function workerObjectives() { return $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean); }
@@ -118,6 +119,9 @@ function controls() {
 }
 async function config() {
   const data = await api('/api/config');
+  $('web-search').disabled = !data.brave?.ready;
+  if (!data.brave?.ready) $('web-search').checked = false;
+  $('brave-note').textContent = data.brave?.ready ? `Brave configured · $${data.brave.cost_per_search} allowance per search invocation, from the run budget.` : 'Optional: add BRAVE_SEARCH_API_KEY to .env, then refresh. URL reading needs no Brave key.';
   liveReady = data.live.ready;
   pythonProfiles = data.python_profiles || [];
   sandboxReady = pythonProfiles.some(p => p.ready);
@@ -212,7 +216,7 @@ function render() {
   $('elapsed').textContent = clock(m.elapsed);
   $('elapsed-detail').textContent = m.requests_in_flight ? `${m.requests_in_flight} model request${m.requests_in_flight === 1 ? '' : 's'} in flight` : `${m.tool_calls} tool calls`;
   $('audit').textContent = current.integrity === true ? 'Audit chain intact · Verification reviews evidence; it does not guarantee correctness.' : current.integrity === false ? 'Audit integrity check failed.' : 'Recording actions in the audit log · Refreshes every second';
-  $('run-directory').textContent = human(current.execution_mode) + ' · ' + (current.task_context?.python_sandbox ? 'Python build mode' : 'File editing only') + ' · Saved locally: ' + current.directory;
+  $('run-directory').textContent = human(current.execution_mode) + ' · ' + (current.task_context?.python_sandbox ? 'Python build mode' : 'File tools') + (current.task_context?.web_research ? ' + web research' : '') + ' · Saved locally: ' + current.directory;
   $('notice').hidden = !(current.error || m.uncertain_calls || current.kind === 'demo' || ['cancelled','paused'].includes(current.state));
   $('notice').textContent = current.error || (m.uncertain_calls ? `${m.uncertain_calls} request(s) had unknown usage. Their full reservations were charged conservatively.` :
     current.kind === 'demo' ? 'SCRIPTED DEMO · This illustrates coordination with a deterministic provider. No API calls or charges.' :
@@ -357,6 +361,10 @@ function renderPanel() {
         actions.append(button);
       }
       panel.append(actions, frame);
+      if (current.task_context?.web_research) {
+        const sources = el('button', 'Save source snapshots', 'button demo'); sources.type = 'button';
+        sources.onclick = () => downloadReport(runId, 'html', 'sources'); actions.append(sources);
+      }
       fetchReport(runId, 'html').then(content => { if (frame.isConnected) frame.srcdoc = content; })
         .catch(e => { if (frame.isConnected) frame.replaceWith(el('p', e.message, 'quiet')); });
     }
@@ -393,6 +401,10 @@ function settings() {
     mode: $('mode').value, fixed_subtasks: $('mode').value === 'fixed' ? $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean) : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
     required_files: $('required-files').value.split('\n').map(s => s.trim()).filter(Boolean),
     python_profile: $('python-sandbox').checked ? $('python-profile').value : 'stdlib',
+    web_research: $('web-urls').value.trim() || $('web-hosts').value.trim() || $('web-search').checked ? {
+      seed_urls: $('web-urls').value.split('\n').map(s => s.trim()).filter(Boolean),
+      allowed_hosts: $('web-hosts').value.split('\n').map(s => s.trim()).filter(Boolean), max_requests: numeric('web-requests'),
+      search: $('web-search').checked, max_searches: numeric('web-searches')} : null,
     budget: {max_external_cost: numeric('max-cost'), max_agents: numeric('max-agents'), max_wall_time: numeric('timeout'),
       max_tokens: numeric('max-tokens'), max_output_tokens: numeric('max-output'), max_steps_per_agent: numeric('max-steps'), max_action_retries: numeric('retries')}};
 }
@@ -473,6 +485,7 @@ $('search').oninput = () => { renderKey = ''; render(); };
 $('clear-filter').onclick = () => { selectedAgent = null; renderKey = ''; render(); };
 $('fixed-subtasks').addEventListener('input', () => { syncFileAssignments(); savePreferences(); });
 $('explicit-files').addEventListener('change', syncFileAssignments);
+for (const id of ['web-urls', 'web-search']) $(id).addEventListener('input', capabilityNote);
 $('mode').onchange = () => { $('fixed-team-fields').hidden = $('mode').value !== 'fixed'; if ($('mode').value === 'single') $('max-agents').value = 1; else if (Number($('max-agents').value) < 2) $('max-agents').value = 5; };
 $('python-sandbox').onchange = () => {
   const usePreset = $('python-sandbox').checked && Number($('max-output').value) === 2048;
@@ -535,21 +548,21 @@ async function poll() {
   setInterval(poll, 1000);
 })();
 
-async function fetchReport(runId, format) {
-  const response = await fetch('/api/runs/' + runId + '/report.' + format, {headers: {'X-AAWF-Token': token}});
+async function fetchReport(runId, format, kind = 'report') {
+  const response = await fetch('/api/runs/' + runId + '/' + kind + '.' + format, {headers: {'X-AAWF-Token': token}});
   if (!response.ok) throw new Error('The report is unavailable. Wait for the run to stop, or reload the dashboard.');
   return response.text();
 }
-async function downloadReport(runId, format) {
+async function downloadReport(runId, format, kind = 'report') {
   // Reserve the tab during the click so the async download is not a popup.
   const popup = format === 'open' ? window.open('about:blank', '_blank') : null;
   if (popup) popup.opener = null;
   try {
     const extension = format === 'md' ? 'md' : 'html';
-    const content = await fetchReport(runId, extension);
+    const content = await fetchReport(runId, extension, kind);
     const url = URL.createObjectURL(new Blob([content], {type: extension === 'md' ? 'text/markdown' : 'text/html'}));
     if (popup) popup.location.replace(url);
-    else { const link = el('a'); link.href = url; link.download = 'aawf-report.' + extension; link.click(); }
+    else { const link = el('a'); link.href = url; link.download = 'aawf-' + kind + '.' + extension; link.click(); }
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) { if (popup) popup.close(); error(e.message); }
 }

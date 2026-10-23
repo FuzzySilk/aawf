@@ -7,7 +7,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from .benchmarks import ScriptedProvider, builtin_cases, load_cases
-from .config import openai_settings
+from .config import openai_settings, brave_settings
+from .brave_search import configure_search
 from .evaluation import make_task, run_evaluations
 from .models import Budget, Features, Task
 from .providers import OpenAIProvider, REASONING_EFFORTS
@@ -19,6 +20,7 @@ from .trace import export_trace
 from .sandbox import DockerPython, sandbox_status, enable_program_workflow, validate_required_files
 from .project_inputs import read_selected, preview as preview_project, seed_project, changes_zip, ProjectInputError
 from .dependencies import PROFILES, prepare_profile
+from .web_research import research_policy, enable_web_research
 
 
 def provider_factory(args):
@@ -170,6 +172,7 @@ async def execute(args):
             store.close()
         return 0
     input_files = None
+    search_settings = None
     if args.command == 'run' and args.python_profile != 'stdlib' and not args.python_sandbox:
         raise ValueError('--python-profile requires --python-sandbox')
     if args.command == 'run' and (args.project_dir is not None or args.project_file):
@@ -198,9 +201,14 @@ async def execute(args):
             required_files = validate_required_files(args.required_file)
             if required_files and not args.python_sandbox:
                 raise ValueError("--required-file requires --python-sandbox")
-            task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context={"python_sandbox": args.python_sandbox, "required_files": required_files, 'python_profile': args.python_profile},
+            web = research_policy({'seed_urls': args.web_url, 'allowed_hosts': args.web_host,
+                                   'max_requests': args.web_requests, 'search': args.web_search,
+                                   'max_searches': args.web_searches}) if args.web_url or args.web_host or args.web_search else None
+            task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context={"python_sandbox": args.python_sandbox, "required_files": required_files, 'python_profile': args.python_profile, 'web_research': web},
                         features=Features(mode="single", verification=False) if args.single else Features(),
                         require_verification=not args.single)
+            search_settings = brave_settings(args.env_file) if args.web_search else None
+            configure_search(task, search_settings)
             provider = provider_factory(args)()
             workspace = FileWorkspace(args.output / "files")
             capabilities = workspace.tools()
@@ -212,6 +220,7 @@ async def execute(args):
                 capabilities += DockerPython(workspace, state["image_id"], state['execution_environment']).tools()
             tools = Registry(capabilities)
         controller = Controller(task, provider, store, tools)
+        enable_web_research(controller, search_settings)
         if input_files is not None:
             seed_project(controller, workspace, input_files)
         if args.command == "run" and args.python_sandbox:
@@ -248,6 +257,11 @@ def main(argv=None):
     run.add_argument("--acceptance", action="append", default=[])
     run.add_argument("--single", action="store_true", help="Single-agent baseline; independent verification disabled")
     run.add_argument("--python-sandbox", action="store_true", help="Build a Python program with saved source, README and executed unittest checks in local Docker")
+    run.add_argument('--web-url', action='append', default=[], help='Starting public HTTPS URL; enables read-only research on its exact host (repeatable)')
+    run.add_argument('--web-host', action='append', default=[], help='Additional exact public host approved for research (repeatable)')
+    run.add_argument('--web-requests', type=int, default=16, help='Cumulative HTTP request cap, including robots.txt, redirects and failures (1..100)')
+    run.add_argument('--web-search', action='store_true', help='Enable optional Brave Search on approved hosts; requires BRAVE_SEARCH_API_KEY')
+    run.add_argument('--web-searches', type=int, default=5, help='Cumulative Brave search cap (1..20); also consumes web requests and dollar budget')
     run.add_argument('--python-profile', choices=PROFILES, default='stdlib', help='Host-approved packages, prepared before starting a run')
     run.add_argument("--required-file", action="append", default=[], help="Required output filename in Python build mode (repeat for each file)")
     run.add_argument('--project-dir', type=Path, help='Existing project directory; only explicitly selected files are copied')

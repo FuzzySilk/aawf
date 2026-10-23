@@ -5,7 +5,24 @@ from pathlib import Path
 
 from .models import positive
 
-SETTINGS = ("OPENAI_API_KEY", "AAWF_MODEL", "AAWF_INPUT_PRICE", "AAWF_OUTPUT_PRICE", "AAWF_REASONING_EFFORT")
+SETTINGS = ("OPENAI_API_KEY", "AAWF_MODEL", "AAWF_INPUT_PRICE", "AAWF_OUTPUT_PRICE", "AAWF_REASONING_EFFORT",
+            "BRAVE_SEARCH_API_KEY", "AAWF_BRAVE_COST_PER_SEARCH")
+
+
+def brave_settings(env_file=None):
+    settings = read_env(env_file or Path('.env'), required=env_file is not None)
+    settings.update({k: os.environ[k] for k in ('BRAVE_SEARCH_API_KEY', 'AAWF_BRAVE_COST_PER_SEARCH') if k in os.environ})
+    key = settings.get('BRAVE_SEARCH_API_KEY', '').strip()
+    if not key:
+        return None
+    if not key.isascii() or any(c.isspace() or ord(c) < 33 or ord(c) == 127 for c in key):
+        raise ValueError('BRAVE_SEARCH_API_KEY must be a single ASCII token')
+    try:
+        cost = float(settings.get('AAWF_BRAVE_COST_PER_SEARCH') or '.005')
+        positive(cost, 'AAWF_BRAVE_COST_PER_SEARCH')
+    except ValueError:
+        raise ValueError('Set a positive finite AAWF_BRAVE_COST_PER_SEARCH') from None
+    return {'api_key': key, 'cost_per_search': cost}
 
 
 def read_env(path: Path, required=False):
