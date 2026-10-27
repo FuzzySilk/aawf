@@ -15,6 +15,7 @@ from .store import Store, canonical, identifier
 from .tools import Permission, PolicyDenied, Registry
 from .validation import requirements, contract_hash, validate_checks, report_covers_contract
 from .context import CONTEXT_SECTIONS, focus_worker_context, focus_verifier_context
+from .research import workflow as research_workflow
 
 TERMINAL = {"completed", "blocked", "failed", "cancelled", "budget_exhausted", "paused"}
 VERIFICATION_TYPES = {"independent_review", "reproduction", "source_check", "test_execution", "counterexample_search"}
@@ -192,6 +193,7 @@ class Controller:
                 "recent_messages": recent_messages,
                 "older_message_count": max(0, len(retained) - 10) if agent.role != 'verifier' else 0,
                 "host_workflow": self.context_provider(agent) if self.context_provider else {},
+                "research_workflow": research_workflow(self, agent),
                 "validation_requirements": requirements(self.task),
                 "execution_evidence": [{"event_id": e['event_id'], "tool": e['payload']['tool'],
                     "success": e['payload']['result'].get('success'),
@@ -541,6 +543,8 @@ class Controller:
 
     def _publish(self, agent, type, title, content, evidence=None, confidence=None, objective=None):
         validate_confidence(confidence)
+        from .research import prepare_artifact
+        content = prepare_artifact(self, agent, type, content)
         if len(canonical(content).encode()) > 64_000:
             raise ValueError("Artifact content exceeds 64 KB")
         artifact = {"id": identifier("artifact"), "author": agent.id, "type": text(type, "type", 80),
@@ -641,6 +645,9 @@ class Controller:
                   "evidence": evidence, "confidence": validate_confidence(confidence)}
         from .web_research import validate_source_review
         validate_source_review(self, agent, verdict)
+        from .research import validate_review
+        research = validate_review(self, agent, verdict, evidence)
+        if research is not None: report['research_checks'] = research
         if self.verification_gate:
             accepted = self.verification_gate(agent, verdict)
             if accepted is not True:
@@ -729,6 +736,8 @@ class Controller:
             raise PolicyDenied("Wait for or cancel active agents before completing")
         if not artifact_ids or unresolved:
             raise PolicyDenied("Completed tasks need final artifacts and no unresolved questions; report_blocker otherwise")
+        from .research import validate_completion
+        validate_completion(self, [self._artifact(id_) for id_ in artifact_ids])
         claims = {c["id"]: c for c in self.store.records(self.id, "claim")}
         disputed = [c["id"] for c in claims.values() if c["status"] == "disputed" or
                     (c["status"] != "rejected" and any(claims[id_]["status"] != "rejected" for id_ in c["contradictions"]))]

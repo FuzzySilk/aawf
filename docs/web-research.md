@@ -93,8 +93,10 @@ still be submitted without reading an unavailable source.
 This gate establishes inspection provenance only: it does not prove every cited
 line was read, that the lines support the conclusion, or that a website is correct.
 It detects supported source identifiers/URLs, not arbitrary natural-language
-citations. Structured citation validation and broader research quality tests
-remain future work. All existing program and independent-review gates still apply.
+citations. Optional [structured research questions](research-evidence.md) add
+claim-to-line references, reviewer judgments and exact read-coverage checks.
+Broader semantic quality tests remain future work. All existing program and
+independent-review gates still apply.
 
 ## Network and continuation boundaries
 

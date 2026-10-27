@@ -1,0 +1,216 @@
+"""Versioned research contracts and citation provenance, not a truth oracle."""
+import hashlib
+
+from .store import canonical
+from .tools import PolicyDenied
+
+ANSWER = 'research_answer'
+REVIEW = 'research_review'
+
+
+def nonempty(value, label, limit=4000):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ValueError(f'{label} must be nonempty text, at most {limit} characters')
+    return value
+
+
+def fields(value, expected, label):
+    if not isinstance(value, dict) or set(value) != set(expected):
+        raise ValueError(f'{label} needs exactly: ' + ', '.join(expected))
+
+
+def configure_research(context, values):
+    if not isinstance(values, list) or len(values) > 20:
+        raise ValueError('Use a list of at most 20 research questions')
+    for value in values: nonempty(value, 'Research question', 1000)
+    if values and (not context.get('web_research') or context.get('python_sandbox')):
+        raise ValueError('Research questions require web research and a separate run from Python build mode')
+    context['research_contract'] = ({'version':1, 'questions':[
+        {'id':f'research_{i+1}', 'text':value} for i,value in enumerate(values)]} if values else None)
+
+
+def questions(task):
+    contract = task.context.get('research_contract')
+    if contract is None: return []
+    fields(contract, ('version','questions'), 'Research contract')
+    rows = contract['questions']
+    if type(contract['version']) is not int or contract['version'] != 1 or not isinstance(rows,list) or not 1 <= len(rows) <= 20:
+        raise ValueError('Unsupported research contract')
+    for i,row in enumerate(rows):
+        fields(row, ('id','text'), 'Research question')
+        if row['id'] != f'research_{i+1}': raise ValueError('Research question IDs must be host-assigned in order')
+        nonempty(row['text'], 'Research question', 1000)
+    return rows
+
+
+def digest(value):
+    return hashlib.sha256(canonical(value).encode()).hexdigest()
+
+
+def normalize_answer(controller, content):
+    expected = {r['id']:r['text'] for r in questions(controller.task)}
+    if not expected: raise PolicyDenied('Structured research requires host-configured research questions')
+    fields(content, ('answers',), 'research_answer content')
+    answers = content['answers']
+    if not isinstance(answers,list) or not 1 <= len(answers) <= len(expected):
+        raise ValueError('answers must contain 1 to the configured question count entries')
+    sources = {s['id']:s for s in controller.store.records(controller.id, 'web_source')}
+    seen, result, claim_count = set(), [], 0
+    for answer in answers:
+        fields(answer, ('question_id','status','claims','limitations'), 'Answer')
+        id_ = answer['question_id']
+        if not isinstance(id_,str) or id_ not in expected or id_ in seen:
+            raise ValueError('Use each host research question ID at most once')
+        seen.add(id_)
+        if answer['status'] not in ('answered','unresolved'):
+            raise ValueError('Answer status must be answered or unresolved')
+        if not isinstance(answer['limitations'],str) or len(answer['limitations']) > 2000:
+            raise ValueError('limitations must be text up to 2000 characters (empty when none)')
+        if answer['status']=='unresolved' and not answer['limitations'].strip():
+            raise ValueError('Unresolved answers must explain the limitation')
+        claims = answer['claims']
+        if not isinstance(claims,list) or len(claims)>10 or (answer['status']=='answered' and not claims):
+            raise ValueError('Answered questions need 1–10 cited claims; unresolved answers may have none')
+        normalized = []
+        for i, claim in enumerate(claims):
+            fields(claim, ('text','citations'), 'Claim')
+            nonempty(claim['text'], 'Claim text', 3000)
+            citations = claim['citations']
+            if not isinstance(citations,list) or not 1 <= len(citations) <= 3:
+                raise ValueError('Each claim needs 1–3 citations to saved sources (search snippets do not qualify)')
+            refs = []
+            for citation in citations:
+                fields(citation, ('source_id','start_line','end_line'), 'Citation')
+                source_id, start, end = citation['source_id'], citation['start_line'], citation['end_line']
+                if not isinstance(source_id,str) or source_id not in sources:
+                    raise ValueError('Citation must use an existing saved source ID from this task')
+                source = sources[source_id]
+                if type(start) is not int or type(end) is not int or not 1 <= start <= end <= len(source['lines']) or end-start >= 60:
+                    raise ValueError('Citation needs an existing inclusive line range of at most 60 lines')
+                refs.append({**citation, 'url':source['url'], 'retrieved_at':source['retrieved_at'],
+                             'source_sha256':source['content_sha256'], 'range_sha256':digest(source['lines'][start-1:end])})
+            normalized.append({'id':f'{id_}_claim_{i+1}', 'text':claim['text'], 'citations':refs})
+            claim_count += 1
+            if claim_count>40: raise ValueError('A research answer may contain at most 40 claims')
+        result.append({**answer, 'question':expected[id_], 'claims':normalized})
+    return {'version':1, 'contract_sha256':digest(questions(controller.task)), 'answers':result}
+
+
+def normalize_review(controller, agent, content):
+    if agent.role != 'verifier': raise PolicyDenied('Only the assigned verifier can publish structured research review evidence')
+    target = controller._artifact(agent.verification_target)
+    if target['type'] != ANSWER: raise PolicyDenied('This verifier is not assigned a structured research answer')
+    fields(content, ('target_artifact_id','claim_checks','question_checks'), 'research_review content')
+    if content['target_artifact_id'] != target['id']: raise PolicyDenied('Research review must name this verifier\'s assigned artifact')
+    claim_ids = {c['id'] for a in target['content']['answers'] for c in a['claims']}
+    question_ids = {q['id'] for q in questions(controller.task)}
+    result = {'version':1, 'target_artifact_id':target['id'], 'target_sha256':digest(target['content'])}
+    for key, id_key, allowed, statuses in (
+        ('claim_checks','claim_id',claim_ids,('supported','unsupported','unverified')),
+        ('question_checks','question_id',question_ids,('complete','incomplete','unverified'))):
+        checks = content[key]
+        if not isinstance(checks,list) or len(checks)>len(allowed): raise ValueError(f'{key} has too many entries')
+        seen = set()
+        for row in checks:
+            fields(row, (id_key,'status','rationale'), key)
+            id_ = row[id_key]
+            if not isinstance(id_,str) or id_ not in allowed or id_ in seen: raise ValueError(f'{key} uses an unknown or duplicate ID')
+            if row['status'] not in statuses: raise ValueError(f'{key} status must be one of {statuses}')
+            nonempty(row['rationale'], 'Review rationale', 2000)
+            seen.add(id_)
+        result[key] = checks
+    return result
+
+
+def prepare_artifact(controller, agent, kind, content):
+    if kind == ANSWER:
+        if agent.role=='verifier': raise PolicyDenied('Reviewers assess the assigned research answer; they cannot replace it')
+        return normalize_answer(controller, content)
+    if kind == REVIEW: return normalize_review(controller, agent, content)
+    return content
+
+
+def complete_answer(task, artifact):
+    content = artifact['content']
+    if content.get('contract_sha256') != digest(questions(task)):
+        raise PolicyDenied('Research answer belongs to a different question contract')
+    answers = {a['question_id']:a for a in content['answers']}
+    missing = [q['id'] for q in questions(task) if q['id'] not in answers or answers[q['id']]['status']!='answered']
+    if missing: raise PolicyDenied('Research answer has missing or unresolved questions: ' + ', '.join(missing))
+
+
+def read_coverage(controller, agent, target):
+    """Only actual returned lines from this reviewer and snapshot count."""
+    reads = {}
+    for event in controller.store.events(controller.id):
+        payload = event['payload']
+        if event['agent_id']!=agent.id or event['event_type']!='TOOL_COMPLETED' or payload.get('tool')!='web_read': continue
+        result = payload['result']
+        for line in result.get('lines',[]):
+            reads.setdefault((result.get('id'),result.get('content_sha256')),{}).setdefault(line['line'],event['event_id'])
+    rows = []
+    for answer in target['content']['answers']:
+        for claim in answer['claims']:
+            for citation in claim['citations']:
+                lines = reads.get((citation['source_id'],citation['source_sha256']), {})
+                needed = range(citation['start_line'],citation['end_line']+1)
+                missing = [n for n in needed if n not in lines]
+                rows.append({'claim_id':claim['id'], **citation, 'missing_lines':missing,
+                             'read_event_ids':sorted({lines[n] for n in needed if n in lines})})
+    return rows
+
+
+def validate_review(controller, agent, verdict, evidence):
+    target = controller._artifact(agent.verification_target)
+    if target['type'] != ANSWER: return None
+    reviews = [controller._artifact(id_) for id_ in evidence if controller._artifact(id_)['type']==REVIEW]
+    if verdict!='passed' and not reviews: return None  # Early failed/unresolved review remains possible.
+    if len(reviews)!=1 or reviews[0]['author']!=agent.id:
+        raise PolicyDenied('Include exactly one of your own research_review artifacts in verification_report.evidence')
+    review = reviews[0]['content']
+    if review['target_artifact_id']!=target['id'] or review['target_sha256']!=digest(target['content']):
+        raise PolicyDenied('Research review evidence belongs to a different candidate')
+    coverage = read_coverage(controller, agent, target)
+    if verdict=='passed':
+        complete_answer(controller.task, target)
+        expected_claims = {c['id'] for a in target['content']['answers'] for c in a['claims']}
+        claims = {r['claim_id']:r['status'] for r in review['claim_checks']}
+        checks = {r['question_id']:r['status'] for r in review['question_checks']}
+        if set(claims)!=expected_claims or any(s!='supported' for s in claims.values()):
+            raise PolicyDenied('Every research claim must be explicitly assessed as supported; unsupported/unverified/missing claims cannot pass')
+        if set(checks)!={q['id'] for q in questions(controller.task)} or any(s!='complete' for s in checks.values()):
+            raise PolicyDenied('Every research question must be explicitly assessed as complete; incomplete/unverified/missing answers cannot pass')
+        unread = [f"{r['claim_id']}: {r['source_id']} lines {r['missing_lines']}" for r in coverage if r['missing_lines']]
+        if unread:
+            raise PolicyDenied('Use web_read to inspect ALL cited lines before passing: ' + '; '.join(unread)[:6000])
+    return {'review_artifact_id':reviews[0]['id'], 'claim_checks':review['claim_checks'],
+            'question_checks':review['question_checks'], 'citation_reads':coverage,
+            'limitation':'Coverage is host-checked; claim support and answer completeness remain reviewer judgments, not proof of truth.'}
+
+
+def validate_completion(controller, artifacts):
+    if not questions(controller.task): return
+    answers = [a for a in artifacts if a['type']==ANSWER]
+    if not answers: raise PolicyDenied('Complete this research task with a research_answer artifact covering all configured questions; plain notes cannot replace it')
+    for answer in answers: complete_answer(controller.task, answer)
+
+
+def workflow(controller, agent):
+    required = questions(controller.task)
+    if not required: return {}
+    result = {'version':1, 'questions':required,
+              'instruction':'Each question needs a complete answer, including all requested parts. Use publish_artifact with the content format below. The host assigns claim IDs and source metadata. Do not put source IDs in artifact evidence arrays.'}
+    if agent.role != 'verifier':
+        result.update(artifact_type=ANSWER, content_format={'answers':[{'question_id':required[0]['id'], 'status':'answered',
+            'claims':[{'text':'A precise claim answering the question', 'citations':[{'source_id':'saved source ID', 'start_line':1,'end_line':2}]}],
+            'limitations':''}]}, guidance='Cover every question in the final research_answer. Publish unresolved answers with limitations when evidence is unavailable; do not invent support. Partial worker findings may use ordinary notes.')
+    else:
+        target = controller._artifact(agent.verification_target)
+        if target['type'] != ANSWER: return {}
+        result.update(artifact_type=REVIEW, content_format={'target_artifact_id':target['id'],
+            'claim_checks':[{'claim_id':'ID from candidate', 'status':'supported|unsupported|unverified', 'rationale':'Does this exact source passage support the entire claim?'}],
+            'question_checks':[{'question_id':required[0]['id'],'status':'complete|incomplete|unverified','rationale':'Are all requested parts answered, not merely one true fact?'}]},
+            citation_reads=[{k:row[k] for k in ('claim_id','source_id','start_line','end_line','missing_lines')}
+                            for row in read_coverage(controller,agent,target)],
+            guidance='Read every cited line with web_read. Also search surrounding source for omitted cases and wrong sections. Publish research_review evidence, then submit ordinary verification_report with it and the full criterion checklist. A citation read is not proof of support. Incorrect claims and incomplete answers must not pass.')
+    return result

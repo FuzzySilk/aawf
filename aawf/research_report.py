@@ -7,6 +7,30 @@ def saved_sources(data):
     return [e['payload']['record'] for e in data.get('events', []) if e['event_type'] == 'WEB_SOURCE_SAVED']
 
 
+def answer_markdown(content):
+    out = ['Claims below are producer answers; citations identify saved evidence, not proof of truth.']
+    for answer in content['answers']:
+        out += ['#### ' + answer['question'], '**Answer status:** ' + answer['status']]
+        for claim in answer['claims']:
+            out += [claim['text'], '**Claim reference:** ' + claim['id']]
+            out += [f"Source: {c['url']} · lines {c['start_line']}–{c['end_line']} · {c['source_id']} · retrieved {c['retrieved_at']}"
+                    for c in claim['citations']]
+        if answer['limitations']: out += ['**Limitations:** ' + answer['limitations']]
+    return '\n\n'.join(out)
+
+
+def review_markdown(checks):
+    out = ['**Structured research review**', checks['limitation']]
+    for row in checks['question_checks']:
+        out += [f"Question {row['question_id']} — reviewer judged **{row['status']}**: {row['rationale']}"]
+    for row in checks['claim_checks']:
+        out += [f"Claim {row['claim_id']} — reviewer judged **{row['status']}**: {row['rationale']}"]
+    for row in checks['citation_reads']:
+        coverage = 'complete' if not row['missing_lines'] else 'missing lines ' + ', '.join(map(str,row['missing_lines']))
+        out += [f"Host-recorded read coverage for {row['claim_id']}: {row['source_id']} lines {row['start_line']}–{row['end_line']} — {coverage}."]
+    return '\n\n'.join(out)
+
+
 def sources_markdown(data):
     out = ['# AAWF — Saved web sources', '',
            'Untrusted extracted page text, not agent conclusions. Line numbers match web_read/web_find. '

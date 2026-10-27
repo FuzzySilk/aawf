@@ -43,6 +43,9 @@ Propose non-invasive tests"></textarea>
           <p class="field-note">Optional. Agents can read pages on these exact hosts and follow links within them. Public HTTPS text only; no sign-ins, forms or scripts. Source snapshots and retrieval times are saved with the run.</p>
           <label for="web-hosts">Additional approved hosts · one per line</label>
           <textarea id="web-hosts" rows="2" placeholder="www.python.org"></textarea>
+          <label for="research-questions">Research questions · one per line</label>
+          <textarea id="research-questions" rows="3" placeholder="Which input types does json.loads accept?&#10;What happens when its input is invalid JSON?"></textarea>
+          <p class="field-note">Optional. Requires a cited answer for every question. When independent verification is enabled, the reviewer must inspect the exact cited lines. Use a separate run from Python build mode. Leave empty for ordinary web-assisted tasks. Claims still need human judgment.</p>
           <label for="web-requests">Web request limit</label><input id="web-requests" type="number" min="1" max="100" step="1" value="16">
           <label><input id="web-search" type="checkbox"> Enable optional Brave Search</label>
           <p class="field-note" id="brave-note">Checking optional search configuration…</p>

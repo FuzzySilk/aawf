@@ -186,6 +186,13 @@ Source IDs belong to web_read/web_find, not read_workspace or artifact evidence
 arrays. Cite source IDs and line numbers in artifact content, and use published
 artifact IDs in evidence arrays. A verifier must read the cited source lines with
 web_read; the producer's paraphrase or citation alone is not independent inspection.
+When research_workflow is present, use its structured artifact content format with
+publish_artifact, or preferably the dedicated aawf_publish_research_answer/review
+typed function when advertised. Answer every host research question in the final research_answer.
+Reviewers publish research_review evidence with separate claim support and question
+completeness judgments, then submit verification_report with that evidence and the
+ordinary criterion checklist. Inspect every cited line AND check for omitted cases
+or a similarly named but different subject. Read coverage alone does not prove truth.
 Use last_result and recent_history to track progress. Artifact IDs are immutable.
 After continuation, previous_stop_reason and previous_result are historical.
 Current agents, verification_status and budget override old wait results, messages
@@ -437,6 +444,8 @@ class OpenAIProvider:
             functions.append({'type': 'function', 'name': 'aawf_verification_report', 'strict': True,
                               'description': 'Submit your independent review after publishing evidence. Artifact references and execution references are separate. Host validation remains mandatory.',
                               'parameters': review_schema(context)})
+        from .research_protocol import advertised as research_functions
+        functions.extend(research_functions(context))
         general_schema = json.loads(canonical(ACTION_FORMAT['schema']))
         if verifier:
             general_schema['properties']['action']['enum'].remove('verification_report')
@@ -448,7 +457,12 @@ class OpenAIProvider:
         continuing = isinstance(context.get('last_result'), dict) and context['last_result'].get('continuation') is True
         if not continuing and isinstance(previous.get("arguments"), dict) and previous.get("action") in ACTION_NAMES:
             action, arguments = previous["action"], previous["arguments"]
-            if action == 'verification_report' and verifier:
+            research_function = next((f['name'] for f in research_functions(context)
+                                      if f['name'] == 'aawf_publish_' + str(arguments.get('type'))), None)
+            if (action == 'publish_artifact' and research_function
+                    and set(arguments) == {'type','title','content'} and isinstance(arguments['content'],dict)):
+                name, parameters = research_function, {'title':arguments['title'], **arguments['content']}
+            elif action == 'verification_report' and verifier:
                 name, parameters = 'aawf_verification_report', arguments
             elif action in PROGRAM_ACTIONS and program_lead:
                 name, parameters = 'aawf_' + action, arguments
@@ -580,11 +594,12 @@ class OpenAIProvider:
                    retryable=status == "incomplete" and reason in (None, "max_output_tokens"))
         if diag["unexpected_content_count"]:
             reject("unexpected_content")
+        from .research_protocol import FUNCTIONS as RESEARCH_FUNCTIONS, publication
         if functions:
             if len(functions) != 1 or texts:
                 reject("multiple_action_candidates")
             call = functions[0]
-            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
+            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", *RESEARCH_FUNCTIONS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
                     or not isinstance(call.get("arguments"), str)):
                 reject("invalid_file_function")
             texts = [call["arguments"]]
@@ -636,7 +651,14 @@ class OpenAIProvider:
             if any(not isinstance(v, str) for v in parameters.values()):
                 reject('file_function_argument_type')
 
-        if functions and functions[0]['name'].removeprefix('aawf_') in PROGRAM_ACTIONS:
+        if functions and functions[0]['name'] in RESEARCH_FUNCTIONS:
+            parameters = decode(texts[0], 'function_arguments')
+            try:
+                args = publication(functions[0]['name'], parameters)
+            except ValueError as exc:
+                reject(str(exc))
+            action = {'action':'publish_artifact'}
+        elif functions and functions[0]['name'].removeprefix('aawf_') in PROGRAM_ACTIONS:
             action = {'action': functions[0]['name'].removeprefix('aawf_')}
             args = decode(texts[0], 'function_arguments')
         elif functions and functions[0]['name'] == 'aawf_verification_report':

@@ -113,10 +113,13 @@ def report_markdown(data):
     out.append(deliverable_heading)
 
     def artifact_text(artifact):
+        from .research_report import answer_markdown
+        content = artifact.get('content', 'No content recorded.')
+        rendered = answer_markdown(content) if artifact.get('type')=='research_answer' and isinstance(content,dict) and content.get('version')==1 else readable(content)
         return ["### " + str(artifact.get("title", "Untitled artifact")),
                 f"**Author:** {names.get(artifact.get('author'), artifact.get('author', 'Unknown'))}",
                 f"**Artifact reference:** `{artifact.get('id', 'Not recorded')}`",
-                readable(artifact.get("content", "No content recorded."))]
+                rendered]
 
     for artifact in final:
         if isinstance(artifact, dict):
@@ -144,6 +147,9 @@ def report_markdown(data):
         out += [f"### {names.get(review.get('author'), 'Verifier')} — {review.get('verdict', 'Verdict not recorded')}",
                 f"**Reviewed artifact:** `{review.get('artifact_id', 'Not recorded')}`",
                 readable(review.get("findings", []))]
+        if review.get('research_checks'):
+            from .research_report import review_markdown
+            out.append(review_markdown(review['research_checks']))
     if not reviews:
         out.append("No independent verification findings were recorded.")
     out += ["## Open questions and next steps", readable(result.get("open_questions")) if result.get("open_questions") else

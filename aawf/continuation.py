@@ -74,6 +74,8 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
         raise ValueError('Continuation requires the same web research hosts, seed URLs and request limit')
     if state['task']['context'].get('web_search_cost') != controller.task.context.get('web_search_cost'):
         raise ValueError('Continuation requires the same configured Brave per-search cost')
+    if state['task']['context'].get('research_contract') != controller.task.context.get('research_contract'):
+        raise ValueError('Continuation requires the same research question contract')
     selected_env = controller.task.context.get('execution_environment')
     if saved_env is not None:
         from .dependencies import validate_environment

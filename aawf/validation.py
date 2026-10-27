@@ -8,9 +8,11 @@ from .dependencies import execution_matches
 def requirements(task):
     if task.validation_version == 0:
         return []
+    from .research import questions
     return ([{'id': 'objective', 'text': task.objective}]
             + [{'id': f'acceptance_{i+1}', 'text': value} for i, value in enumerate(task.acceptance_criteria)]
-            + [{'id': f'constraint_{i+1}', 'text': value} for i, value in enumerate(task.constraints)])
+            + [{'id': f'constraint_{i+1}', 'text': value} for i, value in enumerate(task.constraints)]
+            + questions(task))
 
 
 def contract_hash(task):

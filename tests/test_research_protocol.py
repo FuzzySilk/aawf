@@ -1,0 +1,73 @@
+import copy
+import json
+import unittest
+
+from aawf.providers import OpenAIProvider, ProviderError
+from aawf.research_protocol import advertised, publication, schema
+
+
+class ResearchProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = OpenAIProvider('test',1,2,api_key='test')
+        self.args = {'title':'Answer', 'answers':[{'question_id':'research_1','status':'answered',
+            'claims':[{'text':'A claim','citations':[{'source_id':'source_1','start_line':2,'end_line':3}]}],
+            'limitations':''}]}
+
+    def response(self, args, name='aawf_publish_research_answer'):
+        return {'status':'completed','usage':{'input_tokens':100,'output_tokens':20},
+                'output':[{'type':'function_call','name':name,'arguments':args}]}
+
+    def test_nested_records_decode_once_to_existing_action(self):
+        self.args['answers'].append({**copy.deepcopy(self.args['answers'][0]),'question_id':'research_2'})
+        decision = self.provider._parse_response(self.response(json.dumps(self.args)))
+        self.assertEqual(decision.action,'publish_artifact')
+        self.assertEqual(decision.arguments,publication('aawf_publish_research_answer',self.args))
+        self.assertEqual(decision.usage.tokens,120)
+
+    def test_duplicate_keys_rejected_with_usage(self):
+        raw = json.dumps(self.args).replace('"start_line": 2','"start_line": 2, "start_line": 3')
+        with self.assertRaises(ProviderError) as caught: self.provider._parse_response(self.response(raw))
+        self.assertEqual(caught.exception.diagnostics['json_failure_category'],'function_arguments:duplicate_keys')
+        self.assertEqual(caught.exception.usage.tokens,120)
+
+    def test_bad_nested_shapes_rejected_before_dispatch(self):
+        for change in (lambda a:a.update(extra=True),
+                       lambda a:a['answers'][0].update(status='approved'),
+                       lambda a:a['answers'][0]['claims'][0]['citations'][0].update(start_line=True),
+                       lambda a:a['answers'][0].update(claims='text')):
+            args = copy.deepcopy(self.args); change(args)
+            with self.assertRaises(ProviderError): self.provider._parse_response(self.response(json.dumps(args)))
+
+    def test_review_maps_to_host_validated_publication(self):
+        args = {'title':'Review','target_artifact_id':'artifact_1',
+                'claim_checks':[{'claim_id':'research_1_claim_1','status':'supported','rationale':'Read source'}],
+                'question_checks':[{'question_id':'research_1','status':'complete','rationale':'All parts'}]}
+        decision = self.provider._parse_response(self.response(json.dumps(args),'aawf_publish_research_review'))
+        self.assertEqual(decision.action,'publish_artifact')
+        self.assertEqual(decision.arguments['type'],'research_review')
+        self.assertEqual(decision.arguments['content']['target_artifact_id'],'artifact_1')
+
+    def test_role_scoping_and_strict_nested_schema(self):
+        workflow = {'artifact_type':'research_answer','questions':[{'id':'research_1'}]}
+        context = {'agent':{'role':'lead'},'research_workflow':workflow}
+        functions = self.provider._payload(context,100)['tools']
+        self.assertEqual([f['name'] for f in functions],['aawf_publish_research_answer','aawf_action'])
+        def visit(spec):
+            if spec['type']=='object':
+                self.assertFalse(spec['additionalProperties'])
+                self.assertEqual(set(spec['required']),set(spec['properties']))
+                for child in spec['properties'].values(): visit(child)
+            if spec['type']=='array': visit(spec['items'])
+        visit(functions[0]['parameters']); visit(schema('research_review'))
+        self.assertEqual(advertised({}),[])
+        self.assertEqual(advertised({**context,'agent':{'role':'verifier'}}),[])
+
+    def test_prior_publication_is_context_not_reexecuted(self):
+        arguments = publication('aawf_publish_research_answer',self.args)
+        context = {'agent':{'role':'lead'},'research_workflow':{'artifact_type':'research_answer'},
+                   'recent_history':[{'action':'publish_artifact','arguments':arguments,'result':{'id':'artifact_1'}}]}
+        payload = self.provider._payload(context,100)
+        self.assertEqual(payload['input'][1]['name'],'aawf_publish_research_answer')
+        self.assertEqual(json.loads(payload['input'][1]['arguments']),self.args)
+        context['last_result'] = {'continuation':True}
+        self.assertIsInstance(self.provider._payload(context,100)['input'],str)

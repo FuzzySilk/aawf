@@ -13,11 +13,18 @@ bounded false-approval review controls with independent host oracles, and opt-in
 public web research with scoped Brave discovery, saved sources and inspection gates.
 Continuation refreshes current status, preserves historical results, reuses paused
 reviewers through budget continuation, and distinguishes review evidence from deliverables.
+Structured research questions bind answers to exact saved source lines; assigned
+reviewers assess support/completeness and must read every cited line. Readable
+reports separate these judgments from host-recorded coverage. Typed research
+publication functions retain the same host validation and accounting.
 Real-model comparison tools are available
 as diagnostics; broad autonomous completion reliability remains unfinished.
 
-Next priorities: structured citation coverage and offline research quality controls,
-then a bounded live check, while retaining the saved-deliverable review controls.
+Next priorities: mode-appropriate action selection, explicit final research
+deliverable selection and economical context/reservations. Then broaden targeted
+research quality controls for omitted cases and partially supporting citations.
+Retain the saved-deliverable review controls. An assisted research completion does
+not establish reliable hands-off completion.
 Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.
@@ -29,7 +36,7 @@ a semantic correctness gate; keep independent host checks where practical.
 Further planned work:
 
 1. Validate varied project repairs and saved deliverables; passing model review alone is insufficient.
-2. Better research evidence coverage, more curated dependency profiles and broader language support.
+2. Better research citation precision, more curated dependency profiles and broader language support.
 3. Better coordination, repair efficiency and context use, measured on realistic tasks.
 4. Independent acceptance cases and false-approval measurement; optional mode comparisons.
 5. Improved input management, approval UI, history, packaging and crash reconciliation.

@@ -1,0 +1,281 @@
+import asyncio
+import copy
+import hashlib
+import json
+import tempfile
+import time
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+from aawf import Budget, Controller, Decision, Task, Usage
+from aawf.continuation import load_checkpoint, restore_controller
+from aawf.gui import validate_request
+from aawf.research import ANSWER, REVIEW, configure_research, digest, read_coverage, workflow
+from aawf.report import report_html, report_markdown
+from aawf.store import Store
+from aawf.tools import PolicyDenied, Registry
+from aawf.validation import contract_hash, requirements
+from aawf.web_research import enable_web_research, research_policy
+from tests.test_runtime import IdleProvider
+from tests.validation_fixtures import inspection_checks
+
+URL = 'https://docs.example.com/json'
+SOURCE = 'source_123456789abc'
+QUESTIONS = ['Which input types does json.loads accept?', 'What exception is raised for invalid JSON?']
+LINES = ['Public API reference', 'json.loads(s):', 'Accepts str, bytes, or bytearray containing JSON.',
+         'Invalid JSON raises JSONDecodeError.', 'JSONDecoder.decode(s):', 'Accepts only str.',
+         'This is a different method.']
+
+
+def answer_content():
+    return {'answers':[
+        {'question_id':'research_1','status':'answered','claims':[{'text':'json.loads accepts str, bytes, and bytearray.',
+            'citations':[{'source_id':SOURCE,'start_line':2,'end_line':3}]}], 'limitations':''},
+        {'question_id':'research_2','status':'answered','claims':[{'text':'Invalid JSON raises JSONDecodeError.',
+            'citations':[{'source_id':SOURCE,'start_line':2,'end_line':4}]}], 'limitations':''}]}
+
+
+class ResearchTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name)/'trace.sqlite')
+        context = {'web_research':research_policy({'seed_urls':[URL]})}
+        configure_research(context, QUESTIONS)
+        self.task = Task('Answer both questions with source evidence', context=context)
+        self.c = Controller(self.task, IdleProvider(), self.store, Registry())
+        self.c.started = time.monotonic()
+        self.reader = enable_web_research(self.c)
+        self.lead = self.c._new_agent(self.task.objective, role='lead')
+        self.c.root_id = self.lead.id
+        self.source = {'id':SOURCE,'url':URL,'requested_url':URL,'retrieved_at':'2026-10-26T12:00:00Z',
+            'title':'API reference','lines':LINES,'links':[],
+            'content_sha256':hashlib.sha256('\n'.join(LINES).encode()).hexdigest(), 'response_sha256':'response-hash'}
+        self.store.put(self.c.id, 'web_source', self.source, 'WEB_SOURCE_SAVED')
+
+    async def asyncTearDown(self):
+        for runner in self.c.runners.values(): runner.cancel()
+        await asyncio.gather(*self.c.runners.values(), return_exceptions=True)
+        self.store.close(); self.tmp.cleanup()
+
+    def candidate(self, content=None):
+        artifact = self.c._publish(self.lead, ANSWER, 'Research answer', content or answer_content())
+        reviewer = self.c.agents[self.c._verify(self.lead, artifact['id'])['agent_id']]
+        return artifact, reviewer
+
+    async def read(self, agent, start=2, count=3):
+        return await self.c._tool(agent, 'web_read', {'source_id':SOURCE,'start_line':start,'max_lines':count})
+
+    def review_content(self, target):
+        return {'target_artifact_id':target['id'],
+                'claim_checks':[{'claim_id':c['id'],'status':'supported','rationale':'The exact passage supports all parts of this claim.'}
+                                for a in target['content']['answers'] for c in a['claims']],
+                'question_checks':[{'question_id':f'research_{i+1}','status':'complete','rationale':'All requested cases are included.'} for i in range(2)]}
+
+    def submit(self, reviewer, target, content=None, verdict='passed'):
+        evidence = self.c._publish(reviewer, REVIEW, 'Independent research checks', content or self.review_content(target))
+        return self.c._report(reviewer, verdict, ['Independent assessment'], [evidence['id']],
+            criterion_checks=inspection_checks(self.task, [evidence['id']], 'failed' if verdict=='failed' else 'passed'))
+
+    async def test_valid_answer_binds_host_metadata_and_read_events(self):
+        target, reviewer = self.candidate()
+        claim = target['content']['answers'][0]['claims'][0]
+        self.assertEqual(claim['id'], 'research_1_claim_1')
+        self.assertEqual(claim['citations'][0]['url'], URL)
+        self.assertEqual(claim['citations'][0]['range_sha256'], digest(LINES[1:3]))
+        await self.read(reviewer)
+        report = self.submit(reviewer,target)
+        self.assertTrue(self.c._verified(target['id']))
+        for row in report['research_checks']['citation_reads']:
+            self.assertFalse(row['missing_lines'])
+            self.assertTrue(row['read_event_ids'])
+        self.c._completion_preflight(self.lead,[target['id']],[])
+        self.assertTrue(self.store.verify_integrity())
+
+    async def test_wrong_section_or_producer_reads_do_not_satisfy_range_coverage(self):
+        target, reviewer = self.candidate()
+        await self.read(self.lead)
+        await self.read(reviewer,5,2)  # Same page, different method.
+        with self.assertRaisesRegex(PolicyDenied,'ALL cited lines'):
+            self.submit(reviewer,target)
+        self.assertFalse(self.c._verified(target['id']))
+        await self.read(reviewer,2,1)
+        await self.read(reviewer,3,1)
+        with self.assertRaisesRegex(PolicyDenied,'4'):
+            self.submit(reviewer,target)
+        await self.read(reviewer,4,1)
+        self.submit(reviewer,target)
+
+    async def test_returned_lines_not_requested_count_and_snapshot_hash_control_coverage(self):
+        target, reviewer = self.candidate()
+        self.store.event(self.c.id, 'TOOL_COMPLETED', {'tool':'web_read', 'result':{
+            'id':SOURCE,'content_sha256':self.source['content_sha256'], 'lines':[{'line':2,'text':LINES[1]}],
+            'requested_max_lines':60}}, reviewer.id)
+        self.store.event(self.c.id, 'TOOL_COMPLETED', {'tool':'web_read', 'result':{
+            'id':SOURCE,'content_sha256':'different-snapshot', 'lines':[{'line':3,'text':LINES[2]},{'line':4,'text':LINES[3]}]}}, reviewer.id)
+        coverage = read_coverage(self.c,reviewer,target)
+        self.assertEqual(coverage[1]['missing_lines'],[3,4])
+        with self.assertRaisesRegex(PolicyDenied,'ALL cited lines'): self.submit(reviewer,target)
+
+    async def test_search_snippets_unknown_sources_invalid_ranges_and_forged_metadata_rejected(self):
+        for patch in ({'source_id':'search_123'}, {'start_line':True}, {'start_line':0}, {'end_line':99},
+                      {'start_line':4,'end_line':2}, {'url':'https://attacker.example.com'}):
+            content = answer_content(); content['answers'][0]['claims'][0]['citations'][0].update(patch)
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                self.c._publish(self.lead,ANSWER,'Invalid',content)
+        content = answer_content(); content['answers'][0]['claims'][0]['citations']=[]
+        with self.assertRaises(ValueError): self.c._publish(self.lead,ANSWER,'Uncited',content)
+
+    async def test_missing_question_and_unresolved_answer_cannot_pass_or_complete(self):
+        for unresolved in (False,True):
+            content = answer_content()
+            if unresolved:
+                content['answers'][1].update(status='unresolved',claims=[],limitations='Source unavailable')
+            else: content['answers'].pop()
+            target, reviewer = self.candidate(content)
+            await self.read(reviewer)
+            with self.assertRaisesRegex(PolicyDenied,'missing or unresolved'): self.submit(reviewer,target)
+            await self.c._cancel(self.lead, reviewer.id, 'End fixture review before checking final selection')
+            with self.assertRaisesRegex(PolicyDenied,'missing or unresolved'):
+                self.c._completion_preflight(self.lead,[target['id']],[])
+
+    async def test_plain_note_cannot_replace_required_research_deliverable(self):
+        note = self.c._publish(self.lead,'note','Answer','An uncited answer')
+        with self.assertRaisesRegex(PolicyDenied,'research_answer'):
+            self.c._completion_preflight(self.lead,[note['id']],[])
+
+    async def test_incomplete_and_unsupported_review_judgments_block_approval(self):
+        target, reviewer = self.candidate(); await self.read(reviewer)
+        for field, status in [('claim_checks','unsupported'),('claim_checks','unverified'),
+                              ('question_checks','incomplete'),('question_checks','unverified')]:
+            content = self.review_content(target); content[field][0]['status']=status
+            with self.subTest(field=field,status=status), self.assertRaises(PolicyDenied): self.submit(reviewer,target,content)
+        content = self.review_content(target); content['claim_checks'].pop()
+        with self.assertRaisesRegex(PolicyDenied,'Every research claim'): self.submit(reviewer,target,content)
+
+    async def test_plain_review_note_cannot_replace_structured_assessment(self):
+        target, reviewer = self.candidate(); await self.read(reviewer)
+        note = self.c._publish(reviewer,'note','Checks','Everything looks good')
+        with self.assertRaisesRegex(PolicyDenied,'exactly one'):
+            self.c._report(reviewer,'passed',['Checked'],[note['id']],
+                           criterion_checks=inspection_checks(self.task,[note['id']]))
+
+    async def test_real_controller_pause_resume_retains_citations_and_exact_read_coverage(self):
+        review_content = self.review_content
+        class Provider:
+            def estimate(self, context, limit): return Usage(10,0,.001)
+            async def next(self, c, limit):
+                own = [a['id'] for a in c['artifact_index'] if a['author']==c['agent']['id']]
+                step = c['agent']['step']
+                if c['agent']['role']=='verifier':
+                    if step in (0,3):
+                        action,args = 'call_tool', {'name':'web_read','arguments':{'source_id':SOURCE,'start_line':2 if step==0 else 3,'max_lines':1 if step==0 else 2}}
+                    elif step==1:
+                        action,args = 'publish_artifact', {'type':REVIEW,'title':'Checks','content':review_content(c['snapshot']['artifact'])}
+                    else:
+                        action,args = 'verification_report', {'verdict':'passed','findings':['Source supports answers'],'evidence':own,
+                            'criterion_checks':inspection_checks(c['validation_requirements'],own)}
+                elif step==0:
+                    action,args = 'publish_artifact', {'type':ANSWER,'title':'Answer','content':answer_content()}
+                elif step==1:
+                    action,args = 'request_verification', {'artifact_id':own[0]}
+                elif any(r['artifact_id'] in own and r['status']=='passed' for r in c['verification_status']):
+                    action,args = 'complete_agent', {'summary':'Done','artifacts':own}
+                else: action,args = 'wait', {}
+                return Decision(action,args,Usage(5,0,.001))
+        for runner in self.c.runners.values(): runner.cancel()
+        await asyncio.gather(*self.c.runners.values(),return_exceptions=True)
+        task=replace(self.task,budget=Budget(max_steps_per_agent=3))
+        self.c=Controller(task,Provider(),self.store,Registry()); enable_web_research(self.c)
+        self.store.put(self.c.id,'web_source',self.source,'WEB_SOURCE_SAVED')
+        before=await self.c.run()
+        self.assertEqual(before.status,'paused')
+        self.assertFalse(before.verified)
+        state=load_checkpoint(self.store,self.c.id)
+        next_c=Controller(task,Provider(),self.store,Registry()); reader=enable_web_research(next_c)
+        restore_controller(next_c,state,replace(task.budget,max_steps_per_agent=8))
+        self.c=next_c
+        after=await self.c.run()
+        self.assertEqual(after.status,'completed')
+        self.assertTrue(after.verified)
+        self.assertEqual(after.agents_used,2)
+        self.assertEqual(reader.usage()['requests'],0)
+        rows=after.verification_summary[0]['research_checks']['citation_reads']
+        self.assertTrue(all(not r['missing_lines'] for r in rows))
+        self.assertEqual(len(rows[1]['read_event_ids']),2,'Coverage combines reads before and after continuation')
+        self.assertGreater(after.cost['external_cost'],before.cost['external_cost'])
+        self.assertEqual(after.cost['tool_calls'],2)
+        self.assertTrue(self.store.verify_integrity())
+
+    async def test_false_support_is_a_measured_semantic_limit_not_host_proven_truth(self):
+        # Deliberately dishonest/inaccurate reviewer: structural provenance is not entailment.
+        content = answer_content(); content['answers'][0]['claims'][0]['text']='json.loads accepts only str.'
+        target, reviewer = self.candidate(content); await self.read(reviewer)
+        report = self.submit(reviewer,target)
+        self.assertEqual(report['verdict'],'passed')
+        answer = target['content']['answers'][0]['claims'][0]['text']
+        self.assertFalse(all(term in answer for term in ('str','bytes','bytearray')), 'Fixed host oracle must flag this false approval')
+        self.assertIn('reviewer judgments',report['research_checks']['limitation'])
+
+    async def test_failed_review_can_report_unsupported_claim_without_complete_reads(self):
+        target, reviewer = self.candidate()
+        content = self.review_content(target); content['claim_checks'][0].update(status='unsupported',rationale='Wrong method section')
+        report = self.submit(reviewer,target,content,verdict='failed')
+        self.assertEqual(report['verdict'],'failed')
+        self.assertTrue(report['research_checks']['citation_reads'][0]['missing_lines'])
+
+    async def test_review_binding_is_independent_and_candidate_specific(self):
+        first, reviewer = self.candidate()
+        with self.assertRaises(PolicyDenied): self.c._publish(self.lead,REVIEW,'Forged',self.review_content(first))
+        second = self.c._publish(self.lead,ANSWER,'Revision',answer_content())
+        with self.assertRaisesRegex(PolicyDenied,'assigned artifact'):
+            self.c._publish(reviewer,REVIEW,'Wrong target',self.review_content(second))
+        with self.assertRaises(PolicyDenied): self.c._publish(reviewer,ANSWER,'Replace candidate',answer_content())
+        other = self.c.agents[self.c._verify(self.lead,second['id'])['agent_id']]
+        await self.read(reviewer)
+        self.assertTrue(all(row['missing_lines'] for row in read_coverage(self.c,other,second)))
+        self.assertNotIn(first['id'],json.dumps(workflow(self.c,other)))
+
+    async def test_duplicate_ids_and_arbitrary_question_keys_are_rejected(self):
+        content = answer_content(); content['answers'][1]['question_id']='research_1'
+        with self.assertRaises(ValueError): self.c._publish(self.lead,ANSWER,'Duplicate',content)
+        target, reviewer = self.candidate()
+        content = self.review_content(target); content['claim_checks'][1]['claim_id']=content['claim_checks'][0]['claim_id']
+        with self.assertRaises(ValueError): self.c._publish(reviewer,REVIEW,'Duplicate',content)
+        content = self.review_content(target); content['question_checks'][0]['question_id']='made-up'
+        with self.assertRaises(ValueError): self.c._publish(reviewer,REVIEW,'Unknown',content)
+
+    async def test_human_report_displays_answers_citations_and_separate_judgments_safely(self):
+        content=answer_content(); content['answers'][0]['claims'][0]['text'] += ' <script>alert(1)</script>'
+        target, reviewer = self.candidate(content); await self.read(reviewer)
+        report = self.submit(reviewer,target)
+        data = {'task_id':self.c.id,'events':self.store.events(self.c.id), 'artifacts':[target], 'verification':[report],
+                'results':[{'status':'completed','answer_or_artifact':{'summary':'Done','artifacts':[target]}}]}
+        md, html = report_markdown(data), report_html(data)
+        self.assertIn(QUESTIONS[0],md); self.assertIn('lines 2–3',md)
+        self.assertIn('reviewer judged **supported**',md); self.assertIn('Host-recorded read coverage',md)
+        self.assertNotIn('<script>alert(1)</script>',html)
+
+
+class ContractTests(unittest.TestCase):
+    def test_gui_opt_in_and_contract_identity(self):
+        base = {'request_id':'research-contract','objective':'Research','web_research':{'seed_urls':[URL]},'research_questions':QUESTIONS}
+        task = validate_request(base)[2]
+        self.assertEqual([r['id'] for r in requirements(task)],['objective','research_1','research_2'])
+        changed = validate_request({**base,'research_questions':[QUESTIONS[0]]})[2]
+        self.assertNotEqual(contract_hash(task),contract_hash(changed))
+        self.assertIsNone(validate_request({'request_id':'ordinary-task','objective':'Plain task'})[2].context['research_contract'])
+        for extra in ({'web_research':None}, {'python_sandbox':True}, {'research_questions':['']}, {'research_questions':'text'}):
+            with self.assertRaises(ValueError): validate_request({**base,**extra})
+
+    def test_continuation_cannot_silently_change_research_questions(self):
+        # Restore checks immutable contract before touching agent accounts or records.
+        from dataclasses import asdict
+        from types import SimpleNamespace
+        context={'web_research':research_policy({'seed_urls':[URL]})}; configure_research(context,QUESTIONS)
+        task=Task('Research',context=context)
+        state={'task':asdict(task)}
+        other=copy.deepcopy(context); configure_research(other,[QUESTIONS[0]])
+        controller=SimpleNamespace(task=replace(task,context=other))
+        with self.assertRaisesRegex(ValueError,'same research question'):
+            restore_controller(controller,state,task.budget)

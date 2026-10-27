@@ -338,6 +338,9 @@ memory does not by itself create an output file; the agent may also use `write_f
 or `--web-url`. It saves cited source snapshots and supports optional Brave Search
 with a separate local key and `--web-search`. Exact approved hosts, request/byte
 limits and shared cost accounting apply; the Python sandbox remains offline.
+Optional [Research questions](docs/research-evidence.md) require answers linked to
+exact saved source lines, separate reviewer judgments about support/completeness,
+and verifier-owned reads of every cited line. Read coverage is not proof of truth.
 
 Custom providers implement `estimate(context, max_output_tokens) -> Usage` and
 `async next(context, max_output_tokens) -> Decision`. Pass one to `Controller` or
