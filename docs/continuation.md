@@ -19,6 +19,26 @@ saved context; the controller does not replay their last tool invocation. A
 blocked verifier can continue its assigned review; a completed failed review is
 not erased. Revised candidates still need fresh independent verification.
 
+On continuation, resumed agents receive a current summary and the whole restored
+roster is recorded before any model call. Old stop reasons remain labeled as
+historical in `last_result`; old wait results and audit records are preserved.
+The OpenAI adapter does not attach a pre-pause action/result as the newest native
+tool exchange on the first resumed decision. It still supplies the saved history
+and current context. After a new action, normal call/result presentation resumes.
+
+Repeated verification requests reuse an existing active or completed reviewer.
+If the assigned reviewer is paused or budget-exhausted, another request pauses
+the requester for host continuation rather than creating a replacement with fresh
+turns and an additional lifetime slot. Increase the relevant total limits and
+continue the saved run. Explicit cancellation and failed-agent recovery retain
+their existing behavior; completed failed reviews are never cleared by retrying.
+
+Review feedback distinguishes verifier-authored evidence from its reviewed
+candidate. If the lead accidentally selects a review note as a final deliverable,
+completion still fails, but feedback points back to the candidate for inspection.
+The host does not automatically substitute an artifact or approve the review note.
+See [continuation and review coordination](review-coordination.md).
+
 Enable **Build & test a Python program** if the task requires Python execution.
 The host only adds the fixed Docker execution tools, retaining all other permissions.
 Source-bound review/test gates apply after this upgrade. A prior passing review

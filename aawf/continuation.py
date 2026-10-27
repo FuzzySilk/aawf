@@ -120,16 +120,18 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
         if not set(agent.tools).issubset(controller.tools.names()):
             raise ValueError('A saved tool capability is unavailable in the current host')
         if agent.status != 'completed' and agent.id not in cancelled_branches:
+            previous_stop = agent.summary
             agent.status = 'pending'
+            agent.summary = 'Resumed from saved checkpoint'
             if python_sandbox:
                 # The only new tools selectable by the GUI are this fixed sandbox
                 # capabilities. Existing restrictions otherwise remain intact.
                 additions = [n for n in ('run_python', 'run_tests', 'run_check') if n in controller.tools.names()]
                 agent.tools = tuple(dict.fromkeys([*agent.tools, *additions]))
             agent.last_result = {'continuation': True, 'previous_result': agent.last_result,
-                                 'previous_stop_reason': agent.summary,
+                                 'previous_stop_reason': previous_stop,
                                  'host_note': note,
-                                 'instruction': 'Continue from saved files and artifacts. Prior actions are already executed; do not replay them. Use the currently listed tools. Inspect current source before revising.'}
+                                 'instruction': 'Continue from saved files and artifacts. Previous results, stop reasons and messages are historical, not current agent status. Consult agents, verification_status and budget for current state. Prior actions already executed; do not replay them. Use the currently listed tools. Inspect current source before revising.'}
         controller.agents[agent.id] = agent
     root = controller.agents[controller.root_id]
     if root.turns_used >= budget.max_steps_per_agent:

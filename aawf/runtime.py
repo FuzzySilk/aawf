@@ -24,7 +24,8 @@ class VerificationRequired(PolicyDenied):
     """Completion remains denied; structured feedback identifies the exact targets."""
     def __init__(self, targets):
         super().__init__("Every final artifact needs a passing independent verification with no failed/unresolved reports. "
-                         "Follow verification_required for the exact artifact IDs; old reviews do not cover new revisions.")
+                         "Follow verification_required for the exact artifact IDs; old reviews do not cover new revisions. "
+                         "Verifier-authored evidence usually supports a reviewed deliverable; select that deliverable rather than requesting review of its review notes unless those notes are intentionally your final output.")
         self.targets = targets
 
 
@@ -199,6 +200,7 @@ class Controller:
                     and e['event_type'] == 'TOOL_COMPLETED' and e['payload'].get('tool') in {'run_check', 'run_tests', 'run_python'}
                     and isinstance(e['payload'].get('result'), dict)][-50:],
                 "last_result": copy.deepcopy(agent.last_result), "recent_history": copy.deepcopy(agent.history[-8:]),
+                "coordination_note": "agents, verification_status and budget describe current state. Historical wait results, messages and stop reasons may be superseded. A review's evidence artifacts are not automatically final deliverables.",
                 "agents": self._visible_agents(agent) if agent.role != "verifier" else [],
                 "artifact_index": [{k: a[k] for k in ("id", "type", "title", "author", "objective")} for a in artifacts[-50:]],
                 # Never expose other reviewers' findings to a fresh verifier.
@@ -366,6 +368,11 @@ class Controller:
         if self._resuming:
             self.emit('TASK_RESUMED', {'task': asdict(self.task), 'elapsed_before': self._elapsed_before})
             root = self.agents[self.root_id]
+            # Publish the whole restored roster before any model request. Restore
+            # itself is read-only because the dashboard also uses it for preflight.
+            for agent in self.agents.values():
+                if agent.status == 'pending':
+                    self._save_agent(agent, 'AGENT_RESUMED')
             async def finished():
                 return
             for agent in self.agents.values():
@@ -441,16 +448,27 @@ class Controller:
         """Host-derived state for one immutable artifact, not its title or siblings."""
         reports = [r for r in self.store.records(self.id, "verification") if r["artifact_id"] == artifact_id]
         pending = [a.id for a in self.agents.values() if a.verification_target == artifact_id and a.status not in TERMINAL]
-        state = "passed" if self._verified(artifact_id) else "failed" if any(r["verdict"] == "failed" for r in reports) else "unresolved" if reports else "pending" if pending else "unreviewed"
+        suspended = [a.id for a in self.agents.values() if a.verification_target == artifact_id and a.status in {'paused', 'budget_exhausted'}]
+        state = "passed" if self._verified(artifact_id) else "failed" if any(r["verdict"] == "failed" for r in reports) else "unresolved" if reports else "pending" if pending else "paused" if suspended else "unreviewed"
         if state in {"failed", "unresolved"}:
             next_action = {"action": "publish_artifact", "instruction": "Read these findings, correct the candidate, publish a NEW artifact, then request_verification using its returned ID. Do not resubmit the rejected ID."}
         elif pending:
             next_action = {"action": "wait", "agent_ids": pending}
+        elif state == 'paused':
+            next_action = {'host_action': 'continue_run', 'agent_ids': suspended,
+                           'instruction': 'Continue the saved run with sufficient total limits. Do not spend a new lifetime slot replacing this paused verifier.'}
         elif state == "unreviewed":
             next_action = {"action": "request_verification", "artifact_id": artifact_id}
         else:
             next_action = None
+        artifact = self._artifact(artifact_id)
+        author = self.agents.get(artifact['author'])
+        evidence_for = author.verification_target if author and author.role == 'verifier' else None
+        if evidence_for and state == 'unreviewed':
+            next_action = {'action': 'read_workspace', 'query': evidence_for,
+                           'instruction': 'This artifact was produced by a verifier. Inspect its reviewed candidate and choose your final deliverable explicitly. Reviewing these notes is only needed if you intend to deliver the notes themselves.'}
         return {"artifact_id": artifact_id, "status": state, "active_verifier_ids": pending,
+                'paused_verifier_ids': suspended, 'review_evidence_for': evidence_for,
                 "reports": [{"id": r["id"], "verdict": r["verdict"], "findings": [f[:1000] for f in r["findings"][:8]],
                              "findings_truncated": len(r["findings"]) > 8 or any(len(f) > 1000 for f in r["findings"]),
                              "evidence": r["evidence"], "criterion_checks": r.get('criterion_checks', [])} for r in reports], "next_action": next_action}
@@ -586,7 +604,12 @@ class Controller:
                 raise PolicyDenied(allowed if isinstance(allowed, str) else "Host review prerequisites are not met")
         existing = [a for a in self.agents.values() if a.verification_target == artifact_id and a.status not in {"failed", "cancelled", "budget_exhausted", "blocked", "paused"}]
         if existing:
-            return {"agent_id": existing[0].id, "reused": True}
+            return {"agent_id": existing[0].id, "reused": True, 'review_status': self._review_status(artifact_id)}
+        suspended = [a for a in self.agents.values() if a.verification_target == artifact_id and a.status in {'paused', 'budget_exhausted'}]
+        if suspended:
+            # Budget exhaustion is a continuation boundary, not permission to
+            # restart a review with a fresh account, turns or lifetime slot.
+            raise BudgetExceeded('Assigned verifier is paused or budget-exhausted. Continue this saved run with sufficient total limits to resume the same reviewer.')
         verifier = self._new_agent(f"Find errors or omissions in artifact {artifact_id}: {artifact['title']}", agent,
                                   "verifier", {"artifact": artifact, "verification_type": verification_type},
                                   verification_target=artifact_id)

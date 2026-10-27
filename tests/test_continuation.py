@@ -26,6 +26,70 @@ class SequenceProvider:
 
 
 class ContinuationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_resume_refreshes_whole_roster_reuses_review_and_preserves_old_wait(self):
+        from tests.validation_fixtures import inspection_checks
+        class Pausing:
+            def estimate(self, c, limit):
+                return Usage(1_000_000 if c['agent']['role']=='verifier' else 2, 0, .001)
+            async def next(self, c, limit):
+                step = c['agent']['step']
+                if step == 0:
+                    return Decision('publish_artifact', {'type':'note', 'title':'Candidate', 'content':'Finished work'}, Usage(1,0,.001))
+                if step == 1:
+                    return Decision('request_verification', {'artifact_id':c['last_result']['id']}, Usage(1,0,.001))
+                return Decision('wait', {}, Usage(1,0,.001))
+        task = Task('Check resumed review', budget=Budget(max_steps_per_agent=3))
+        first = Controller(task, Pausing(), self.store)
+        before = await first.run()
+        self.assertEqual(before.status, 'paused')
+        state = load_checkpoint(self.store, first.id)
+        old_events = self.store.events(first.id)
+        reviewer = next(a for a in state['agents'] if a['role']=='verifier')
+        candidate = reviewer['verification_target']
+        self.assertEqual(reviewer['status'], 'budget_exhausted')
+        contexts = []
+        class Continuing:
+            def estimate(self, c, limit): return Usage(2,0,.001)
+            async def next(self, c, limit):
+                contexts.append(c)
+                own = [a['id'] for a in c['artifact_index'] if a['author']==c['agent']['id']]
+                if c['agent']['role']=='verifier':
+                    if not own:
+                        action, args = 'publish_artifact', {'type':'review','title':'Checked','content':'Fixture evidence'}
+                    else:
+                        action, args = 'verification_report', {'verdict':'passed', 'findings':['Checked'], 'evidence':own,
+                            'criterion_checks':inspection_checks(c['validation_requirements'], own)}
+                elif c['last_result'].get('continuation'):
+                    action, args = 'request_verification', {'artifact_id':candidate}
+                elif any(v['status']=='passed' and v['artifact_id']==candidate for v in c['verification_status']):
+                    action, args = 'complete_agent', {'summary':'Done','artifacts':[candidate]}
+                else:
+                    action, args = 'wait', {}
+                return Decision(action, args, Usage(1,0,.001))
+        resumed = Controller(task, Continuing(), self.store)
+        restore_controller(resumed, state, replace(task.budget, max_steps_per_agent=8))
+        self.assertEqual(self.store.events(first.id), old_events, 'Restore preflight must not write audit records')
+        self.assertEqual(resumed.agents[reviewer['id']].status, 'pending')
+        self.assertNotIn('budget', resumed.agents[reviewer['id']].summary)
+        after = await resumed.run()
+        self.assertEqual(after.status, 'completed')
+        self.assertTrue(after.verified)
+        self.assertEqual(after.agents_used, 2)
+        lead_context = next(c for c in contexts if c['agent']['role']=='lead')
+        self.assertEqual(lead_context['recent_history'][-1]['result']['agents'][0]['status'], 'budget_exhausted')
+        self.assertTrue(lead_context['last_result']['continuation'])
+        current = next(a for a in lead_context['agents'] if a['id']==reviewer['id'])
+        self.assertIn(current['status'], {'pending','running'})
+        self.assertNotIn('budget', current['summary'])
+        events = self.store.events(first.id)
+        resumed_at = next(i for i,e in enumerate(events) if e['event_type']=='TASK_RESUMED')
+        first_request = next(i for i,e in enumerate(events[resumed_at:],resumed_at) if e['event_type']=='MODEL_REQUESTED')
+        refreshed = {e['agent_id'] for e in events[resumed_at:first_request] if e['event_type']=='AGENT_RESUMED'}
+        self.assertEqual(refreshed, set(resumed.agents))
+        self.assertEqual(sum(e['event_type']=='VERIFICATION_STARTED' for e in events), 1)
+        self.assertAlmostEqual(after.cost['external_cost'], before.cost['external_cost'] + .001 * len(contexts))
+        self.assertTrue(self.store.verify_integrity())
+
     async def test_resume_preserves_host_requirement_contract(self):
         from aawf.validation import requirements, contract_hash
         self.task = replace(self.task, acceptance_criteria=('Example output is reproducible.',),

@@ -449,6 +449,48 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         await controller._cancel(root, fresh.id, "Test cancellation")
         self.assertEqual(controller._review_status(revision["id"])["status"], "unreviewed")
 
+    async def test_exhausted_reviewer_cannot_be_replaced_to_reset_budget_or_turns(self):
+        from aawf.budgets import BudgetExceeded
+        controller = self.controller()
+        root = self.root(controller)
+        candidate = controller._publish(root, 'note', 'Candidate', 'Content')
+        reviewer = controller.agents[controller._verify(root, candidate['id'])['agent_id']]
+        for status in ('budget_exhausted', 'paused'):
+            reviewer.status = status
+            before = len(controller.agents), len(controller.ledger.accounts)
+            with self.assertRaisesRegex(BudgetExceeded, 'same reviewer'):
+                controller._verify(root, candidate['id'])
+            self.assertEqual((len(controller.agents),len(controller.ledger.accounts)), before)
+            feedback = controller._review_status(candidate['id'])
+            self.assertEqual(feedback['status'], 'paused')
+            self.assertEqual(feedback['paused_verifier_ids'], [reviewer.id])
+            self.assertEqual(feedback['next_action']['host_action'], 'continue_run')
+        reviewer.status = 'pending'
+        repeated = controller._verify(root, candidate['id'])
+        self.assertTrue(repeated['reused'])
+        self.assertEqual(repeated['agent_id'], reviewer.id)
+
+    async def test_review_evidence_feedback_points_to_candidate_without_inheriting_approval(self):
+        controller = self.controller()
+        root = self.root(controller)
+        candidate = controller._publish(root, 'note', 'Candidate', 'Content')
+        reviewer = controller.agents[controller._verify(root, candidate['id'])['agent_id']]
+        evidence = controller._publish(reviewer, 'note', 'Review findings', 'Independent inspection')
+        controller._report(reviewer, 'passed', ['Checked'], [evidence['id']],
+                           criterion_checks=inspection_checks(controller.task, [evidence['id']]))
+        feedback = controller._review_status(evidence['id'])
+        self.assertEqual(feedback['review_evidence_for'], candidate['id'])
+        self.assertEqual(feedback['next_action']['action'], 'read_workspace')
+        self.assertEqual(feedback['next_action']['query'], candidate['id'])
+        self.assertFalse(controller._verified(evidence['id']))
+        self.assertTrue(controller._verified(candidate['id']))
+        # Selecting review evidence is still denied; the host never substitutes IDs.
+        with self.assertRaises(PolicyDenied) as denied:
+            controller._completion_preflight(root, [candidate['id'],evidence['id']], [])
+        self.assertEqual(denied.exception.targets[0]['review_evidence_for'], candidate['id'])
+        self.assertEqual(controller._verify(root,candidate['id'])['agent_id'], reviewer.id)
+        self.assertEqual(len(controller.agents),2)
+
     async def test_revision_does_not_inherit_pass_or_bypass_verifier_slot_cap(self):
         controller = self.controller(Task("bounded revision", budget=Budget(max_agents=2)))
         root = self.root(controller)

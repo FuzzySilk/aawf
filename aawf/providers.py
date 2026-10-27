@@ -187,6 +187,9 @@ arrays. Cite source IDs and line numbers in artifact content, and use published
 artifact IDs in evidence arrays. A verifier must read the cited source lines with
 web_read; the producer's paraphrase or citation alone is not independent inspection.
 Use last_result and recent_history to track progress. Artifact IDs are immutable.
+After continuation, previous_stop_reason and previous_result are historical.
+Current agents, verification_status and budget override old wait results, messages
+and failure summaries. A resumed verifier may still be working; wait for it.
 Worker context_profile marks omitted metadata and older bulky results. The full
 task contract, assignment and latest result remain intact. Request read_context
 only when the broader metadata is needed; query_agents retrieves full summaries.
@@ -442,7 +445,8 @@ class OpenAIProvider:
         payload.update(tools=functions, parallel_tool_calls=False, tool_choice="required")
         history = context.get("recent_history") or []
         previous = history[-1] if history else {}
-        if isinstance(previous.get("arguments"), dict) and previous.get("action") in ACTION_NAMES:
+        continuing = isinstance(context.get('last_result'), dict) and context['last_result'].get('continuation') is True
+        if not continuing and isinstance(previous.get("arguments"), dict) and previous.get("action") in ACTION_NAMES:
             action, arguments = previous["action"], previous["arguments"]
             if action == 'verification_report' and verifier:
                 name, parameters = 'aawf_verification_report', arguments

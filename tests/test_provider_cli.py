@@ -20,6 +20,25 @@ def response(content=None, status="completed", usage=True):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_continuation_keeps_old_result_as_history_not_latest_tool_output(self):
+        import copy
+        context = {'last_result': {'continuation': True, 'previous_stop_reason':'Old budget boundary'},
+                   'agents':[{'id':'reviewer', 'status':'pending'}], 'recent_history':[
+                       {'action':'wait', 'arguments':{'agent_ids':['reviewer']},
+                        'result':{'agents':[{'id':'reviewer', 'status':'budget_exhausted'}]}}]}
+        before = copy.deepcopy(context)
+        payload = self.provider._payload(context, 100)
+        self.assertIsInstance(payload['input'], str)
+        supplied = json.loads(payload['input'])
+        self.assertEqual(supplied['agents'][0]['status'], 'pending')
+        self.assertEqual(supplied['recent_history'][0]['result']['agents'][0]['status'], 'budget_exhausted')
+        self.assertEqual(context, before)
+        # After a new action, the ordinary actual call/output pair returns.
+        context['last_result'] = {'agents':[{'id':'reviewer', 'status':'completed'}]}
+        context['recent_history'][-1]['result'] = context['last_result']
+        payload = self.provider._payload(context, 100)
+        self.assertEqual(json.loads(payload['input'][-1]['output']), context['last_result'])
+
     def test_previous_tool_call_and_output_are_present_without_mutating_context(self):
         import copy
         from aawf.store import canonical

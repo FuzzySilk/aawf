@@ -1,6 +1,6 @@
 # AAWF roadmap
 
-Updated October 23, 2026. The priority is a useful, economical agent harness.
+Updated October 26, 2026. The priority is a useful, economical agent harness.
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -11,11 +11,14 @@ imports with audited baselines, reviewable diff/changed-file exports, factual im
 change context, pinned Python package profiles with immutable run environments,
 bounded false-approval review controls with independent host oracles, and opt-in
 public web research with scoped Brave discovery, saved sources and inspection gates.
+Continuation refreshes current status, preserves historical results, reuses paused
+reviewers through budget continuation, and distinguishes review evidence from deliverables.
 Real-model comparison tools are available
 as diagnostics; broad autonomous completion reliability remains unfinished.
 
-Next priorities: realistic cited-research validation, structured citation coverage,
-and a real Brave account check, while retaining the saved-deliverable review controls.
+Next priorities: structured citation coverage and offline research quality controls,
+then a bounded live check, while retaining the saved-deliverable review controls.
+Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.
 
