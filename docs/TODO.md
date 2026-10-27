@@ -1,6 +1,6 @@
 # AAWF roadmap
 
-Updated October 26, 2026. The priority is a useful, economical agent harness.
+Updated October 27, 2026. The priority is a useful, economical agent harness.
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -27,11 +27,12 @@ the explicit limitation that read coverage is not semantic entailment.
 Real-model comparison tools are available
 as diagnostics; broad autonomous completion reliability remains unfinished.
 
-Next priorities: a bounded saved-run continuation to validate typed source reads
-and final research completion live, then broader realistic citation-quality controls.
-The latest bounded trial paused before review finished; the new completion action
-has local regression coverage but was not reached live. Retain saved-deliverable
-review controls. Reliable hands-off completion remains unproven.
+Next priorities: stale constraint reasoning during recovery, repair/review headroom,
+and realistic citation-quality controls. Typed source reads have now worked live;
+the saved task later blocked when its lead incorrectly claimed no reviewer capacity
+despite available slots. Typed final completion has local regression coverage but
+was not reached live. Retain saved-deliverable review controls. Reliable hands-off
+completion remains unproven.
 Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.
