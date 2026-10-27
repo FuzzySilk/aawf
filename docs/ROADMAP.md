@@ -89,8 +89,13 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   [Behavior and validation](research-evidence.md#review-submission-evidence).
 - [ ] Validate the review-evidence selection fix with a live model, measuring
   rejected submissions and cost without claiming that correct IDs ensure correct judgments.
-- [ ] Make coverage of individual research question requirements explicit and
-  test omitted qualifications/limitations separately from citation support.
+- [x] **October 27, 2026 — Required question details implemented:** optional numbered
+  checklists in GUI/CLI, immutable saved contracts, and a mandatory independent
+  assessment for each part. Offline regressions reject missing/failed/unverified
+  parts despite overall question approval, and preserve legacy runs and continuation.
+  [Usage and limits](research-evidence.md#required-question-details).
+- [ ] Validate explicit question details with a live model and independent acceptance;
+  measure missed qualifications separately from citation support and report validity.
 - [ ] Calibrate confidence against observed correctness and human assessment.
 
 ## 3. Broader useful tools and task types
@@ -161,9 +166,9 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 
 ## Suggested sequence
 
-1. Review-evidence selection is implemented and locally tested; live validation
-   remains open. Next implementation: explicit coverage of required question parts,
-   without weakening review gates.
+1. Review-evidence selection and required question details are implemented and
+   locally tested. Validate both in one bounded research trial with independent
+   acceptance; live validation and broader research reliability remain open.
 2. Then return to one useful multi-worker coding or imported-project task, with a small
    explicit cap and concrete acceptance checks. Improve the bottleneck that it exposes.
 3. Add per-role model selection or the next needed package/tool capability once

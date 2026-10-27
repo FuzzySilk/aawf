@@ -60,7 +60,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions"}:
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -116,7 +116,7 @@ def validate_request(data):
     from .web_research import research_policy
     context['web_research'] = research_policy(data.get('web_research'))
     from .research import configure_research
-    configure_research(context, data.get('research_questions', []))
+    configure_research(context, data.get('research_questions', []), data.get('research_requirements', []))
     if 'project_files' in data:
         if not python_sandbox:
             raise ProjectInputError('Enable Python build mode to import an existing project.')
@@ -287,6 +287,7 @@ class Dashboard:
                            'python_profile': state['task']['context'].get('python_profile', 'stdlib'),
                            'web_research': state['task']['context'].get('web_research'),
                            'research_questions': [q['text'] for q in (state['task']['context'].get('research_contract') or {}).get('questions', [])],
+                           'research_requirements': [f"{p['question_id'].split('_')[1]}: {p['text']}" for p in (state['task']['context'].get('research_contract') or {}).get('requirements', [])],
                            'budget': {**state['task']['budget'], **data.get('budget', {})},
                            'python_sandbox': data.get('python_sandbox', state['task']['context'].get('python_sandbox', False)),
                            'reasoning_effort': data.get('reasoning_effort')}

@@ -8,6 +8,14 @@
     "Which documented approach would you recommend for backing up a live SQLite database instead of an ordinary uncoordinated file copy? Explain how the incremental Online Backup API affects source locking and concurrent writers, and mention an important limitation when the source changes frequently.",
     "For a database in WAL mode, why can copying only the main database file be unsafe? Explain the WAL file's role and the consequences of separating it from the main database. Do not imply that copying live files one after another automatically creates a consistent backup."
   ],
+  "research_requirements": [
+    "1: Recommend a documented approach for a live backup and distinguish the recommendation from documentation facts.",
+    "1: Explain source locking and concurrent writers when using the incremental Online Backup API.",
+    "1: Explain how frequent source changes can affect backup progress and completion.",
+    "2: Explain the WAL file's role and why copying the main database alone may omit committed data.",
+    "2: Explain the potential corruption consequence of separating the database from its WAL file.",
+    "2: Avoid implying that sequential copies of live files automatically create a consistent backup."
+  ],
   "acceptance": [
     "Answer both questions with precise citations supporting every factual assertion, and distinguish documentation facts from the recommendation.",
     "Provide a concise research deliverable; no operational backup was executed or validated."

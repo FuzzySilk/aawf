@@ -19,28 +19,73 @@ def fields(value, expected, label):
         raise ValueError(f'{label} needs exactly: ' + ', '.join(expected))
 
 
-def configure_research(context, values):
+def configure_research(context, values, requirements=None):
     if not isinstance(values, list) or len(values) > 20:
         raise ValueError('Use a list of at most 20 research questions')
     for value in values: nonempty(value, 'Research question', 1000)
     if values and (not context.get('web_research') or context.get('python_sandbox')):
         raise ValueError('Research questions require web research and a separate run from Python build mode')
-    context['research_contract'] = ({'version':1, 'questions':[
+    contract = ({'version':1, 'questions':[
         {'id':f'research_{i+1}', 'text':value} for i,value in enumerate(values)]} if values else None)
+    requirements = [] if requirements is None else requirements
+    if not isinstance(requirements,list) or len(requirements)>40:
+        raise ValueError('Use at most 40 research requirements, each formatted QUESTION_NUMBER: text')
+    parts, counts, seen = [], {}, set()
+    for value in requirements:
+        nonempty(value,'Research requirement',1100)
+        number, separator, detail = value.partition(':')
+        number, detail = number.strip(), detail.strip()
+        if not separator or not number.isascii() or not number.isdigit() or not 1<=int(number)<=len(values):
+            raise ValueError('Research requirement must use an existing question number: for example 1: Explain locking')
+        nonempty(detail,'Research requirement text',1000)
+        question_id=f'research_{int(number)}'
+        key=(question_id,detail.casefold())
+        if key in seen: raise ValueError('Duplicate research requirement for the same question')
+        seen.add(key); counts[question_id]=counts.get(question_id,0)+1
+        if counts[question_id]>10: raise ValueError('Use at most ten requirements per research question')
+        parts.append({'id':f'{question_id}_part_{counts[question_id]}','question_id':question_id,'text':detail})
+    if parts:
+        contract.update(version=2,requirements=parts)
+    context['research_contract']=contract
 
 
 def questions(task):
     contract = task.context.get('research_contract')
     if contract is None: return []
-    fields(contract, ('version','questions'), 'Research contract')
+    version=contract.get('version') if isinstance(contract,dict) else None
+    fields(contract, ('version','questions','requirements') if version==2 else ('version','questions'), 'Research contract')
     rows = contract['questions']
-    if type(contract['version']) is not int or contract['version'] != 1 or not isinstance(rows,list) or not 1 <= len(rows) <= 20:
+    if type(version) is not int or version not in (1,2) or not isinstance(rows,list) or not 1 <= len(rows) <= 20:
         raise ValueError('Unsupported research contract')
     for i,row in enumerate(rows):
         fields(row, ('id','text'), 'Research question')
         if row['id'] != f'research_{i+1}': raise ValueError('Research question IDs must be host-assigned in order')
         nonempty(row['text'], 'Research question', 1000)
+    if version==2:
+        parts=contract['requirements']
+        if not isinstance(parts,list) or not 1<=len(parts)<=40: raise ValueError('Invalid research requirement list')
+        counts,seen={},set()
+        for part in parts:
+            fields(part,('id','question_id','text'),'Research requirement')
+            q=part['question_id']
+            if not isinstance(q,str) or q not in {r['id'] for r in rows}: raise ValueError('Unknown research question for requirement')
+            counts[q]=counts.get(q,0)+1
+            if counts[q]>10 or part['id']!=f'{q}_part_{counts[q]}': raise ValueError('Research requirement IDs must be host-assigned in order')
+            nonempty(part['text'],'Research requirement',1000)
+            key=(q,part['text'].strip().casefold())
+            if key in seen: raise ValueError('Duplicate research requirement')
+            seen.add(key)
     return rows
+
+
+def question_requirements(task):
+    questions(task)  # Validate saved contracts before using their IDs.
+    return (task.context.get('research_contract') or {}).get('requirements',[])
+
+
+def research_contract_hash(task):
+    parts=question_requirements(task)
+    return digest({'questions':questions(task),'requirements':parts} if parts else questions(task))
 
 
 def digest(value):
@@ -93,7 +138,9 @@ def normalize_answer(controller, content):
             claim_count += 1
             if claim_count>40: raise ValueError('A research answer may contain at most 40 claims')
         result.append({**answer, 'question':expected[id_], 'claims':normalized})
-    return {'version':1, 'contract_sha256':digest(questions(controller.task)), 'answers':result}
+        parts=[p for p in question_requirements(controller.task) if p['question_id']==id_]
+        if parts: result[-1]['requirements']=parts
+    return {'version':1, 'contract_sha256':research_contract_hash(controller.task), 'answers':result}
 
 
 def normalize_review(controller, agent, content):
@@ -132,7 +179,7 @@ def prepare_artifact(controller, agent, kind, content):
 
 def complete_answer(task, artifact):
     content = artifact['content']
-    if content.get('contract_sha256') != digest(questions(task)):
+    if content.get('contract_sha256') != research_contract_hash(task):
         raise PolicyDenied('Research answer belongs to a different question contract')
     answers = {a['question_id']:a for a in content['answers']}
     missing = [q['id'] for q in questions(task) if q['id'] not in answers or answers[q['id']]['status']!='answered']
@@ -302,6 +349,16 @@ def workflow(controller, agent):
     if not required: return {}
     result = {'version':1, 'questions':required,
               'instruction':'Each question needs a complete answer, including all requested parts. Use publish_artifact with the content format below. The host assigns claim IDs and source metadata. Do not put source IDs in artifact evidence arrays.'}
+    parts=question_requirements(controller.task)
+    if parts:
+        result['required_parts']={'items':parts,
+            'instruction':'These are host-required parts of the numbered questions. Producers must address every part '
+                'in the answer with supporting citations. Verifiers must separately assess EACH part ID in '
+                'verification_report.criterion_checks, alongside the question and objective checks. '
+                'A true cited fact is not proof that every requested part is answered. Mark omitted content failed, '
+                'uncertain coverage unverified, and identify the missing part in findings. '
+                'For each passed part, name the candidate claim IDs and exact support in your rationale. '
+                'An overall complete question or supported claim does not replace a part assessment.'}
     if agent.role != 'verifier':
         result.update(artifact_type=ANSWER, content_format={'answers':[{'question_id':required[0]['id'], 'status':'answered',
             'claims':[{'text':'A precise claim answering the question', 'citations':[{'source_id':'saved source ID', 'start_line':1,'end_line':2}]}],

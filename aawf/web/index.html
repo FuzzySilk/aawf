@@ -46,6 +46,9 @@ Propose non-invasive tests"></textarea>
           <label for="research-questions">Research questions · one per line</label>
           <textarea id="research-questions" rows="3" placeholder="Which input types does json.loads accept?&#10;What happens when its input is invalid JSON?"></textarea>
           <p class="field-note">Optional. Requires a cited answer for every question. When independent verification is enabled, the reviewer must inspect the exact cited lines. Use a separate run from Python build mode. Leave empty for ordinary web-assisted tasks. Claims still need human judgment.</p>
+          <label for="research-requirements">Required details · question number: detail</label>
+          <textarea id="research-requirements" rows="3" placeholder="1: Include all documented input types&#10;2: Name the exception for invalid JSON"></textarea>
+          <p class="field-note">Optional checklist. Each line starts with the question number above. When independent verification is enabled, every detail gets its own check. Saved questions and details stay fixed when you continue a run.</p>
           <label for="web-requests">Web request limit</label><input id="web-requests" type="number" min="1" max="100" step="1" value="16">
           <label><input id="web-search" type="checkbox"> Enable optional Brave Search</label>
           <p class="field-note" id="brave-note">Checking optional search configuration…</p>

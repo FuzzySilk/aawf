@@ -11,6 +11,8 @@ def answer_markdown(content):
     out = ['Claims below are producer answers; citations identify saved evidence, not proof of truth.']
     for answer in content['answers']:
         out += ['#### ' + answer['question'], '**Answer status:** ' + answer['status']]
+        for part in answer.get('requirements',[]):
+            out += [f"**Required detail ({part['id']}):** {part['text']}"]
         for claim in answer['claims']:
             out += [claim['text'], '**Claim reference:** ' + claim['id']]
             out += [f"Source: {c['url']} · lines {c['start_line']}–{c['end_line']} · {c['source_id']} · retrieved {c['retrieved_at']}"

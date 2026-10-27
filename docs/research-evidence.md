@@ -34,6 +34,41 @@ Partial drafts and explicit `unresolved` answers are allowed. Completion require
 every configured question to be answered; a plain note cannot replace this final
 deliverable. Worker findings can still use ordinary artifacts.
 
+## Required question details
+
+For questions with several essential parts, supply an optional checklist before
+starting the run. In the GUI, use **Read-only web research → Required details**.
+Each line uses the one-based question number followed by a colon:
+
+```text
+1: Include all documented input types.
+2: Name the exception for invalid JSON.
+```
+
+The CLI accepts repeatable `--research-requirement "1: Include all documented input types."`
+alongside `--research-question`. Dashboard JSON uses `research_requirements`, an
+array of those strings. See the [SQLite example](../examples/sqlite_backup_research.json).
+There may be at most 40 details overall, ten per question, with 1–1,000 characters
+of detail text. Unknown question numbers and duplicate details for a question
+are rejected before starting a run.
+
+The host assigns stable IDs such as `research_1_part_1`. Producers see the checklist
+and it appears in readable answers. With independent verification enabled, each
+detail requires its own `verification_report.criterion_checks` assessment with
+verifier-owned evidence. Missing, failed or unverified parts prevent a passing
+report even if every claim is marked supported and every question complete.
+Reviewers are instructed to explain which candidate claims satisfy each detail;
+omitted details should fail and uncertain ones remain unverified. Existing source
+read, candidate identity, evidence ownership and completion gates still apply.
+
+This is an explicit owner checklist, not automatic extraction from the prompt.
+Contracts with details use version 2; questions-only contracts retain their exact
+version 1 identity and hashes. Questions and details are immutable on continuation;
+existing runs do not acquire new requirements. Single mode or disabled independent
+verification does not gain an independent per-detail approval gate. A mistaken
+reviewer can still mark an omitted detail passed: the host enforces assessment
+coverage and provenance, not semantic correctness.
+
 ## Independent review
 
 An assigned verifier publishes a `research_review` artifact with separate judgments:
@@ -205,8 +240,10 @@ pass in the negative case. A subsequent fresh official-source SQLite research
 task completed its workflow, but separate inspection found omitted required
 details. These are assessed trials, not evidence of general research reliability.
 
-The review-evidence selection change has local regression coverage; its live
-validation is still pending. Track implementation and validation separately in
+Review-evidence selection and required question details have local regression
+coverage, including omitted/failed/unverified part rejection, legacy contract
+identity and GUI continuation. The full offline suite ran 341 tests with 14 opt-in
+skips. Live validation of these changes is still pending. Track implementation and validation separately in
 [the roadmap](ROADMAP.md).
 
 ## Limits

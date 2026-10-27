@@ -406,6 +406,7 @@ function settings() {
       allowed_hosts: $('web-hosts').value.split('\n').map(s => s.trim()).filter(Boolean), max_requests: numeric('web-requests'),
       search: $('web-search').checked, max_searches: numeric('web-searches')} : null,
     research_questions: $('research-questions').value.split('\n').map(s => s.trim()).filter(Boolean),
+    research_requirements: $('research-requirements').value.split('\n').map(s => s.trim()).filter(Boolean),
     budget: {max_external_cost: numeric('max-cost'), max_agents: numeric('max-agents'), max_wall_time: numeric('timeout'),
       max_tokens: numeric('max-tokens'), max_output_tokens: numeric('max-output'), max_steps_per_agent: numeric('max-steps'), max_action_retries: numeric('retries')}};
 }

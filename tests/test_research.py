@@ -37,6 +37,12 @@ def answer_content():
 
 
 class ResearchTests(unittest.IsolatedAsyncioTestCase):
+    def require_parts(self):
+        context=copy.deepcopy(self.task.context)
+        configure_research(context,QUESTIONS,['1: Include bytes and bytearray, not just str.',
+                                             '2: Name the invalid-JSON exception.'])
+        self.task=replace(self.task,context=context);self.c.task=self.task
+
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.tmp.name)/'trace.sqlite')
@@ -91,6 +97,40 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(row['read_event_ids'])
         self.c._completion_preflight(self.lead,[target['id']],[])
         self.assertTrue(self.store.verify_integrity())
+
+    async def test_explicit_parts_cannot_be_skipped_by_complete_question_or_supported_claims(self):
+        self.require_parts()
+        target,reviewer=self.candidate();await self.read(reviewer)
+        evidence=self.c._publish(reviewer,REVIEW,'Checks',self.review_content(target))
+        all_checks=inspection_checks(self.task,[evidence['id']])
+        old_checks=[r for r in all_checks if '_part_' not in r['criterion_id']]
+        with self.assertRaisesRegex(PolicyDenied,'research_1_part_1'):
+            self.c._report(reviewer,'passed',['All questions complete'],[evidence['id']],criterion_checks=old_checks)
+        for status in ('failed','unverified'):
+            partial=copy.deepcopy(all_checks);partial[-1]['status']=status
+            with self.assertRaisesRegex(PolicyDenied,'research_2_part_1'):
+                self.c._report(reviewer,'passed',['Claim support is complete'],[evidence['id']],criterion_checks=partial)
+        self.assertFalse(self.c._verified(target['id']))
+        report=self.c._report(reviewer,'passed',['Each explicit part assessed'],[evidence['id']],criterion_checks=all_checks)
+        self.assertTrue(self.c._verified(target['id']))
+        self.c._completion_preflight(self.lead,[target['id']],[])
+        self.assertEqual(report['criterion_checks'][-1]['criterion'],'Name the invalid-JSON exception.')
+
+    async def test_part_identity_flows_through_workflow_native_schema_and_report(self):
+        from aawf.review_protocol import review_schema
+        from aawf.research_report import answer_markdown
+        self.require_parts();target,reviewer=self.candidate()
+        for agent in (self.lead,reviewer):
+            parts=workflow(self.c,agent)['required_parts']['items']
+            self.assertEqual([p['id'] for p in parts],['research_1_part_1','research_2_part_1'])
+        schema=review_schema(self.c._context(reviewer,deliver_messages=False))
+        choices=schema['properties']['criterion_checks']['items']['anyOf'][0]['properties']['criterion_id']['enum']
+        self.assertIn('research_2_part_1',choices)
+        self.assertIn('Name the invalid-JSON exception.',answer_markdown(target['content']))
+        old=copy.deepcopy(target)
+        old['content']['contract_sha256']=digest([{'id':f'research_{i+1}','text':q} for i,q in enumerate(QUESTIONS)])
+        from aawf.research import complete_answer
+        with self.assertRaisesRegex(PolicyDenied,'different question contract'):complete_answer(self.task,old)
 
     async def test_delivery_readiness_and_completion_recheck(self):
         target, reviewer = self.candidate()
@@ -508,6 +548,37 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ContractTests(unittest.TestCase):
+    def test_explicit_part_limits_and_legacy_identity(self):
+        from aawf.research import questions, question_requirements, research_contract_hash
+        context={'web_research':research_policy({'seed_urls':[URL]})}
+        configure_research(context,QUESTIONS)
+        old=copy.deepcopy(context);task=Task('Research',context=context)
+        self.assertEqual(research_contract_hash(task),digest(questions(task)))
+        configure_research(context,QUESTIONS,[])
+        self.assertEqual(context,old)
+        for bad in (['3: Unknown question'],['No number'],['1: '],['1: A','1: a'],['1: A']*41,'1: Wrong type',[True],
+                    [f'1: Part {i}' for i in range(11)]):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):configure_research(context,QUESTIONS,bad)
+            self.assertEqual(context,old,'Invalid configuration must not mutate an existing contract')
+        configure_research(context,QUESTIONS,['2: Name the exception.','1: All input types.'])
+        task=replace(task,context=context)
+        self.assertEqual(context['research_contract']['version'],2)
+        self.assertEqual(question_requirements(task)[0]['question_id'],'research_2')
+        self.assertNotEqual(research_contract_hash(task),digest(questions(task)))
+        forged=copy.deepcopy(context);forged['research_contract']['requirements'][0]['id']='research_2_part_9'
+        with self.assertRaises(ValueError):questions(replace(task,context=forged))
+
+    def test_parts_are_immutable_during_continuation_and_gui_accepts_them(self):
+        from dataclasses import asdict
+        from types import SimpleNamespace
+        base={'request_id':'research-parts','objective':'Research','web_research':{'seed_urls':[URL]},
+              'research_questions':QUESTIONS,'research_requirements':['1: Include all input types.']}
+        task=validate_request(base)[2]
+        self.assertIn('research_1_part_1',[r['id'] for r in requirements(task)])
+        other=validate_request({**base,'research_requirements':['1: Only include str.']})[2]
+        self.assertNotEqual(contract_hash(task),contract_hash(other))
+        with self.assertRaisesRegex(ValueError,'same research question'):
+            restore_controller(SimpleNamespace(task=other),{'task':asdict(task)},task.budget)
     def test_gui_opt_in_and_contract_identity(self):
         base = {'request_id':'research-contract','objective':'Research','web_research':{'seed_urls':[URL]},'research_questions':QUESTIONS}
         task = validate_request(base)[2]

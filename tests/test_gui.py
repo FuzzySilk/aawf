@@ -133,6 +133,25 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(after['metrics']['uncertain_calls'], 1)
         self.assertEqual(len(self.dashboard.history()), 1)
 
+    def test_resume_preserves_numbered_research_requirements(self):
+        from aawf import Decision
+        seen=[]
+        class Blocker(WaitingProvider):
+            async def next(self,context,max_output_tokens):
+                seen.append(context)
+                return Decision('report_blocker',{'reason':'Fixture stop'},Usage(1,1,.002))
+        self.dashboard.live_factory=lambda **kw: Blocker()
+        id_=self.dashboard.start({'request_id':'research-parts-save','objective':'Research',
+            'web_research':{'seed_urls':['https://docs.example.com/reference']},
+            'research_questions':['Describe the API.'],'research_requirements':['1: Include its limitations.']})
+        self.wait(id_)
+        before=seen[-1]['task']['context']['research_contract']
+        self.dashboard.resume(id_,{'request_id':'research-parts-resume'})
+        self.wait(id_)
+        self.assertEqual(len(seen),2)
+        self.assertEqual(seen[-1]['task']['context']['research_contract'],before)
+        self.assertEqual(seen[-1]['research_workflow']['required_parts']['items'][0]['id'],'research_1_part_1')
+
     def test_explicit_test_execution_requires_build_mode_before_spending(self):
         from aawf.gui import RunSettingsError
         with self.assertRaisesRegex(RunSettingsError, 'file-only'):

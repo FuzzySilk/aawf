@@ -212,7 +212,7 @@ async def execute(args):
             task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context={"python_sandbox": args.python_sandbox, "required_files": required_files, 'python_profile': args.python_profile, 'web_research': web},
                         features=Features(mode="single", verification=False) if args.single else Features(),
                         require_verification=not args.single)
-            configure_research(task.context, args.research_question)
+            configure_research(task.context, args.research_question, args.research_requirement)
             search_settings = brave_settings(args.env_file) if args.web_search else None
             configure_search(task, search_settings)
             provider = provider_factory(args)()
@@ -269,6 +269,7 @@ def main(argv=None):
     run.add_argument('--web-search', action='store_true', help='Enable optional Brave Search on approved hosts; requires BRAVE_SEARCH_API_KEY')
     run.add_argument('--web-searches', type=int, default=5, help='Cumulative Brave search cap (1..20); also consumes web requests and dollar budget')
     run.add_argument('--research-question', action='append', default=[], help='Required research question (repeatable); enables structured cited answers and exact review coverage, separate from Python build mode')
+    run.add_argument('--research-requirement', action='append', default=[], help='Required part of a research question: QUESTION_NUMBER: text (repeatable, e.g. "1: Explain locking")')
     run.add_argument('--python-profile', choices=PROFILES, default='stdlib', help='Host-approved packages, prepared before starting a run')
     run.add_argument("--required-file", action="append", default=[], help="Required output filename in Python build mode (repeat for each file)")
     run.add_argument('--project-dir', type=Path, help='Existing project directory; only explicitly selected files are copied')
