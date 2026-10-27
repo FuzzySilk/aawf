@@ -431,6 +431,8 @@ class OpenAIProvider:
                           "properties": {k: {"type": "string", "description": v} for k, v in fields.items()},
                           "required": list(fields), "additionalProperties": False}}
                      for name, fields in DIRECT_FUNCTIONS.items() if name in advertised]
+        from .research_tools_protocol import functions as research_tool_functions
+        functions.extend(research_tool_functions(advertised))
         verifier = context.get('agent', {}).get('role') == 'verifier'
         workflow = context.get('host_workflow') or {}
         program_lead = (context.get('agent', {}).get('role') == 'lead'
@@ -472,6 +474,9 @@ class OpenAIProvider:
                 name, parameters = 'aawf_verification_report', arguments
             elif action in PROGRAM_ACTIONS and program_lead:
                 name, parameters = 'aawf_' + action, arguments
+            elif (action == 'call_tool' and 'aawf_' + str(arguments.get('name')) in
+                  {f['name'] for f in research_tool_functions(advertised)}):
+                name, parameters = 'aawf_' + arguments['name'], arguments['arguments']
             elif action == "call_tool" and arguments.get("name") in DIRECT_FUNCTIONS:
                 name, parameters = "aawf_" + arguments["name"], arguments["arguments"]
             else:
@@ -601,11 +606,12 @@ class OpenAIProvider:
         if diag["unexpected_content_count"]:
             reject("unexpected_content")
         from .research_protocol import FUNCTIONS as RESEARCH_FUNCTIONS, COMPLETE, publication, completion
+        from .research_tools_protocol import NAMES as RESEARCH_TOOLS, arguments as research_tool_arguments
         if functions:
             if len(functions) != 1 or texts:
                 reject("multiple_action_candidates")
             call = functions[0]
-            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", COMPLETE, *RESEARCH_FUNCTIONS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
+            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", COMPLETE, *RESEARCH_FUNCTIONS, *RESEARCH_TOOLS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
                     or not isinstance(call.get("arguments"), str)):
                 reject("invalid_file_function")
             diag['native_function_name'] = call['name']  # Allowlisted name only; never arguments.
@@ -658,7 +664,14 @@ class OpenAIProvider:
             if any(not isinstance(v, str) for v in parameters.values()):
                 reject('file_function_argument_type')
 
-        if functions and functions[0]['name'] == COMPLETE:
+        if functions and functions[0]['name'] in RESEARCH_TOOLS:
+            parameters = decode(texts[0], 'function_arguments')
+            try:
+                args = research_tool_arguments(functions[0]['name'].removeprefix('aawf_'), parameters)
+            except ValueError as exc:
+                reject(str(exc))
+            action = {'action':'call_tool'}
+        elif functions and functions[0]['name'] == COMPLETE:
             try:
                 args = completion(decode(texts[0], 'function_arguments'))
             except ValueError as exc:

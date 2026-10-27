@@ -151,6 +151,57 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         await self.read(reviewer,4,1)
         self.submit(reviewer,target)
 
+    async def test_missing_read_plan_executes_through_normal_permissions_and_accounting(self):
+        from aawf.providers import OpenAIProvider
+        target, reviewer = self.candidate()
+        plan = workflow(self.c,reviewer)['missing_reads']
+        self.assertEqual(plan['next_reads'],[{'source_id':SOURCE,'start_line':2,'max_lines':3}])
+        self.assertEqual(plan['missing_line_count'],3)  # Overlapping citations deduplicated.
+        await self.read(reviewer,3,1)
+        plan = workflow(self.c,reviewer)['missing_reads']
+        self.assertEqual(plan['next_reads'],[{'source_id':SOURCE,'start_line':2,'max_lines':3}])
+        provider=OpenAIProvider('test',1,2,api_key='unused')
+        def decision(args):
+            return provider._parse_response({'status':'completed','usage':{'input_tokens':10,'output_tokens':5},
+                'output':[{'type':'function_call','name':'aawf_web_read','arguments':json.dumps(args)}]})
+        read=decision(plan['next_reads'][0])
+        allowed=reviewer.tools; reviewer.tools=tuple(n for n in allowed if n!='web_read')
+        with self.assertRaises(PolicyDenied): await self.c.dispatch(reviewer,read.action,read.arguments)
+        reviewer.tools=allowed
+        for args in plan['next_reads']:
+            read=decision(args); await self.c.dispatch(reviewer,read.action,read.arguments)
+        self.assertEqual(workflow(self.c,reviewer)['missing_reads']['next_reads'],[])
+        self.assertEqual(self.c.ledger.tool_calls,2)
+        self.assertEqual(self.reader.usage()['requests'],0)
+        self.submit(reviewer,target)
+        self.assertTrue(self.store.verify_integrity())
+
+    async def test_partial_citation_support_is_not_mistaken_for_host_semantic_validation(self):
+        # Fixed controls: a correct answer is not fully supported by an arbitrary
+        # source range. Host read coverage alone must not be described as entailment.
+        for start,end,expected in [(2,3,'partial_support'),(5,7,'wrong_subject')]:
+            content=answer_content()
+            content['answers'][1]['claims'][0]['text']='json.loads accepts str, bytes and bytearray, and invalid JSON raises JSONDecodeError.'
+            content['answers'][1]['claims'][0]['citations']=[{'source_id':SOURCE,'start_line':start,'end_line':end}]
+            target,reviewer=self.candidate(content)
+            await self.read(reviewer,2,6)
+            report=self.submit(reviewer,target)
+            cited=' '.join(LINES[start-1:end])
+            self.assertNotIn('JSONDecodeError',cited,expected)
+            self.assertEqual(report['verdict'],'passed')
+            self.assertIn('not proof of truth',report['research_checks']['limitation'])
+
+    def test_missing_read_plan_chunks_long_unions_and_bounds_feedback(self):
+        from aawf.research import missing_reads
+        coverage=[{'source_id':SOURCE,'missing_lines':list(range(1,151))},
+                  {'source_id':SOURCE,'missing_lines':[1,2,3]}]
+        plan=missing_reads(coverage)
+        self.assertEqual([r['max_lines'] for r in plan['next_reads']],[60,60,30])
+        self.assertEqual(plan['missing_line_count'],150)
+        plan=missing_reads([{'source_id':SOURCE,'missing_lines':list(range(1,733,61))}])
+        self.assertEqual(len(plan['next_reads']),8)
+        self.assertEqual(plan['remaining_read_count'],12)
+
     async def test_returned_lines_not_requested_count_and_snapshot_hash_control_coverage(self):
         target, reviewer = self.candidate()
         self.store.event(self.c.id, 'TOOL_COMPLETED', {'tool':'web_read', 'result':{

@@ -20,12 +20,15 @@ publication functions retain the same host validation and accounting.
 Research delivery candidates and explicit typed completion are implemented, with
 mode-appropriate program action choices and bounded research context projection.
 Completion rechecks every host gate; readiness is not semantic approval.
+Typed saved-source read/find actions enforce parameter bounds, and reviewers receive
+bounded missing-read suggestions based on their actual recorded source coverage.
+Nearby gaps share one read. Fixed partial-support/wrong-subject controls preserve
+the explicit limitation that read coverage is not semantic entailment.
 Real-model comparison tools are available
 as diagnostics; broad autonomous completion reliability remains unfinished.
 
-Next priorities: bounded typed research reads and clearer missing-read feedback;
-targeted quality controls for omitted cases and partially supporting citations;
-then a small saved-run continuation to validate typed final completion live.
+Next priorities: a bounded saved-run continuation to validate typed source reads
+and final research completion live, then broader realistic citation-quality controls.
 The latest bounded trial paused before review finished; the new completion action
 has local regression coverage but was not reached live. Retain saved-deliverable
 review controls. Reliable hands-off completion remains unproven.

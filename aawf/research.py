@@ -160,6 +160,26 @@ def read_coverage(controller, agent, target):
     return rows
 
 
+def missing_reads(coverage):
+    """Deduplicate missing lines and offer small, executable reads. No auto-reading."""
+    sources = {}
+    for row in coverage:
+        sources.setdefault(row['source_id'],set()).update(row['missing_lines'])
+    reads = []
+    for source, missing in sorted(sources.items()):
+        for line in sorted(missing):
+            if (reads and reads[-1]['source_id']==source and line-reads[-1]['start_line']<60):
+                # One bounded read can include context/already-read lines between
+                # nearby citation gaps, avoiding a model call for each tiny gap.
+                reads[-1]['max_lines'] = line-reads[-1]['start_line']+1
+            else: reads.append({'source_id':source,'start_line':line,'max_lines':1})
+    return {'missing_line_count':sum(map(len,sources.values())), 'remaining_read_count':len(reads),
+            'next_reads':reads[:8],
+            'instruction':'Use web_read (or aawf_web_read) with these exact arguments. max_lines is a COUNT, '
+                          'not an ending line. Refresh this workflow after reading; returned bytes may truncate a range. '
+                          'Reading is required before passing but is not proof that the passage supports the claim.'}
+
+
 def validate_review(controller, agent, verdict, evidence):
     target = controller._artifact(agent.verification_target)
     if target['type'] != ANSWER: return None
@@ -182,7 +202,9 @@ def validate_review(controller, agent, verdict, evidence):
             raise PolicyDenied('Every research question must be explicitly assessed as complete; incomplete/unverified/missing answers cannot pass')
         unread = [f"{r['claim_id']}: {r['source_id']} lines {r['missing_lines']}" for r in coverage if r['missing_lines']]
         if unread:
-            raise PolicyDenied('Use web_read to inspect ALL cited lines before passing: ' + '; '.join(unread)[:6000])
+            plan = missing_reads(coverage)
+            raise PolicyDenied('Use web_read to inspect ALL cited lines before passing: ' + '; '.join(unread)[:4500]
+                               + '. Next read arguments: ' + canonical(plan['next_reads'])[:1500])
     return {'review_artifact_id':reviews[0]['id'], 'claim_checks':review['claim_checks'],
             'question_checks':review['question_checks'], 'citation_reads':coverage,
             'limitation':'Coverage is host-checked; claim support and answer completeness remain reviewer judgments, not proof of truth.'}
@@ -207,12 +229,18 @@ def workflow(controller, agent):
     else:
         target = controller._artifact(agent.verification_target)
         if target['type'] != ANSWER: return {}
+        coverage = read_coverage(controller,agent,target)
         result.update(artifact_type=REVIEW, content_format={'target_artifact_id':target['id'],
             'claim_checks':[{'claim_id':'ID from candidate', 'status':'supported|unsupported|unverified', 'rationale':'Does this exact source passage support the entire claim?'}],
             'question_checks':[{'question_id':required[0]['id'],'status':'complete|incomplete|unverified','rationale':'Are all requested parts answered, not merely one true fact?'}]},
             citation_reads=[{k:row[k] for k in ('claim_id','source_id','start_line','end_line','missing_lines')}
-                            for row in read_coverage(controller,agent,target)],
-            guidance='Read every cited line with web_read. Also search surrounding source for omitted cases and wrong sections. Publish research_review evidence, then submit ordinary verification_report with it and the full criterion checklist. A citation read is not proof of support. Incorrect claims and incomplete answers must not pass.')
+                            for row in coverage],
+            missing_reads=missing_reads(coverage),
+            guidance='Read missing citation ranges BEFORE judging support. Check each entire claim against its own citations, '
+                     'including every clause and the exact API/subject named. A nearby statement about another method is not '
+                     'direct support. Search surrounding source for omitted cases and wrong sections. Publish research_review '
+                     'evidence, then submit ordinary verification_report with it and the full criterion checklist. '
+                     'A citation read is not proof of support. Incorrect claims and incomplete answers must not pass.')
     if agent.id == controller.root_id and agent.role == 'lead':
         candidates = []
         for artifact in controller.store.records(controller.id, 'artifact'):

@@ -91,6 +91,32 @@ model context because history already carries the latest executed result. The
 saved checkpoint and audit trail are unchanged. Byte-count metrics describe this
 projection; they are not billed-token measurements or a general savings guarantee.
 
+## Bounded saved-source reads
+
+The OpenAI adapter exposes `aawf_web_read` and `aawf_web_find` only when those
+tools are available to the agent. Read arguments have a positive starting line
+and a **count of 1–60 lines**, rather than an ending line number. Literal find
+queries are limited to 200 characters. Both map to ordinary `call_tool`; the host
+still checks permissions, source existence, result-size limits and tool accounting.
+Neither makes a new network request. Other providers can call the same host tools
+directly and are subject to the existing validation.
+
+Assigned research reviewers receive `research_workflow.missing_reads`. It contains
+deduplicated unread line counts and up to eight exact read requests, split into
+contiguous ranges of at most 60 lines. Nearby gaps share one read, including the
+intervening context, to avoid separate calls for each tiny citation gap. This is a suggested action list, not automatic
+execution. It updates after actual reads, including reads saved before a pause.
+Only returned lines count: the reader's byte limit may require a subsequent read
+even when the requested line count was valid. Failed approval feedback includes
+the next read arguments as well.
+
+Review guidance asks whether every clause of each claim is supported by that
+claim's own citations and whether the source discusses the exact named subject.
+Fixed controls cover partial support and a similarly named but different API.
+They also preserve an explicit limitation: a mistaken reviewer can mark these
+cases supported after reading them. Mechanical coverage does not decide semantic
+truth or turn an incorrect reviewer judgment into a reliable conclusion.
+
 ## Limits
 
 Read coverage proves which saved lines were supplied to a reviewer. It does not
