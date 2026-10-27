@@ -341,6 +341,8 @@ limits and shared cost accounting apply; the Python sandbox remains offline.
 Optional [Research questions](docs/research-evidence.md) require answers linked to
 exact saved source lines, separate reviewer judgments about support/completeness,
 and verifier-owned reads of every cited line. Read coverage is not proof of truth.
+Research leads receive answer candidates and an explicit completion action; all
+host gates are rechecked when the chosen answer is submitted.
 
 Custom providers implement `estimate(context, max_output_tokens) -> Usage` and
 `async next(context, max_output_tokens) -> Decision`. Pass one to `Controller` or

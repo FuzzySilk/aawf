@@ -17,14 +17,18 @@ Structured research questions bind answers to exact saved source lines; assigned
 reviewers assess support/completeness and must read every cited line. Readable
 reports separate these judgments from host-recorded coverage. Typed research
 publication functions retain the same host validation and accounting.
+Research delivery candidates and explicit typed completion are implemented, with
+mode-appropriate program action choices and bounded research context projection.
+Completion rechecks every host gate; readiness is not semantic approval.
 Real-model comparison tools are available
 as diagnostics; broad autonomous completion reliability remains unfinished.
 
-Next priorities: mode-appropriate action selection, explicit final research
-deliverable selection and economical context/reservations. Then broaden targeted
-research quality controls for omitted cases and partially supporting citations.
-Retain the saved-deliverable review controls. An assisted research completion does
-not establish reliable hands-off completion.
+Next priorities: bounded typed research reads and clearer missing-read feedback;
+targeted quality controls for omitted cases and partially supporting citations;
+then a small saved-run continuation to validate typed final completion live.
+The latest bounded trial paused before review finished; the new completion action
+has local regression coverage but was not reached live. Retain saved-deliverable
+review controls. Reliable hands-off completion remains unproven.
 Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.

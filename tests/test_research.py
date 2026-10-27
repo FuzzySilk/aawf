@@ -92,6 +92,51 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         self.c._completion_preflight(self.lead,[target['id']],[])
         self.assertTrue(self.store.verify_integrity())
 
+    async def test_delivery_readiness_and_completion_recheck(self):
+        target, reviewer = self.candidate()
+        self.assertEqual(workflow(self.c,self.lead)['delivery']['ready_artifact_ids'],[])
+        self.assertNotIn('delivery',workflow(self.c,reviewer))
+        await self.read(reviewer); self.submit(reviewer,target)
+        ready = workflow(self.c,self.lead)['delivery']
+        self.assertEqual(ready['ready_artifact_ids'],[target['id']])
+        self.assertEqual(len(ready['candidates']),1)  # Review evidence is not a candidate.
+        from aawf.research_protocol import completion
+        evidence = next(a for a in self.store.records(self.c.id,'artifact') if a['type']==REVIEW)
+        # A forged native call still goes through ordinary host validation.
+        with self.assertRaises(PolicyDenied):
+            await self.c.dispatch(self.lead,'complete_agent',completion({'artifact_id':evidence['id'],'summary':'Done'}))
+        # An unpublished/incomplete revision cannot inherit the passing verdict.
+        revision = self.c._publish(self.lead,ANSWER,'Revision',answer_content())
+        self.assertEqual(workflow(self.c,self.lead)['delivery']['ready_artifact_ids'],[target['id']])
+        with self.assertRaises(PolicyDenied): await self.c._complete(self.lead,'Done',[revision['id']])
+        self.c.acceptance = lambda task, artifacts: 'Additional host check failed'
+        with self.assertRaisesRegex(PolicyDenied,'host check failed'):
+            await self.c._complete(self.lead,'Done',[target['id']])
+        self.c.acceptance = None
+        await self.c.dispatch(self.lead,'complete_agent',completion({'artifact_id':target['id'],'summary':'Done'}))
+        self.assertEqual(self.c.final['artifacts'],[target['id']])
+
+    async def test_research_context_projection_preserves_evidence_and_recall(self):
+        from aawf.context import focus_research_context
+        target, reviewer = self.candidate()
+        self.lead.history = [dict(action='publish_artifact',arguments={'content':target['content']},result=target),
+                             dict(action='call_tool',result={'lines':[{'line':3,'text':LINES[2]}]})]
+        self.lead.last_result = {'continuation':True,'previous_result':{'continuation':True,'previous_result':target},
+                                 'previous_stop_reason':'Budget','host_note':'Continue'}
+        full = self.c._context(self.lead,deliver_messages=False,focused=False)
+        focused = focus_research_context(full)
+        self.assertLess(focused['context_profile']['projected_bytes'],focused['context_profile']['original_bytes'])
+        self.assertEqual(focused['recent_history'][-1],full['recent_history'][-1])
+        self.assertNotIn('previous_result',focused['last_result'])
+        self.assertIn('previous_result',self.lead.last_result)
+        self.assertEqual(focused['task'],full['task'])
+        self.assertEqual(focused['snapshot'],full['snapshot'])
+        recall = focused['recent_history'][0]['result']['retrieve']
+        retrieved = await self.c.dispatch(self.lead,recall['action'],recall['arguments'])
+        self.assertIn(target['content']['answers'][0]['claims'][0]['text'],json.dumps(retrieved))
+        self.assertNotIn('delivery',self.c._read_context(reviewer,['research_workflow'])['research_workflow'])
+        self.assertTrue(self.store.verify_integrity())
+
     async def test_wrong_section_or_producer_reads_do_not_satisfy_range_coverage(self):
         target, reviewer = self.candidate()
         await self.read(self.lead)

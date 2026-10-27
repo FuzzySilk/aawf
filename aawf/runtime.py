@@ -14,7 +14,7 @@ from .providers import Decision, Provider, ProviderError, Usage
 from .store import Store, canonical, identifier
 from .tools import Permission, PolicyDenied, Registry
 from .validation import requirements, contract_hash, validate_checks, report_covers_contract
-from .context import CONTEXT_SECTIONS, focus_worker_context, focus_verifier_context
+from .context import CONTEXT_SECTIONS, focus_worker_context, focus_verifier_context, focus_research_context
 from .research import workflow as research_workflow
 
 TERMINAL = {"completed", "blocked", "failed", "cancelled", "budget_exhausted", "paused"}
@@ -214,7 +214,7 @@ class Controller:
                            "remaining_agent_turns": self.task.budget.max_steps_per_agent - agent.turns_used,
                            "remaining_seconds": max(0, self.task.budget.max_wall_time - (time.monotonic() - self.started))},
                 "tools": self.tools.describe(agent.tools)}
-        return focus_worker_context(focus_verifier_context(context)) if focused else context
+        return focus_research_context(focus_worker_context(focus_verifier_context(context))) if focused else context
 
     def _read_context(self, agent, sections):
         if (not isinstance(sections, list) or not sections or len(sections) > len(CONTEXT_SECTIONS)

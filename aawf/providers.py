@@ -193,6 +193,9 @@ Reviewers publish research_review evidence with separate claim support and quest
 completeness judgments, then submit verification_report with that evidence and the
 ordinary criterion checklist. Inspect every cited line AND check for omitted cases
 or a similarly named but different subject. Read coverage alone does not prove truth.
+research_workflow.delivery lists research answer candidates and mechanical readiness.
+Choose the final answer explicitly with aawf_complete_research when advertised.
+Review evidence supports the answer; do not include it as another final deliverable.
 Use last_result and recent_history to track progress. Artifact IDs are immutable.
 After continuation, previous_stop_reason and previous_result are historical.
 Current agents, verification_status and budget override old wait results, messages
@@ -447,6 +450,9 @@ class OpenAIProvider:
         from .research_protocol import advertised as research_functions
         functions.extend(research_functions(context))
         general_schema = json.loads(canonical(ACTION_FORMAT['schema']))
+        if not program_lead:
+            general_schema['properties']['action']['enum'] = [name for name in general_schema['properties']['action']['enum']
+                if name not in {*PROGRAM_ACTIONS, 'record_repairs'}]
         if verifier:
             general_schema['properties']['action']['enum'].remove('verification_report')
         functions.append({"type": "function", "name": "aawf_action", "description": "Perform other AAWF actions: publish artifacts, record repairs, delegate or complete. Use dedicated functions when advertised.",
@@ -513,7 +519,7 @@ class OpenAIProvider:
                 "duplicate_action_message_count": 0,
                 "candidate_text_char_counts": [],
                 "message_phase_counts": {"commentary": 0, "final_answer": 0, "unphased": 0, "other": 0},
-                "native_function_call_count": 0, "unexpected_content_count": 0, "json_failure_category": None,
+                "native_function_call_count": 0, "native_function_name": None, "unexpected_content_count": 0, "json_failure_category": None,
                 "envelope_failure_category": None, "usage": None}
         usage = None
 
@@ -594,14 +600,15 @@ class OpenAIProvider:
                    retryable=status == "incomplete" and reason in (None, "max_output_tokens"))
         if diag["unexpected_content_count"]:
             reject("unexpected_content")
-        from .research_protocol import FUNCTIONS as RESEARCH_FUNCTIONS, publication
+        from .research_protocol import FUNCTIONS as RESEARCH_FUNCTIONS, COMPLETE, publication, completion
         if functions:
             if len(functions) != 1 or texts:
                 reject("multiple_action_candidates")
             call = functions[0]
-            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", *RESEARCH_FUNCTIONS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
+            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", COMPLETE, *RESEARCH_FUNCTIONS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
                     or not isinstance(call.get("arguments"), str)):
                 reject("invalid_file_function")
+            diag['native_function_name'] = call['name']  # Allowlisted name only; never arguments.
             texts = [call["arguments"]]
         if not texts or not any(t.strip() for t in texts):
             reject("empty_output_text")
@@ -651,7 +658,13 @@ class OpenAIProvider:
             if any(not isinstance(v, str) for v in parameters.values()):
                 reject('file_function_argument_type')
 
-        if functions and functions[0]['name'] in RESEARCH_FUNCTIONS:
+        if functions and functions[0]['name'] == COMPLETE:
+            try:
+                args = completion(decode(texts[0], 'function_arguments'))
+            except ValueError as exc:
+                reject(str(exc))
+            action = {'action':'complete_agent'}
+        elif functions and functions[0]['name'] in RESEARCH_FUNCTIONS:
             parameters = decode(texts[0], 'function_arguments')
             try:
                 args = publication(functions[0]['name'], parameters)

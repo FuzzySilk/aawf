@@ -67,6 +67,30 @@ The readable report shows questions, claims, source URLs and line ranges, review
 judgments, and host-recorded read coverage. Markdown/HTML exports, JSON and source
 snapshots remain available.
 
+## Selecting the finished answer
+
+The lead receives `research_workflow.delivery`: answer candidates, their review
+status, completion blockers and IDs that pass the current mechanical preflight.
+Reviewer evidence is excluded from this candidate list. In the OpenAI adapter,
+`aawf_complete_research` offers those answer IDs directly. The lead chooses one
+and writes its own summary; the action maps to normal `complete_agent` with that
+single artifact. All completion gates, including any custom host acceptance
+callback, are checked again. Readiness neither approves an answer nor guarantees
+that custom acceptance will pass. Other providers can use `complete_agent` directly.
+
+Programming publication/completion/repair actions are omitted from the OpenAI
+general action choices outside the program lead workflow. Host permissions still
+reject invalid actions from any provider. Diagnostics record only allowlisted
+native function names, making typed-action usage observable without raw arguments.
+
+Research context omits repeated older answer/review publication bodies, replacing
+them with saved artifact IDs and explicit read instructions. Source passages,
+errors, task requirements, messages, reviewer snapshots and the latest history
+result remain intact. A continuation's nested previous result is omitted only from
+model context because history already carries the latest executed result. The
+saved checkpoint and audit trail are unchanged. Byte-count metrics describe this
+projection; they are not billed-token measurements or a general savings guarantee.
+
 ## Limits
 
 Read coverage proves which saved lines were supplied to a reviewer. It does not

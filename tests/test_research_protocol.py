@@ -71,3 +71,37 @@ class ResearchProtocolTests(unittest.TestCase):
         self.assertEqual(json.loads(payload['input'][1]['arguments']),self.args)
         context['last_result'] = {'continuation':True}
         self.assertIsInstance(self.provider._payload(context,100)['input'],str)
+
+    def test_completion_scoped_to_ready_answers_and_normalized_without_execution(self):
+        context = {'agent':{'role':'lead'},'research_workflow':{'artifact_type':'research_answer',
+                   'delivery':{'ready_artifact_ids':['artifact_answer']}}}
+        functions = self.provider._payload(context,100)['tools']
+        finish = next(f for f in functions if f['name']=='aawf_complete_research')
+        self.assertEqual(finish['parameters']['properties']['artifact_id']['enum'],['artifact_answer'])
+        args = {'artifact_id':'artifact_answer','summary':'The researched answer.'}
+        decision = self.provider._parse_response(self.response(json.dumps(args),'aawf_complete_research'))
+        self.assertEqual(decision.action,'complete_agent')
+        self.assertEqual(decision.arguments,{'summary':args['summary'],'artifacts':['artifact_answer']})
+        self.assertEqual(decision.diagnostics['native_function_name'],'aawf_complete_research')
+        for role in ('worker','verifier'):
+            context['agent']['role'] = role
+            self.assertNotIn('aawf_complete_research',[f['name'] for f in advertised(context)])
+
+    def test_completion_invalid_fields_and_program_mode_advertising(self):
+        for args in ({'summary':'Done'}, {'artifact_id':[],'summary':'Done'},
+                     {'artifact_id':'artifact_answer','summary':' '},
+                     {'artifact_id':'artifact_answer','summary':'Done','artifacts':['artifact_review']}):
+            with self.assertRaises(ProviderError):
+                self.provider._parse_response(self.response(json.dumps(args),'aawf_complete_research'))
+        for context in ({}, {'agent':{'role':'verifier'}}, {'agent':{'role':'worker'}}):
+            general = self.provider._payload(context,100)['tools'][-1]
+            self.assertNotIn('complete_program',general['parameters']['properties']['action']['enum'])
+            self.assertNotIn('record_repairs',general['parameters']['properties']['action']['enum'])
+        context = {'agent':{'role':'lead'},'host_workflow':{'mode':'python_program','completion_scope':'final_project'}}
+        general = self.provider._payload(context,100)['tools'][-1]
+        self.assertIn('complete_program',general['parameters']['properties']['action']['enum'])
+
+    def test_unrecognized_function_name_is_not_logged(self):
+        with self.assertRaises(ProviderError) as caught:
+            self.provider._parse_response(self.response('{}','private-task-text'))
+        self.assertIsNone(caught.exception.diagnostics['native_function_name'])

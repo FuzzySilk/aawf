@@ -5,7 +5,45 @@ from .store import canonical
 
 
 CONTEXT_SECTIONS = ('task', 'agents', 'artifact_index', 'verification_status',
-                    'validation_requirements', 'host_workflow')
+                    'validation_requirements', 'host_workflow', 'research_workflow')
+
+
+def focus_research_context(context):
+    """Remove redundant saved artifacts, never source passages or review evidence.
+
+    Retain the latest result, errors, task, messages and verifier snapshot intact.
+    Full artifact content remains available through the existing authorized read.
+    Continuation's previous_result duplicates history and can recursively grow;
+    omit it from this projection only, preserving the checkpoint and audit trail.
+    """
+    if not context.get('research_workflow'):
+        return context
+    result = copy.deepcopy(context)
+    last = result.get('last_result')
+    if isinstance(last,dict) and last.get('continuation') is True:
+        last.pop('previous_result',None)
+        last['history_note'] = 'Previous actions already executed. Latest action result is in recent_history; saved artifacts remain readable.'
+    compacted = 0
+    for entry in result.get('recent_history',[])[:-1]:
+        value = entry.get('result')
+        if entry.get('action') != 'publish_artifact' or not isinstance(value,dict) or 'error' in value:
+            continue
+        if value.get('type') not in ('research_answer','research_review') or not isinstance(value.get('id'),str):
+            continue
+        entry['result'] = {key:value[key] for key in ('id','type','title','author') if key in value}
+        entry['result'].update(context_omitted=True,
+            retrieve={'action':'read_workspace','arguments':{'query':value['id']}},
+            note='Already published; immutable content is saved and can be read by ID.')
+        # The adapter already omits historical arguments; other providers should
+        # not receive an extra full copy of this same published content either.
+        entry.pop('arguments',None)
+        compacted += 1
+    result['context_profile'] = {'name':'research_focused_v1',
+        'original_bytes':len(canonical(context).encode()), 'projected_bytes':len(canonical(result).encode()),
+        'compacted_history_results':compacted,
+        'note':'Projection only: source reads, task, snapshot, messages and latest history result are retained. '
+               'Byte counts are not billed tokens. Use read_workspace for full saved artifacts.'}
+    return result
 
 
 def focus_verifier_context(context):

@@ -213,4 +213,23 @@ def workflow(controller, agent):
             citation_reads=[{k:row[k] for k in ('claim_id','source_id','start_line','end_line','missing_lines')}
                             for row in read_coverage(controller,agent,target)],
             guidance='Read every cited line with web_read. Also search surrounding source for omitted cases and wrong sections. Publish research_review evidence, then submit ordinary verification_report with it and the full criterion checklist. A citation read is not proof of support. Incorrect claims and incomplete answers must not pass.')
+    if agent.id == controller.root_id and agent.role == 'lead':
+        candidates = []
+        for artifact in controller.store.records(controller.id, 'artifact'):
+            if artifact['type'] != ANSWER or (not controller.task.features.shared_workspace and artifact['author'] != agent.id):
+                continue
+            blockers = []
+            try:
+                controller._completion_preflight(agent, [artifact['id']], [])
+            except PolicyDenied as exc:
+                blockers.append(str(exc))
+            candidates.append({'artifact_id':artifact['id'], 'title':artifact['title'],
+                               'review_status':controller._review_status(artifact['id'])['status'],
+                               'ready':not blockers, 'blockers':blockers})
+        result['delivery'] = {'candidates':candidates[-50:],
+            'ready_artifact_ids':[c['artifact_id'] for c in candidates[-50:] if c['ready']],
+            'instruction':'Choose one research_answer as the final deliverable, not research_review evidence. '
+                          'Use aawf_complete_research when advertised, or complete_agent with only that answer ID. '
+                          'Do not use complete_program in research mode. Readiness checks the mechanical preflight only; '
+                          'completion rechecks all gates, including custom host acceptance. The host never chooses for you.'}
     return result

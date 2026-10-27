@@ -3,6 +3,22 @@ from .research import ANSWER, REVIEW
 from .review_protocol import obj
 
 FUNCTIONS = {'aawf_publish_research_answer': ANSWER, 'aawf_publish_research_review': REVIEW}
+COMPLETE = 'aawf_complete_research'
+
+
+def completion_schema(choices=None):
+    return obj({'artifact_id':{'type':'string','minLength':1,'maxLength':200,
+                               **({'enum':choices} if choices else {})},
+                'summary':{'type':'string','minLength':1,'maxLength':8000}})
+
+
+def completion(parameters):
+    if not isinstance(parameters,dict) or set(parameters) != {'artifact_id','summary'}:
+        raise ValueError('research_completion_fields')
+    for key,limit in (('artifact_id',200),('summary',8000)):
+        if not isinstance(parameters[key],str) or not parameters[key].strip() or len(parameters[key])>limit:
+            raise ValueError('research_completion_text')
+    return {'summary':parameters['summary'], 'artifacts':[parameters['artifact_id']]}
 
 
 def schema(kind, workflow=None):
@@ -35,8 +51,13 @@ def advertised(context):
     if kind not in (ANSWER,REVIEW) or (kind == REVIEW) != verifier:
         return []
     name = next(name for name,value in FUNCTIONS.items() if value == kind)
-    return [{'type':'function', 'name':name, 'strict':True, 'parameters':schema(kind,workflow),
+    functions = [{'type':'function', 'name':name, 'strict':True, 'parameters':schema(kind,workflow),
              'description':'Publish structured research evidence directly. Host validates citations, permissions and contract; publication does not approve or complete the task.'}]
+    choices = workflow.get('delivery',{}).get('ready_artifact_ids',[])
+    if kind == ANSWER and context.get('agent',{}).get('role') == 'lead' and choices:
+        functions.append({'type':'function','name':COMPLETE,'strict':True,'parameters':completion_schema(choices),
+                          'description':'Finish with your explicitly selected research answer and summary. Review evidence is not a deliverable. All host completion gates are rechecked.'})
+    return functions
 
 
 def publication(name, parameters):
