@@ -343,6 +343,9 @@ exact saved source lines, separate reviewer judgments about support/completeness
 and verifier-owned reads of every cited line. Read coverage is not proof of truth.
 Research leads receive answer candidates and an explicit completion action; all
 host gates are rechecked when the chosen answer is submitted.
+The [research reviewer controls](docs/research-review-evaluation.md) separately
+measure false approvals on fixed citation cases. Use `eval-research-reviews --plan`
+with an explicit `--total-cost` to preview cases and limits without API calls.
 
 Custom providers implement `estimate(context, max_output_tokens) -> Usage` and
 `async next(context, max_output_tokens) -> Decision`. Pass one to `Controller` or

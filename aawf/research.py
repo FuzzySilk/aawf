@@ -282,17 +282,19 @@ def workflow(controller, agent):
     if agent.role != 'verifier':
         result.update(artifact_type=ANSWER, content_format={'answers':[{'question_id':required[0]['id'], 'status':'answered',
             'claims':[{'text':'A precise claim answering the question', 'citations':[{'source_id':'saved source ID', 'start_line':1,'end_line':2}]}],
-            'limitations':''}]}, guidance='Cover every question in the final research_answer. Publish unresolved answers with limitations when evidence is unavailable; do not invent support. Partial worker findings may use ordinary notes.')
+            'limitations':''}]}, guidance='Cover every question in the final research_answer. Keep independently supported assertions in separate claims, especially comparisons with other APIs. Each claim must cite support for every assertion it contains. Publish unresolved answers with limitations when evidence is unavailable; do not invent support. Partial worker findings may use ordinary notes.')
     else:
         target = controller._artifact(agent.verification_target)
         if target['type'] != ANSWER: return {}
         coverage = read_coverage(controller,agent,target)
+        from .research_inspection import review_inspection
         result.update(artifact_type=REVIEW, content_format={'target_artifact_id':target['id'],
             'claim_checks':[{'claim_id':'ID from candidate', 'status':'supported|unsupported|unverified', 'rationale':'Does this exact source passage support the entire claim?'}],
             'question_checks':[{'question_id':required[0]['id'],'status':'complete|incomplete|unverified','rationale':'Are all requested parts answered, not merely one true fact?'}]},
             citation_reads=[{k:row[k] for k in ('claim_id','source_id','start_line','end_line','missing_lines')}
                             for row in coverage],
             missing_reads=missing_reads(coverage),
+            claim_inspection=review_inspection(controller,agent,target,coverage),
             guidance='Read missing citation ranges BEFORE judging support. Check each entire claim against its own citations, '
                      'including every clause and the exact API/subject named. A nearby statement about another method is not '
                      'direct support. Search surrounding source for omitted cases and wrong sections. Publish research_review '

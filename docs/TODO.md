@@ -34,11 +34,14 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 328 tests
+failure, not proof of general reliability. The offline suite covers 333 tests
 (14 opt-in skips in the latest run).
-Next priorities: compound-claim partial-support controls, clearer claim-level
-review, and a varied useful research task under a small explicit cap. Retain
-independent review and saved-deliverable checks.
+Claim-local reviewer evidence and reusable synthetic citation controls are now
+implemented. Two live controls produced correct approval/rejection; the negative
+case required the host to block a passed report inconsistent with an unsupported
+claim finding. This does not prove general semantic review reliability.
+Next priority: a varied useful research task under a small explicit cap, with
+independent final-citation inspection. Retain independent review and saved-deliverable checks.
 Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.

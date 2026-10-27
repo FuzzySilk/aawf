@@ -149,6 +149,31 @@ complete serialized request plus the existing safety allowance, and all actual
 usage remains charged. The call/output association follows the
 [OpenAI function-calling format](https://developers.openai.com/api/docs/guides/function-calling).
 
+## Claim-local reviewer inspection
+
+`research_workflow.claim_inspection` places each assigned claim next to the exact
+cited passages that this reviewer has actually read. It includes no producer or
+sibling reads and no uncited surrounding text, even when that text appeared in a
+larger source read. A citation under another claim cannot silently provide support.
+Read event IDs and snapshot hashes remain attached; requested but unreturned lines
+remain missing. This view does not execute tools or award read credit.
+
+The view includes up to eight claim rows and 12 KB of rows, with 1,200-character
+excerpt limits and explicit truncation/omitted-claim markers. The full candidate
+stays in the verifier snapshot; ordinary source reads retrieve omitted detail.
+All claims must still be assessed, including those omitted from the bounded view.
+
+The reviewer checklist asks for every factual assertion, its exact subject and
+its supporting lines. A supported primary assertion cannot excuse an unsupported
+comparison or qualification. Missing support means unsupported; incomplete
+inspection means unverified. Producers are encouraged to split independently
+supported assertions into separate claims. These are inspection aids, not a
+semantic proof or a new approval bypass. The existing review schema and historical
+review/continuation semantics remain unchanged.
+
+See [research reviewer controls](research-review-evaluation.md) for a reusable
+CLI test of complete, partial, wrong-subject and borrowed-citation support.
+
 ## Limits
 
 Read coverage proves which saved lines were supplied to a reviewer. It does not

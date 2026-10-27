@@ -224,6 +224,49 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         await self.read(reviewer,4,1)
         self.submit(reviewer,target)
 
+    async def test_claim_inspection_uses_only_own_read_lines_and_each_claims_citations(self):
+        content=answer_content()
+        content['answers'][0]['claims'][0]['text'] += ' JSONDecoder.decode accepts only str.'
+        target,reviewer=self.candidate(content)
+        await self.read(self.lead,1,7)
+        before=workflow(self.c,reviewer)['claim_inspection']
+        self.assertEqual(before['claims'][0]['citations'][0]['read_excerpt'],'')
+        self.assertTrue(before['claims'][0]['citations'][0]['missing_lines'])
+        # Surrounding text really was returned, but isn't cited by this claim.
+        await self.read(reviewer,1,7)
+        events=self.store.events(self.c.id)
+        view=workflow(self.c,reviewer)['claim_inspection']
+        excerpt=view['claims'][0]['citations'][0]['read_excerpt']
+        self.assertIn('Accepts str, bytes',excerpt)
+        self.assertNotIn('Accepts only str',excerpt)
+        self.assertNotIn('JSONDecodeError',excerpt)  # Another claim's citation.
+        self.assertIn('JSONDecodeError',view['claims'][1]['citations'][0]['read_excerpt'])
+        self.assertFalse(view['claims'][0]['citations'][0]['missing_lines'])
+        self.assertEqual(events,self.store.events(self.c.id))
+        fresh=self.c.agents[self.c._verify(self.lead,self.c._publish(self.lead,ANSWER,'Revision',content)['id'])['agent_id']]
+        self.assertEqual(workflow(self.c,fresh)['claim_inspection']['claims'][0]['citations'][0]['read_excerpt'],'')
+        self.assertNotIn('claim_inspection',workflow(self.c,self.lead))
+
+    async def test_claim_inspection_truncation_snapshot_binding_and_partial_reads(self):
+        target,reviewer=self.candidate()
+        self.store.event(self.c.id,'TOOL_COMPLETED',{'tool':'web_read','result':{
+            'id':SOURCE,'content_sha256':'wrong','lines':[{'line':3,'text':'Wrong snapshot'}]}},reviewer.id)
+        await self.read(reviewer,2,1)
+        view=workflow(self.c,reviewer)['claim_inspection']['claims'][0]['citations'][0]
+        self.assertEqual(view['read_excerpt'],'2: json.loads(s):')
+        self.assertEqual(view['missing_lines'],[3])
+        self.assertNotIn('Wrong snapshot',json.dumps(view))
+        # Large authentic line and candidate exercise view bounds, not read gates.
+        self.source['lines']=['Large source '+('x'*2000)]*7
+        self.source['content_sha256']=hashlib.sha256('\n'.join(self.source['lines']).encode()).hexdigest()
+        self.store.put(self.c.id,'web_source',self.source,'WEB_SOURCE_SAVED')
+        content=answer_content();content['answers'][0]['claims']*=10
+        large,other=self.candidate(content);await self.read(other,2,3)
+        view=workflow(self.c,other)['claim_inspection']
+        self.assertTrue(view['omitted_claim_ids'])
+        self.assertTrue(view['claims'][0]['citations'][0]['excerpt_truncated'])
+        self.assertEqual(len(view['claims'])+len(view['omitted_claim_ids']),11)
+
     async def test_missing_read_plan_executes_through_normal_permissions_and_accounting(self):
         from aawf.providers import OpenAIProvider
         target, reviewer = self.candidate()

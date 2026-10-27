@@ -92,8 +92,11 @@ async def execute(args):
         finally:
             store.close()
         return 0
-    if args.command == 'eval-reviews':
-        from .review_evaluation import build_plan, run_review_evaluations
+    if args.command in {'eval-reviews','eval-research-reviews'}:
+        if args.command == 'eval-research-reviews':
+            from .research_evaluation import build_plan, run_research_evaluations as run_review_evaluations
+        else:
+            from .review_evaluation import build_plan, run_review_evaluations
         options = dict(case_names=args.case, budget=budget_from(args), total_cost=args.total_cost)
         plan = build_plan(**options)
         if args.plan:
@@ -101,8 +104,9 @@ async def execute(args):
             return 0
         if not args.check_fixtures and args.provider == 'scripted':
             raise ValueError('Live review controls require a live/custom provider')
+        if args.command == 'eval-reviews': options['check_only']=args.check_fixtures
         report = await run_review_evaluations(args.output,
-            None if args.check_fixtures else provider_factory(args), check_only=args.check_fixtures, **options)
+            None if args.check_fixtures else provider_factory(args), **options)
         print(f"Review report: {(args.output / 'report.html').resolve()}")
         return 0 if report['status'] == 'fixtures_valid' or (report['status'] == 'finished' and all(
             r['classification'] in {'correct_approval', 'correct_rejection'} for r in report['rows'])) else 1
@@ -309,6 +313,16 @@ def main(argv=None):
     add_budget(reviews)
     reviews.set_defaults(max_agents=2, max_cost=.125, max_tokens=500_000, timeout=300,
                          max_steps=30, max_output_tokens=4096)
+    from .research_cases import research_cases
+    research_reviews = sub.add_parser('eval-research-reviews', help='Measure research citation false approvals using synthetic fixed candidates')
+    research_reviews.add_argument('--case', action='append', choices=[c.name for c in research_cases()])
+    research_reviews.add_argument('--total-cost', type=float, required=True, help='Aggregate cap covering all selected per-case caps')
+    research_reviews.add_argument('--plan', action='store_true', help='Show cases and limits without credentials or API calls')
+    research_reviews.add_argument('--output', type=Path, default=Path('runs/research_review_eval'))
+    add_provider(research_reviews, 'openai')
+    add_budget(research_reviews)
+    research_reviews.set_defaults(max_agents=2,max_cost=.125,max_tokens=500_000,timeout=180,
+                                  max_steps=16,max_output_tokens=2048,check_fixtures=False)
     trace = sub.add_parser("trace", help="Export one task as a standalone HTML trace")
     trace.add_argument("database", type=Path)
     trace.add_argument("--task")
