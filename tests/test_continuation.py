@@ -26,6 +26,36 @@ class SequenceProvider:
 
 
 class ContinuationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recovery_labels_history_and_refreshes_capacity_after_first_action(self):
+        import copy
+        c, _, state = await self.paused()
+        # Reproduce a historical capacity failure without deleting its record.
+        root = next(a for a in state['agents'] if a['id']==state['root_id'])
+        root['history'] = [{'action':'request_verification','result':{'error':'Lifetime agent cap reached','error_type':'PolicyDenied'}},
+                           {'action':'report_blocker','arguments':{'reason':'No slots'},'result':{'status':'blocked'}}]
+        original = copy.deepcopy(state)
+        events = self.store.events(c.id)
+        resumed = self.controller([])
+        limits = replace(self.task.budget,max_agents=self.task.budget.max_agents+2,max_steps_per_agent=8)
+        restore_controller(resumed,state,limits)
+        agent = resumed.agents[resumed.root_id]
+        ctx = resumed._context(agent,deliver_messages=False)
+        self.assertEqual(state,original)
+        self.assertEqual(self.store.events(c.id),events)
+        self.assertTrue(all(h['before_continuation'] for h in ctx['recent_history']))
+        self.assertEqual(ctx['recent_history'][0]['result']['error'],'Lifetime agent cap reached')
+        self.assertEqual(ctx['recovery_state']['remaining_agent_slots'],limits.max_agents-1)
+        self.assertEqual(ctx['recovery_state']['changed_limits']['max_agents']['current'],limits.max_agents)
+        # Marker remains visible after last_result is replaced by a normal call.
+        agent.last_result={'artifacts':[]}
+        agent.history.append({'action':'read_workspace','result':agent.last_result})
+        ctx=resumed._context(agent,deliver_messages=False)
+        self.assertNotIn('before_continuation',ctx['recent_history'][-1])
+        self.assertTrue(ctx['recovery_state'])
+        resumed.task=replace(resumed.task,budget=replace(limits,max_agents=1))
+        self.assertEqual(resumed._context(agent,deliver_messages=False)['recovery_state']['remaining_agent_slots'],0)
+        self.assertEqual(resumed._read_context(agent,['recovery_state'])['recovery_state']['remaining_agent_slots'],0)
+
     async def test_resume_refreshes_whole_roster_reuses_review_and_preserves_old_wait(self):
         from tests.validation_fixtures import inspection_checks
         class Pausing:

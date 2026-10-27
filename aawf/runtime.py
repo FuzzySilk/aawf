@@ -84,6 +84,8 @@ class Controller:
         self.mailboxes: dict[str, list] = {}
         self.ledger = Ledger(task.budget)
         self.root_id = ""
+        self._resumed_agents = set()
+        self._resume_limit_changes = {}
         self.started = 0.0
         self.final = None
         self._used = False
@@ -214,6 +216,23 @@ class Controller:
                            "remaining_agent_turns": self.task.budget.max_steps_per_agent - agent.turns_used,
                            "remaining_seconds": max(0, self.task.budget.max_wall_time - (time.monotonic() - self.started))},
                 "tools": self.tools.describe(agent.tools)}
+        context['recovery_state'] = {}
+        if agent.id in self._resumed_agents:
+            context['recovery_state'] = {
+                'current_agent_status':agent.status,
+                'lifetime_agent_limit':self.task.budget.max_agents,
+                'agents_created':len(self.agents),
+                'remaining_agent_slots':context['budget']['remaining_agent_slots'],
+                'remaining_cost':context['budget']['remaining_cost'],
+                'remaining_tokens':context['budget']['remaining_tokens'],
+                'remaining_turns':context['budget']['remaining_agent_turns'],
+                'verification_enabled':self.task.features.verification and self.task.features.mode != 'single',
+                'changed_limits':copy.deepcopy(self._resume_limit_changes),
+                'instruction':'These are CURRENT host values, refreshed each turn. History marked before_continuation '
+                    'records a prior session. Its capacity errors and report_blocker statements do not establish current '
+                    'exhaustion. A model-authored blocker is not a host capacity check. Use current limits to reassess '
+                    'the next action; positive slots do not guarantee affordability, permissions or review readiness. '
+                    'Prior failed reviews remain binding for their artifacts. Do not replay completed actions.'}
         return focus_research_context(focus_worker_context(focus_verifier_context(context))) if focused else context
 
     def _read_context(self, agent, sections):

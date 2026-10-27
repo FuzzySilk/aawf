@@ -90,6 +90,10 @@ result remain intact. A continuation's nested previous result is omitted only fr
 model context because history already carries the latest executed result. The
 saved checkpoint and audit trail are unchanged. Byte-count metrics describe this
 projection; they are not billed-token measurements or a general savings guarantee.
+Older bulky workspace reads in lead history are also represented by artifact IDs
+and review verdicts, with instructions for authorized recall. Latest results,
+source-read passages, current verification status and verifier snapshots remain
+intact. The full bodies stay in the saved workspace and audit trail.
 
 ## Bounded saved-source reads
 

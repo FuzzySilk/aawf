@@ -26,6 +26,20 @@ The OpenAI adapter does not attach a pre-pause action/result as the newest nativ
 tool exchange on the first resumed decision. It still supplies the saved history
 and current context. After a new action, normal call/result presentation resumes.
 
+History entries that predate the latest continuation are marked
+`before_continuation`. Resumed agents also receive `recovery_state` on every turn,
+not only the first: current lifetime capacity, remaining budget/turns and changed
+limits. This survives replacement of `last_result` by a normal action result and
+is available through `read_context`. Newly created reviewers do not receive another
+agent's recovery history. Positive slot counts do not guarantee affordability or
+permission; all ordinary gates still apply. A historical model-authored blocker
+does not establish that the host's current capacity is exhausted.
+
+This makes recovery state clearer; it does not force an agent to continue or
+guarantee that a model reasons correctly about the limits. Original audit events
+and saved outcomes remain intact. Restoring a checkpoint does not mutate the
+caller-supplied checkpoint object or write audit events during preflight.
+
 Repeated verification requests reuse an existing active or completed reviewer.
 If the assigned reviewer is paused or budget-exhausted, another request pauses
 the requester for host continuation rather than creating a replacement with fresh

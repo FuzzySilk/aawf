@@ -137,6 +137,28 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('delivery',self.c._read_context(reviewer,['research_workflow'])['research_workflow'])
         self.assertTrue(self.store.verify_integrity())
 
+    async def test_old_workspace_bodies_compact_but_latest_and_current_review_remain(self):
+        from aawf.context import focus_research_context
+        target,reviewer=self.candidate(); await self.read(reviewer); self.submit(reviewer,target)
+        original=self.c._read(self.lead)
+        self.lead.history=[{'action':'read_workspace','result':original,'before_continuation':True},
+                           {'action':'report_blocker','result':{'status':'blocked'}}]
+        ctx=self.c._context(self.lead,deliver_messages=False,focused=False)
+        focused=focus_research_context(ctx)
+        older=focused['recent_history'][0]
+        self.assertTrue(older['before_continuation'])
+        self.assertTrue(older['result']['context_omitted'])
+        self.assertNotIn('content',older['result']['artifacts'][0])
+        self.assertEqual(older['result']['verification'][0]['verdict'],'passed')
+        self.assertIn('content',original['artifacts'][0])
+        self.assertEqual(focused['verification_status'],ctx['verification_status'])
+        self.assertEqual(focused['recent_history'][-1],ctx['recent_history'][-1])
+        # A current workspace read is never compacted.
+        self.lead.history.append({'action':'read_workspace','result':original})
+        focused=self.c._context(self.lead,deliver_messages=False)
+        self.assertEqual(focused['recent_history'][-1]['result'],original)
+        self.assertFalse(self.c._context(reviewer,deliver_messages=False)['recovery_state'])
+
     async def test_wrong_section_or_producer_reads_do_not_satisfy_range_coverage(self):
         target, reviewer = self.candidate()
         await self.read(self.lead)

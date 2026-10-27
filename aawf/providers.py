@@ -285,7 +285,7 @@ publish_program: title, summary. Program lead only; host assembles metadata afte
 complete_program: artifact_id, summary. Program lead only; explicitly select a current eligible artifact. All existing completion and independent review gates still apply.
 read_workspace: query (string), artifact_types (optional list); searches published artifacts ONLY, never source file contents
 read_message: message_id (a message you sent or received; never another agent's private exchange)
-read_context: sections (nonempty list from task|agents|artifact_index|verification_status|validation_requirements|host_workflow); returns broader CURRENT metadata filtered for your existing permissions, not another agent's private context
+read_context: sections (nonempty list from task|agents|artifact_index|verification_status|validation_requirements|host_workflow|research_workflow|recovery_state); returns broader CURRENT metadata filtered for your existing permissions, not another agent's private context
 query_agents: status, topic, capability (all optional strings)
 message_agent: agent_id, message, type (FYI|QUESTION|REQUEST|CONTRADICTION|BLOCKER|HANDOFF), priority (normal|high), artifact_refs (list)
 broadcast: message, category (finding|warning|blocker|decision|question)

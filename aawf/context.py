@@ -5,11 +5,11 @@ from .store import canonical
 
 
 CONTEXT_SECTIONS = ('task', 'agents', 'artifact_index', 'verification_status',
-                    'validation_requirements', 'host_workflow', 'research_workflow')
+                    'validation_requirements', 'host_workflow', 'research_workflow', 'recovery_state')
 
 
 def focus_research_context(context):
-    """Remove redundant saved artifacts, never source passages or review evidence.
+    """Remove redundant saved bodies; retain canonical evidence and recall.
 
     Retain the latest result, errors, task, messages and verifier snapshot intact.
     Full artifact content remains available through the existing authorized read.
@@ -26,6 +26,20 @@ def focus_research_context(context):
     compacted = 0
     for entry in result.get('recent_history',[])[:-1]:
         value = entry.get('result')
+        if (result['agent']['role']=='lead' and entry.get('action')=='read_workspace'
+                and isinstance(value,dict) and 'error' not in value and isinstance(value.get('artifacts'),list)
+                and len(canonical(value).encode())>2000):
+            # These are immutable saved artifacts, not source reads. Keep IDs and
+            # verdicts; complete bodies are available through authorized recall.
+            value = entry['result'] = copy.deepcopy(value)
+            value['artifacts'] = [{k:a[k] for k in ('id','type','title','author') if k in a}
+                                  for a in value['artifacts']]
+            value['verification'] = [{k:r[k] for k in ('id','artifact_id','verdict','author') if k in r}
+                                     for r in value.get('verification',[])]
+            value['context_omitted'] = True
+            value['retrieve'] = 'read_workspace(query=artifact ID) for full content; read_context(sections=["verification_status"]) for current review details.'
+            entry.pop('arguments',None)
+            compacted += 1
         if entry.get('action') != 'publish_artifact' or not isinstance(value,dict) or 'error' in value:
             continue
         if value.get('type') not in ('research_answer','research_review') or not isinstance(value.get('id'),str):

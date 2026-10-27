@@ -118,13 +118,16 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     controller._pending_messages = copy.deepcopy(state.get('pending_messages', {}))
     cancelled_branches = {id_ for e in controller.store.events(controller.id) if e['event_type'] == 'BRANCH_CANCELLED' for id_ in e['payload']['agents']}
     for data in state['agents']:
-        agent = Agent(**data)
+        agent = Agent(**copy.deepcopy(data))
         if not set(agent.tools).issubset(controller.tools.names()):
             raise ValueError('A saved tool capability is unavailable in the current host')
         if agent.status != 'completed' and agent.id not in cancelled_branches:
             previous_stop = agent.summary
             agent.status = 'pending'
             agent.summary = 'Resumed from saved checkpoint'
+            controller._resumed_agents.add(agent.id)
+            for entry in agent.history:
+                entry['before_continuation'] = True
             if python_sandbox:
                 # The only new tools selectable by the GUI are this fixed sandbox
                 # capabilities. Existing restrictions otherwise remain intact.
@@ -142,6 +145,8 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     if remaining_tokens <= 0 or (remaining_cost <= 0 and budget.max_external_cost > 0):
         raise ValueError('Increase the exhausted total token or cost limit before continuing')
     controller._elapsed_before = state['elapsed']
+    controller._resume_limit_changes = {name:{'previous':value,'current':getattr(budget,name)}
+        for name,value in asdict(old).items() if value != getattr(budget,name)}
     controller._resuming = True
     return controller
 

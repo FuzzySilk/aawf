@@ -27,12 +27,13 @@ the explicit limitation that read coverage is not semantic entailment.
 Real-model comparison tools are available
 as diagnostics; broad autonomous completion reliability remains unfinished.
 
-Next priorities: stale constraint reasoning during recovery, repair/review headroom,
-and realistic citation-quality controls. Typed source reads have now worked live;
-the saved task later blocked when its lead incorrectly claimed no reviewer capacity
-despite available slots. Typed final completion has local regression coverage but
-was not reached live. Retain saved-deliverable review controls. Reliable hands-off
-completion remains unproven.
+Recovery labels pre-continuation history and refreshes current host limits each
+turn. Older bulky research workspace results retain IDs/verdicts and authorized
+recall. A live continuation moved beyond its stale-capacity stop and created a new
+reviewer, then paused at its next reservation. This is one recovery observation,
+not proof of general reliability. Typed final completion remains unvalidated live.
+Next priorities: citation repair, repair/review reservation headroom, and broader
+quality controls. Retain independent review and saved-deliverable checks.
 Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.
