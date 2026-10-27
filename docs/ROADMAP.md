@@ -1,0 +1,137 @@
+# AAWF remaining roadmap
+
+Updated October 27, 2026. This consolidates the open work in the detailed TODO,
+reliability plan and owner-confirmed design commitments. It is an ordered backlog,
+not a promise that every research idea must ship before the harness is useful.
+
+The owner's priority is a useful agent harness: agents coordinate, communicate,
+build things and finish problems economically. Single-versus-multi comparisons
+remain secondary diagnostics. Research tasks should not displace practical worker
+coordination indefinitely.
+
+## Already working
+
+- Lead/worker/verifier roles, bounded delegation, peer messages and shared artifacts.
+- File ownership, worker handoffs, Python Docker execution/tests and repair workflows.
+- Selected local project imports, reviewable changes and downloadable programs.
+- GUI goal entry, agent activity, readable reports and saved source/evidence views.
+- Clean pause/continue, cumulative budgets, usage accounting and audit history.
+- Standard-library Python plus a pinned PyYAML dependency profile.
+- Controlled public URL research, optional Brave integration, citation/read gates,
+  independent review, final research delivery and synthetic review controls.
+
+These capabilities have successful examples. Reliable performance across arbitrary
+tasks, sound semantic review and automatic useful delegation remain unfinished.
+
+## 1. Reliable coordination and completion — immediate priority
+
+- [ ] Repeat varied realistic tasks that need useful worker contributions, integration,
+  synthesis and independent verification. Measure actual completion and saved output,
+  not just agent counts. Include direct-work, parallel-work and failed-review repair cases.
+- [ ] Improve targeted repair after failed reviews: fix every substantive requirement,
+  preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
+- [ ] Improve worker budget estimates and explain undersized child allocations.
+  Reserve enough practical headroom for integration, tests, review and revisions.
+- [ ] Improve planning for lifetime agent slots across workers and repeated reviews;
+  monetary review headroom is currently advisory.
+- [ ] Strengthen worker completion evidence: actual deliverables and meaningful tests,
+  rather than plausible handoff claims or file existence alone.
+- [ ] Measure context reduction and reasoning settings across varied tasks, including
+  the cost of additional reads. Demonstrate useful progress per dollar.
+- [ ] Retest the corrected single-agent programming path with a real model; the
+  instruction fix has automated coverage but the broader live comparison remains pending.
+
+## 2. Better verification and acceptance
+
+- [ ] Expand independent acceptance cases for code, documentation, research and
+  writing. Keep model approval distinct from host/human acceptance.
+- [ ] Catch stale README text, missing/weak regression tests, vacuous behavioral
+  checks and invented secondary defects more reliably.
+- [ ] Add adversarial persistence/error-path checks, including writes after a failed
+  storage load, which an earlier generated to-do program's tests missed.
+- [ ] Improve research citation precision and complete-question coverage on varied
+  real tasks. Extend partial-support controls and measure both false approvals
+  and false rejections; do not claim that read coverage proves truth.
+- [ ] Calibrate confidence against observed correctness and human assessment.
+
+## 3. Broader useful tools and task types
+
+- [ ] Validate optional Brave Search with a real configured key. URL reading already
+  works without it; this is waiting on the owner's key, not an implementation blocker.
+- [ ] Add curated Python package profiles when concrete tasks need them, retaining
+  pinned environments, offline execution and review/export provenance.
+- [ ] Support additional programming languages and suitable isolated build/test tools.
+- [ ] Extend repository investigation and refactoring beyond selected local imports:
+  controlled remote Git inputs and reviewable application of changes. Remote fetch
+  and automatic patch application are not implemented.
+- [ ] Validate richer research, coherent writing and knowledge-work workflows with
+  appropriate deliverables and acceptance checks.
+- [ ] Improve input management and support additional attachment types. Current
+  selected source imports do not imply generic/binary attachment support.
+- [ ] Add host-owned approval requests for restricted tools, bound to the exact
+  action/data being approved, with a usable approval interface.
+
+## 4. Model and provider flexibility
+
+- [ ] Allow explicit per-role model/provider choices, including a different reviewer
+  model when useful. Preserve provider-independent controller behavior and accounting.
+- [ ] Broader built-in live provider coverage is a possible extension of that work;
+  custom provider factories already exist. Specific additional adapters are not yet selected.
+
+## 5. Recovery, GUI and day-to-day use
+
+- [ ] Harden cleanup when Docker container creation finishes after a timeout.
+- [ ] Recover from crashes with unknown action outcomes through reconciliation;
+  never blindly replay side effects. Clean settled pause/continue already works.
+- [ ] Improve replanning, agent relationships and explanations of failed/incomplete runs.
+- [ ] Paginate/cache large histories and traces and improve their responsiveness.
+- [ ] Improve installation, launcher convenience and testing on more operating systems.
+- [ ] Remote multi-user hosting is a separate possible project requiring authentication
+  and isolation. It is not part of the current local, one-active-run server commitment.
+
+## 6. Architecture cleanup — owner-requested future work
+
+- [ ] Separate execution/lifecycle, scheduling/admission, coordination and policies
+  from the large runtime controller into cohesive modules.
+- [ ] Define clearer scheduler and agent interfaces. Decide whether separate role
+  classes add value; the original example folder tree is a reference, not a mandate.
+- [ ] Preserve autonomy, provider independence, permissions, verifier isolation,
+  budgets, audit records and continuation compatibility. Validate saved-run resumes.
+
+## 7. Evaluation and original research goals — secondary to harness usefulness
+
+- [ ] Build a substantial realistic coding/investigation/research task set with
+  independent expected results and reproducible settings.
+- [ ] Repeat single, fixed-team and adaptive runs under matched budgets, reporting
+  failures, uncertainty, cost, time and useful worker output. Avoid large paid batches by default.
+- [ ] Measure communication, context forking, duplicated work, review effectiveness
+  and scaling rather than inferring benefits from successful demonstrations.
+- [ ] Collect trustworthy examples of when delegation helps.
+- [ ] Train/evaluate an optional learned scheduler against the current heuristic on
+  held-out tasks. It remains advisory to deterministic host permissions and limits.
+- [ ] Investigate semantic duplicate-work detection and distributed execution.
+
+## 8. Later: flexible general-purpose harness — owner-requested direction
+
+- [ ] Design an optional profile with configurable review/delegation requirements
+  and host-granted tools for open-ended objectives. Allow a more flexible swarm
+  without silently changing the original bounded profile's behavior.
+- [ ] Specify its tool authority, stopping conditions, budgets and evidence/reporting
+  behavior before implementation. This is a design commitment, not a request to
+  remove every boundary or give agents unrestricted host access.
+
+## Suggested sequence
+
+1. The fresh real-source research check completed its workflow but failed independent
+   question-completeness acceptance. Next fix: clearer coverage of required question
+   parts and valid review-evidence selection, without weakening review gates.
+2. Then return to one useful multi-worker coding or imported-project task, with a small
+   explicit cap and concrete acceptance checks. Improve the bottleneck that it exposes.
+3. Add per-role model selection or the next needed package/tool capability once
+   the coordination path is repeatable enough to evaluate the change.
+4. Improve recovery/usability and undertake the runtime refactor in bounded stages.
+5. Explore the flexible harness profile; keep learned scheduling and large comparison
+   studies later unless evidence makes them the most useful next step.
+
+Budget increases and new live batches remain explicit. Tests of a specific repair
+do not establish that the entire roadmap is complete.

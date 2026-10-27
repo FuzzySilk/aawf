@@ -1,0 +1,28 @@
+{
+  "request_id": "example-sqlite-backup-research",
+  "kind": "live",
+  "mode": "adaptive",
+  "reasoning_effort": "low",
+  "objective": "Write a concise, evidence-backed recommendation for backing up a desktop application's SQLite database while the application may still be running. Use the supplied official SQLite documentation. Answer the configured questions as a research_answer, keeping separate factual assertions in separate claims with precise supporting source ranges. Clearly label recommendations as recommendations. Obtain independent verification and finish with the reviewed answer. Choose whether delegation helps within the budget. This is research only: do not write or execute a backup program, access a real application database, or claim that a backup was tested.",
+  "research_questions": [
+    "Which documented approach would you recommend for backing up a live SQLite database instead of an ordinary uncoordinated file copy? Explain how the incremental Online Backup API affects source locking and concurrent writers, and mention an important limitation when the source changes frequently.",
+    "For a database in WAL mode, why can copying only the main database file be unsafe? Explain the WAL file's role and the consequences of separating it from the main database. Do not imply that copying live files one after another automatically creates a consistent backup."
+  ],
+  "acceptance": [
+    "Answer both questions with precise citations supporting every factual assertion, and distinguish documentation facts from the recommendation.",
+    "Provide a concise research deliverable; no operational backup was executed or validated."
+  ],
+  "web_research": {
+    "seed_urls": ["https://www.sqlite.org/backup.html", "https://www.sqlite.org/wal.html"],
+    "max_requests": 10,
+    "search": false
+  },
+  "budget": {
+    "max_agents": 4,
+    "max_tokens": 1000000,
+    "max_external_cost": 0.5,
+    "max_wall_time": 300,
+    "max_steps_per_agent": 32,
+    "max_output_tokens": 4096
+  }
+}

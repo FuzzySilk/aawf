@@ -8,7 +8,8 @@ controller owns permissions, budgets, task state, and completion.
 **No third-party runtime dependencies.** The offline demo needs no credentials.
 Windows, macOS, and Linux are supported; this build was validated on Windows with
 Python 3.10. The implementation includes a library, CLI, local browser dashboard,
-and offline HTML debugger. See the [prioritized TODO list](docs/TODO.md).
+and offline HTML debugger. See the [remaining roadmap](docs/ROADMAP.md)
+and [detailed TODO history](docs/TODO.md).
 
 ## How AAWF works
 

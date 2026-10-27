@@ -40,8 +40,12 @@ Claim-local reviewer evidence and reusable synthetic citation controls are now
 implemented. Two live controls produced correct approval/rejection; the negative
 case required the host to block a passed report inconsistent with an unsupported
 claim finding. This does not prove general semantic review reliability.
-Next priority: a varied useful research task under a small explicit cap, with
-independent final-citation inspection. Retain independent review and saved-deliverable checks.
+A fresh official-source research task completed its workflow but failed separate
+question-completeness acceptance. It also exposed repeated review-evidence selection
+errors. Next: explicit coverage of question parts and valid research review-evidence
+choices, then a useful multi-worker programming task. Retain independent review
+and saved-deliverable checks. See [the consolidated roadmap](ROADMAP.md) for all
+remaining commitments and optional research directions.
 Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.
