@@ -121,6 +121,34 @@ They also preserve an explicit limitation: a mistaken reviewer can mark these
 cases supported after reading them. Mechanical coverage does not decide semantic
 truth or turn an incorrect reviewer judgment into a reliable conclusion.
 
+## Repair context and request size
+
+The research lead receives `research_workflow.candidate_inspection`: a bounded
+view of the newest visible answer's claims and their exact saved citation excerpts.
+This makes a citation to a similarly named API easier to notice before spending
+another review slot. It includes at most eight claims and 10 KB of claim rows;
+each excerpt is capped at 800 characters, with truncation and omitted-claim counts.
+Full answers and passages remain available through ordinary workspace/source reads.
+The view requires the lead's existing `web_read` capability and respects workspace
+visibility. It does not select the final answer or claim that its citations are valid.
+
+`repair_feedback` keeps the latest two rejected candidates' findings and up to
+eight adverse claim/question/criterion checks per report visible to the lead.
+Findings remain bound to the exact reviewed artifact; they are model judgments,
+not host conclusions about a later revision. Corrected answers must be published
+as new artifacts and independently reviewed. Fresh verifiers do not receive this
+producer briefing or prior reviewers' conclusions. Producer excerpts do not count
+as verifier-owned source inspection.
+
+For research requests, the OpenAI adapter replaces exact duplicate copies of a
+bulky result in context/history with references to the actual native tool output
+included in the same request. It retains the full tool output once, keeps distinct
+snapshots/results, and leaves canonical history unchanged. Continuation requests
+without a native output pair retain their history. Reservations still use the
+complete serialized request plus the existing safety allowance, and all actual
+usage remains charged. The call/output association follows the
+[OpenAI function-calling format](https://developers.openai.com/api/docs/guides/function-calling).
+
 ## Limits
 
 Read coverage proves which saved lines were supplied to a reviewer. It does not

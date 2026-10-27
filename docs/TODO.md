@@ -29,11 +29,16 @@ as diagnostics; broad autonomous completion reliability remains unfinished.
 
 Recovery labels pre-continuation history and refreshes current host limits each
 turn. Older bulky research workspace results retain IDs/verdicts and authorized
-recall. A live continuation moved beyond its stale-capacity stop and created a new
-reviewer, then paused at its next reservation. This is one recovery observation,
-not proof of general reliability. Typed final completion remains unvalidated live.
-Next priorities: citation repair, repair/review reservation headroom, and broader
-quality controls. Retain independent review and saved-deliverable checks.
+recall. Bounded producer citation previews and rejected-candidate feedback aid repair;
+exact duplicate native outputs are transmitted once while preserving all accounting.
+A live continuation completed source repair, independent review and typed final
+delivery. Separate inspection still found a citation defect in a compound claim
+that the reviewer approved. This is a completed workflow with a remaining quality
+failure, not proof of general reliability. The offline suite covers 328 tests
+(14 opt-in skips in the latest run).
+Next priorities: compound-claim partial-support controls, clearer claim-level
+review, and a varied useful research task under a small explicit cap. Retain
+independent review and saved-deliverable checks.
 Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.

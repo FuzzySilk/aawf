@@ -116,6 +116,57 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         await self.c.dispatch(self.lead,'complete_agent',completion({'artifact_id':target['id'],'summary':'Done'}))
         self.assertEqual(self.c.final['artifacts'],[target['id']])
 
+    async def test_producer_inspection_exposes_wrong_section_without_approving_or_crediting_reads(self):
+        content=answer_content()
+        content['answers'][0]['claims'][0]['citations']=[{'source_id':SOURCE,'start_line':5,'end_line':7}]
+        target,reviewer=self.candidate(content)
+        before=self.store.events(self.c.id)
+        view=workflow(self.c,self.lead)['candidate_inspection']
+        self.assertEqual(view['artifact_id'],target['id'])
+        self.assertIn('json.loads',view['claims'][0]['text'])
+        self.assertIn('JSONDecoder.decode',view['claims'][0]['citations'][0]['excerpt'])
+        self.assertFalse(view['claims'][0]['citations'][0]['excerpt_truncated'])
+        self.assertEqual(self.store.events(self.c.id),before)
+        self.assertTrue(all(r['missing_lines'] for r in read_coverage(self.c,reviewer,target)))
+        self.assertFalse(workflow(self.c,self.lead)['delivery']['ready_artifact_ids'])
+        self.assertNotIn('candidate_inspection',workflow(self.c,reviewer))
+        self.lead.tools=tuple(t for t in self.lead.tools if t!='web_read')
+        self.assertFalse(workflow(self.c,self.lead)['candidate_inspection'])
+
+    async def test_repair_feedback_persists_for_exact_candidate_and_does_not_prime_new_reviewer(self):
+        target,reviewer=self.candidate()
+        content=self.review_content(target)
+        content['claim_checks'][0].update(status='unsupported',rationale='Wrong API section')
+        report=self.submit(reviewer,target,content,verdict='failed')
+        revision=self.c._publish(self.lead,ANSWER,'Corrected revision',answer_content())
+        self.lead.last_result={'ordinary_action':True}
+        view=workflow(self.c,self.lead)
+        feedback=view['repair_feedback']['rejected_candidates'][0]
+        self.assertEqual(feedback['artifact_id'],target['id'])
+        self.assertEqual(feedback['verification_id'],report['id'])
+        self.assertEqual(feedback['issues'][0]['rationale'],'Wrong API section')
+        self.assertEqual(view['candidate_inspection']['artifact_id'],revision['id'])
+        self.assertFalse(view['delivery']['ready_artifact_ids'])
+        fresh=self.c.agents[self.c._verify(self.lead,revision['id'])['agent_id']]
+        self.assertNotIn('repair_feedback',workflow(self.c,fresh))
+        self.assertNotIn('Wrong API section',json.dumps(self.c._context(fresh,deliver_messages=False)))
+        self.assertEqual(self.c._review_status(target['id'])['status'],'failed')
+
+    async def test_producer_briefing_is_bounded_and_respects_workspace_visibility(self):
+        content=answer_content()
+        content['answers'][0]['claims']*=10
+        content['answers'][1]['claims']*=10
+        target=self.c._publish(self.lead,ANSWER,'Large answer',content)
+        view=workflow(self.c,self.lead)['candidate_inspection']
+        self.assertLessEqual(len(view['claims']),8)
+        self.assertEqual(len(view['claims'])+view['omitted_claim_count'],20)
+        worker=self.c._new_agent('Independent subtask',self.lead)
+        other=self.c._publish(worker,ANSWER,'Worker answer',answer_content())
+        self.c.task=replace(self.c.task,features=replace(self.c.task.features,shared_workspace=False))
+        self.assertEqual(workflow(self.c,self.lead)['candidate_inspection']['artifact_id'],target['id'])
+        self.assertNotIn(other['id'],json.dumps(workflow(self.c,self.lead)))
+        self.assertNotIn('candidate_inspection',workflow(self.c,worker))
+
     async def test_research_context_projection_preserves_evidence_and_recall(self):
         from aawf.context import focus_research_context
         target, reviewer = self.candidate()

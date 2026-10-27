@@ -20,6 +20,35 @@ def response(content=None, status="completed", usage=True):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_research_duplicate_results_reference_exact_native_output_and_remain_accounted(self):
+        import copy
+        from aawf.store import canonical
+        value = {'lines':[{'line':1,'text':'Saved source. '*100}], 'content_sha256':'abc'}
+        different = {**value, 'content_sha256':'other-snapshot'}
+        context = {'research_workflow':{'version':1},'tools':[{'name':'web_read'}],
+                   'last_result':value, 'recent_history':[
+                       {'action':'call_tool','result':different},
+                       {'action':'call_tool','result':value,'before_continuation':True},
+                       {'action':'call_tool','arguments':{'name':'web_read','arguments':{
+                           'source_id':'source_123','start_line':1,'max_lines':1}},'result':value}]}
+        original = copy.deepcopy(context)
+        payload = self.provider._payload(context,100)
+        supplied = json.loads(payload['input'][0]['content'])
+        output = payload['input'][-1]
+        self.assertEqual(json.loads(output['output']),value)
+        for ref in (supplied['last_result'], supplied['recent_history'][1]['result'], supplied['recent_history'][2]['result']):
+            self.assertEqual(ref['call_id'],output['call_id'])
+        self.assertTrue(supplied['recent_history'][1]['before_continuation'])
+        self.assertEqual(supplied['recent_history'][0]['result'],different)
+        self.assertEqual(context,original)
+        self.assertEqual(self.provider.estimate(context,100).input_tokens,len(canonical(payload).encode())+1024)
+        self.assertLess(len(payload['input'][0]['content']),len(self.provider._input(context)))
+        # No reference is emitted if the native output pair is absent on resume.
+        context['last_result']={'continuation':True,'host_note':'Resume'}
+        payload=self.provider._payload(context,100)
+        self.assertIsInstance(payload['input'],str)
+        self.assertEqual(json.loads(payload['input'])['recent_history'][-1]['result'],value)
+
     def test_continuation_keeps_old_result_as_history_not_latest_tool_output(self):
         import copy
         context = {'last_result': {'continuation': True, 'previous_stop_reason':'Old budget boundary'},

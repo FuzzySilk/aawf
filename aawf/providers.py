@@ -416,8 +416,21 @@ class OpenAIProvider:
                      reasoning_tokens)
 
     @staticmethod
-    def _input(context):
+    def _input(context, output_reference=None):
         history = [{k: v for k, v in entry.items() if k != "arguments"} for entry in context.get("recent_history", [])]
+        context = {**context, "recent_history": history}
+        if output_reference is not None and context.get('research_workflow'):
+            # The exact output is already included as a native tool result below.
+            # Remove only byte-identical duplicate results, never evidence itself.
+            output, call_id = output_reference
+            if len(canonical(output).encode()) > 500:
+                reference = {'result_reference': 'function_call_output', 'call_id': call_id,
+                             'note': 'Exact result is included once in the tool output in this request; action already executed.'}
+                if 'last_result' in context and canonical(context['last_result']) == canonical(output):
+                    context['last_result'] = reference
+                for entry in history:
+                    if 'result' in entry and canonical(entry['result']) == canonical(output):
+                        entry['result'] = reference
         return canonical({**context, "recent_history": history, "response_instruction": "Return ONE advertised function call, with JSON arguments matching its typed schema. Use aawf_verification_report for independent review when advertised. The last call/output pair has already executed; choose the NEXT useful action."})
 
     def _payload(self, context, max_output_tokens):
@@ -484,7 +497,7 @@ class OpenAIProvider:
             # Stateless API requests still carry the actual last executed call and
             # output. IDs are host-local; no provider state or automatic replay.
             call_id = "aawf_previous_call"
-            payload["input"] = [{"role": "user", "content": payload["input"]},
+            payload["input"] = [{"role": "user", "content": self._input(context, (previous.get('result'), call_id))},
                 {"type": "function_call", "call_id": call_id, "name": name, "arguments": canonical(parameters)},
                 {"type": "function_call_output", "call_id": call_id, "output": canonical(previous.get("result"))}]
         if self.reasoning_effort is not None:
