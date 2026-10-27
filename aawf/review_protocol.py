@@ -11,6 +11,10 @@ def obj(properties):
 def review_schema(context):
     agent = context.get('agent', {})
     own = [a['id'] for a in context.get('artifact_index', []) if a.get('author') == agent.get('id')]
+    research = (context.get('research_workflow') or {}).get('submission')
+    scoped_reviews = research.get('review_artifact_ids',[]) if isinstance(research,dict) else []
+    if scoped_reviews:
+        own = scoped_reviews
     criteria = [r['id'] for r in context.get('validation_requirements', [])]
     events = [r['event_id'] for r in context.get('execution_evidence', [])]
     def refs(prefix, choices):
@@ -18,6 +22,8 @@ def review_schema(context):
         if choices: item['enum'] = choices
         return {'type': 'array', 'items': item, 'maxItems': 100}
     evidence = refs('artifact_', own)
+    if scoped_reviews:
+        evidence['maxItems'] = 1
     methods = []
     for method in ('inspection', 'execution', 'not_checked'):
         tool_refs = refs('event_', events)
@@ -31,9 +37,11 @@ def review_schema(context):
             'tool_event_ids': tool_refs,
         }))
     return obj({
-        'verdict': {'type': 'string', 'enum': ['passed', 'failed', 'unresolved']},
+        'verdict': {'type': 'string', 'enum': (['failed','unresolved'] if research is not None and not scoped_reviews
+                                             else ['passed', 'failed', 'unresolved'])},
         'findings': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}, 'minItems': 1},
-        'evidence': {**evidence, 'minItems': 1, 'description': 'Your published artifact IDs. Never put event IDs here.'},
+        'evidence': {**evidence, 'minItems': 1, 'description': ('Select one of your structured research review IDs for the assigned candidate; candidate/source/note IDs do not qualify.'
+                     if scoped_reviews else 'Your published artifact IDs. Never put event IDs here.')},
         'confidence': {'type': ['number', 'null'], 'minimum': 0, 'maximum': 1},
         'criterion_checks': {'type': 'array', 'items': {'anyOf': methods}, 'maxItems': len(criteria)},
     })

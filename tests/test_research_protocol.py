@@ -47,6 +47,31 @@ class ResearchProtocolTests(unittest.TestCase):
         self.assertEqual(decision.arguments['type'],'research_review')
         self.assertEqual(decision.arguments['content']['target_artifact_id'],'artifact_1')
 
+    def test_report_evidence_choices_use_host_bound_research_reviews(self):
+        context={'agent':{'id':'agent_reviewer','role':'verifier'},
+                 'artifact_index':[{'id':'artifact_note','author':'agent_reviewer'},
+                                   {'id':'artifact_other','author':'agent_other'}],
+                 'validation_requirements':[{'id':'objective'}],
+                 'research_workflow':{'artifact_type':'research_review','submission':{'review_artifact_ids':[]}}}
+        def report_schema():
+            return next(f['parameters'] for f in self.provider._payload(context,100)['tools']
+                        if f['name']=='aawf_verification_report')['properties']
+        before=report_schema()
+        self.assertEqual(before['verdict']['enum'],['failed','unresolved'])
+        self.assertEqual(before['evidence']['items']['enum'],['artifact_note'])
+        context['research_workflow']['submission']['review_artifact_ids']=['artifact_review_a','artifact_review_b']
+        after=report_schema()
+        self.assertEqual(after['evidence']['items']['enum'],['artifact_review_a','artifact_review_b'])
+        self.assertEqual(after['evidence']['maxItems'],1)
+        self.assertIn('passed',after['verdict']['enum'])
+        for method in after['criterion_checks']['items']['anyOf']:
+            self.assertEqual(method['properties']['evidence']['items']['enum'],['artifact_review_a','artifact_review_b'])
+            self.assertEqual(method['properties']['evidence']['maxItems'],1)
+        # Other workflows keep their existing evidence choices and verdicts.
+        context.pop('research_workflow')
+        self.assertEqual(report_schema()['evidence']['items']['enum'],['artifact_note'])
+        self.assertIn('passed',report_schema()['verdict']['enum'])
+
     def test_role_scoping_and_strict_nested_schema(self):
         workflow = {'artifact_type':'research_answer','questions':[{'id':'research_1'}]}
         context = {'agent':{'role':'lead'},'research_workflow':workflow}

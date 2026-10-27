@@ -34,7 +34,7 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 333 tests
+failure, not proof of general reliability. The offline suite covers 336 tests
 (14 opt-in skips in the latest run).
 Claim-local reviewer evidence and reusable synthetic citation controls are now
 implemented. Two live controls produced correct approval/rejection; the negative
@@ -42,10 +42,13 @@ case required the host to block a passed report inconsistent with an unsupported
 claim finding. This does not prove general semantic review reliability.
 A fresh official-source research task completed its workflow but failed separate
 question-completeness acceptance. It also exposed repeated review-evidence selection
-errors. Next: explicit coverage of question parts and valid research review-evidence
-choices, then a useful multi-worker programming task. Retain independent review
+errors. Compatible research review-evidence choices and corrective IDs are now
+implemented and locally tested; live validation remains pending. Next: explicit
+coverage of question parts, then a useful multi-worker programming task. Retain independent review
 and saved-deliverable checks. See [the consolidated roadmap](ROADMAP.md) for all
 remaining commitments and optional research directions.
+The roadmap retains dated completed milestones, with implementation and live
+validation checked off separately; broader reliability goals remain open.
 Brave account validation is deferred until its optional key is configured.
 Expand curated packages for concrete use cases
 while retaining offline execution and reviewable output.

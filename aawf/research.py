@@ -186,7 +186,11 @@ def validate_review(controller, agent, verdict, evidence):
     reviews = [controller._artifact(id_) for id_ in evidence if controller._artifact(id_)['type']==REVIEW]
     if verdict!='passed' and not reviews: return None  # Early failed/unresolved review remains possible.
     if len(reviews)!=1 or reviews[0]['author']!=agent.id:
-        raise PolicyDenied('Include exactly one of your own research_review artifacts in verification_report.evidence')
+        choices = review_submission(controller,agent,target)['review_artifact_ids']
+        raise PolicyDenied('Include exactly one of your own research_review artifacts in verification_report.evidence. '
+                           f'Valid review IDs for your assigned candidate: {choices}. '
+                           'Use one of these IDs as evidence in the report and its criterion checks, not the candidate, '
+                           'source IDs or ordinary notes. If none exist, publish aawf_publish_research_review first.')
     review = reviews[0]['content']
     if review['target_artifact_id']!=target['id'] or review['target_sha256']!=digest(target['content']):
         raise PolicyDenied('Research review evidence belongs to a different candidate')
@@ -208,6 +212,25 @@ def validate_review(controller, agent, verdict, evidence):
     return {'review_artifact_id':reviews[0]['id'], 'claim_checks':review['claim_checks'],
             'question_checks':review['question_checks'], 'citation_reads':coverage,
             'limitation':'Coverage is host-checked; claim support and answer completeness remain reviewer judgments, not proof of truth.'}
+
+
+def review_submission(controller, agent, target):
+    """Advertise evidence identities, not a verdict or a substitute for host gates."""
+    target_hash = digest(target['content'])
+    own = [a['id'] for a in controller.store.records(controller.id,'artifact')
+           if a['type']==REVIEW and a['author']==agent.id
+           and a['content'].get('target_artifact_id')==target['id']
+           and a['content'].get('target_sha256')==target_hash]
+    return {'target_artifact_id':target['id'], 'review_artifact_ids':own[-50:],
+            'older_review_count':max(0,len(own)-50),
+            'next_step':'verification_report' if own else 'publish_research_review',
+            'instruction':'Publish your structured research_review first, then select exactly ONE returned review ID '
+                'for verification_report.evidence and the relevant criterion checks. Candidate IDs, source IDs and '
+                'ordinary notes are not structured review evidence. These IDs identify compatible evidence only; '
+                'they do not establish support, completeness, source reads or permission to pass. '
+                'Unsupported claims require a failed report, incomplete inspection an unresolved report. '
+                'A verifier finishes with verification_report, not complete_agent. Early failed/unresolved reports '
+                'with your own ordinary evidence remain possible if no structured review has been published.'}
 
 
 def validate_completion(controller, artifacts):
@@ -294,6 +317,7 @@ def workflow(controller, agent):
             citation_reads=[{k:row[k] for k in ('claim_id','source_id','start_line','end_line','missing_lines')}
                             for row in coverage],
             missing_reads=missing_reads(coverage),
+            submission=review_submission(controller,agent,target),
             claim_inspection=review_inspection(controller,agent,target,coverage),
             guidance='Read missing citation ranges BEFORE judging support. Check each entire claim against its own citations, '
                      'including every clause and the exact API/subject named. A nearby statement about another method is not '

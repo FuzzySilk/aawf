@@ -372,6 +372,44 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
             self.c._report(reviewer,'passed',['Checked'],[note['id']],
                            criterion_checks=inspection_checks(self.task,[note['id']]))
 
+    async def test_submission_lists_only_owned_matching_reviews_and_gives_recoverable_ids(self):
+        target,reviewer=self.candidate()
+        self.assertEqual(workflow(self.c,reviewer)['submission']['review_artifact_ids'],[])
+        note=self.c._publish(reviewer,'note','Notes','Independent observations')
+        self.assertEqual(workflow(self.c,reviewer)['submission']['review_artifact_ids'],[])
+        evidence=self.c._publish(reviewer,REVIEW,'Checks',self.review_content(target))
+        other=self.c._publish(self.lead,ANSWER,'Other answer',answer_content())
+        fresh=self.c.agents[self.c._verify(self.lead,other['id'])['agent_id']]
+        self.assertEqual(workflow(self.c,fresh)['submission']['review_artifact_ids'],[])
+        self.assertNotIn('submission',workflow(self.c,self.lead))
+        # Historical/mismatched evidence must not become a schema choice.
+        mismatch=copy.deepcopy(evidence);mismatch['id']='artifact_mismatch'
+        mismatch['content']['target_sha256']='different-content'
+        self.store.put(self.c.id,'artifact',mismatch,'ARTIFACT_CREATED',reviewer.id)
+        submission=workflow(self.c,reviewer)['submission']
+        self.assertEqual(submission['review_artifact_ids'],[evidence['id']])
+        self.assertEqual(submission['next_step'],'verification_report')
+        # Merely having a compatible review ID never satisfies the read gate.
+        with self.assertRaises(PolicyDenied):
+            self.c._report(reviewer,'passed',['Checked'],[evidence['id']],
+                criterion_checks=inspection_checks(self.task,[evidence['id']]))
+        await self.read(reviewer)
+        with self.assertRaises(PolicyDenied) as caught:
+            self.c._report(reviewer,'passed',['Checked'],[note['id']],
+                criterion_checks=inspection_checks(self.task,[note['id']]))
+        self.assertIn(evidence['id'],str(caught.exception))
+        self.assertNotIn(mismatch['id'],str(caught.exception))
+        report=self.c._report(reviewer,'passed',['Checked'],[evidence['id']],
+            criterion_checks=inspection_checks(self.task,[evidence['id']]))
+        self.assertEqual(report['verdict'],'passed')
+
+    async def test_early_rejection_with_ordinary_owned_evidence_remains_allowed(self):
+        target,reviewer=self.candidate()
+        note=self.c._publish(reviewer,'note','Blocking defect','Known unsupported assertion')
+        report=self.c._report(reviewer,'failed',['Known defect'],[note['id']],
+            criterion_checks=inspection_checks(self.task,[note['id']],'failed'))
+        self.assertEqual(report['verdict'],'failed')
+
     async def test_real_controller_pause_resume_retains_citations_and_exact_read_coverage(self):
         review_content = self.review_content
         class Provider:

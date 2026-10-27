@@ -1,4 +1,4 @@
-# AAWF remaining roadmap
+# AAWF roadmap and progress
 
 Updated October 27, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
@@ -9,16 +9,35 @@ build things and finish problems economically. Single-versus-multi comparisons
 remain secondary diagnostics. Research tasks should not displace practical worker
 coordination indefinitely.
 
+## How progress is tracked
+
+`[x]` means the specific deliverable is complete. `[ ]` means work remains;
+an **In progress** label identifies active work. Completed milestones stay visible
+with their completion/recording date and an evidence link. Implementation, live
+validation and broad reliability are separate items: passing local tests does
+not check off reliable behavior across real tasks.
+
+After each work session, update the relevant checkbox, date and evidence here.
+If a broad item needs several steps, add concrete milestones below it and keep
+the broad item open until its stated outcome is demonstrated. Do not count an
+unsuccessful quality trial as a successful capability validation.
+
 ## Already working
 
-- Lead/worker/verifier roles, bounded delegation, peer messages and shared artifacts.
-- File ownership, worker handoffs, Python Docker execution/tests and repair workflows.
-- Selected local project imports, reviewable changes and downloadable programs.
-- GUI goal entry, agent activity, readable reports and saved source/evidence views.
-- Clean pause/continue, cumulative budgets, usage accounting and audit history.
-- Standard-library Python plus a pinned PyYAML dependency profile.
-- Controlled public URL research, optional Brave integration, citation/read gates,
+- [x] Lead/worker/verifier roles, bounded delegation, peer messages and shared artifacts.
+- [x] File ownership, worker handoffs, Python Docker execution/tests and repair workflows.
+- [x] Selected local project imports, reviewable changes and downloadable programs.
+- [x] GUI goal entry, agent activity, readable reports and saved source/evidence views.
+- [x] Clean pause/continue, cumulative budgets, usage accounting and audit history.
+- [x] Standard-library Python plus a pinned PyYAML dependency profile.
+- [x] Controlled public URL research, optional Brave integration, citation/read gates,
   independent review, final research delivery and synthetic review controls.
+
+Baseline recorded October 27, 2026; these were implemented in earlier sessions.
+Evidence: [architecture](architecture.md), [project inputs](project-inputs.md),
+[continuation](continuation.md), [Python dependencies](python-dependencies.md),
+and [research evidence](research-evidence.md). Brave's real-account validation
+remains unchecked below.
 
 These capabilities have successful examples. Reliable performance across arbitrary
 tasks, sound semantic review and automatic useful delegation remain unfinished.
@@ -49,9 +68,29 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   checks and invented secondary defects more reliably.
 - [ ] Add adversarial persistence/error-path checks, including writes after a failed
   storage load, which an earlier generated to-do program's tests missed.
-- [ ] Improve research citation precision and complete-question coverage on varied
+- [ ] **In progress:** Improve research citation precision and complete-question coverage on varied
   real tasks. Extend partial-support controls and measure both false approvals
   and false rejections; do not claim that read coverage proves truth.
+- [x] **October 27, 2026 — Claim inspection:** show each claim with only its own
+  citations and the assigned reviewer's actual reads; bound previews and retain
+  snapshot/read provenance. [Implementation and limits](research-evidence.md#claim-local-reviewer-inspection).
+- [x] **October 27, 2026 — Reusable citation controls:** four fixed cases implemented;
+  two live controls reached correct approval/rejection, including host correction
+  of an inconsistent pass. [Runner and scoring](research-review-evaluation.md).
+- [x] **October 27, 2026 — Real-source trial assessed:** a fresh two-source SQLite
+  task completed its workflow, but independent acceptance failed for missing
+  question details. This checks off running/assessing the trial, not research
+  reliability. [Validation status](research-evidence.md#validation-status).
+  The outstanding fixes are tracked below.
+- [x] **October 27, 2026 — Review-evidence selection implemented:** advertise only
+  owned structured reviews matching the assigned candidate/hash; scope typed
+  report references and provide exact corrective IDs. Local regression coverage
+  checks identity, independence, early rejection and unchanged read gates.
+  [Behavior and validation](research-evidence.md#review-submission-evidence).
+- [ ] Validate the review-evidence selection fix with a live model, measuring
+  rejected submissions and cost without claiming that correct IDs ensure correct judgments.
+- [ ] Make coverage of individual research question requirements explicit and
+  test omitted qualifications/limitations separately from citation support.
 - [ ] Calibrate confidence against observed correctness and human assessment.
 
 ## 3. Broader useful tools and task types
@@ -122,9 +161,9 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 
 ## Suggested sequence
 
-1. The fresh real-source research check completed its workflow but failed independent
-   question-completeness acceptance. Next fix: clearer coverage of required question
-   parts and valid review-evidence selection, without weakening review gates.
+1. Review-evidence selection is implemented and locally tested; live validation
+   remains open. Next implementation: explicit coverage of required question parts,
+   without weakening review gates.
 2. Then return to one useful multi-worker coding or imported-project task, with a small
    explicit cap and concrete acceptance checks. Improve the bottleneck that it exposes.
 3. Add per-role model selection or the next needed package/tool capability once

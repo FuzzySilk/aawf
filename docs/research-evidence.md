@@ -174,6 +174,41 @@ review/continuation semantics remain unchanged.
 See [research reviewer controls](research-review-evaluation.md) for a reusable
 CLI test of complete, partial, wrong-subject and borrowed-citation support.
 
+## Review submission evidence
+
+An assigned research verifier receives `research_workflow.submission` with the
+IDs of its own structured reviews that match both the target artifact ID and
+content hash. Ordinary notes, other agents' reviews and mismatched revisions are
+excluded. The list is bounded to the newest 50 compatible reviews with an older
+count. These are compatible evidence identities, not approval or semantic judgments.
+
+When compatible reviews exist, the typed report schema limits report/criterion
+evidence choices to those IDs and asks for exactly one at report level. Before
+publication it advertises failed/unresolved verdicts only; an early rejection
+using ordinary owned evidence remains possible under the existing host rules.
+Generic actions and other providers retain the same host validation. Invalid
+structured evidence selections now receive the compatible IDs and a corrective
+instruction instead of only a generic error.
+
+No source-read, support, completeness, ownership or independence gate is relaxed.
+Historical artifacts/reviews are unchanged; fresh contexts derive the selection
+list from saved records, including after continuation. Non-research report
+transport is unchanged. Local tests cover the scoped schema, mismatched hash,
+other-reviewer isolation, failed selections, early rejection and the independent
+read gate. Live improvement in submission reliability remains to be measured.
+
+## Validation status
+
+As of October 27, 2026, the synthetic positive/partial-support controls reached
+correct final verdicts in one live pair; the host had to reject an inconsistent
+pass in the negative case. A subsequent fresh official-source SQLite research
+task completed its workflow, but separate inspection found omitted required
+details. These are assessed trials, not evidence of general research reliability.
+
+The review-evidence selection change has local regression coverage; its live
+validation is still pending. Track implementation and validation separately in
+[the roadmap](ROADMAP.md).
+
 ## Limits
 
 Read coverage proves which saved lines were supplied to a reviewer. It does not
