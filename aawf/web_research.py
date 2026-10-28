@@ -305,7 +305,8 @@ class WebResearch:
         if not isinstance(query, str) or not 1 <= len(query.strip()) <= 200:
             raise ValueError('Use a nonempty literal search string of at most 200 characters')
         record = next((r for r in self.c.store.records(self.c.id, 'web_source') if r['id'] == source_id), None)
-        if record is None: raise ValueError('Unknown saved source')
+        if record is None:
+            raise ValueError('Unknown saved source; use web_sources for saved source IDs. For a new URL, call web_fetch first and use its returned id; URLs are not source IDs.')
         matches = [i+1 for i, line in enumerate(record['lines']) if query.casefold() in line.casefold()]
         return {'source_id': source_id, 'url': record['url'], 'total_matches': len(matches),
                 'matches': [{'line': i, 'text': record['lines'][i-1]} for i in matches[:10]],
@@ -316,7 +317,7 @@ class WebResearch:
             raise ValueError('Use a positive start_line and max_lines from 1 to 60')
         record = next((r for r in self.c.store.records(self.c.id, 'web_source') if r['id'] == source_id), None)
         if not record:
-            raise ValueError('Unknown saved source; use web_sources to list this run\'s sources')
+            raise ValueError('Unknown saved source; use web_sources for saved source IDs. For a new URL, call web_fetch first and use its returned id; URLs are not source IDs.')
         lines, count = [], 0
         for index, line in enumerate(record['lines'][start_line-1:start_line-1+max_lines], start_line):
             size = len(line.encode())

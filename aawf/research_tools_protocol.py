@@ -1,11 +1,17 @@
 """Typed saved-source tools. No retrieval, permission or accounting shortcuts."""
+import re
+
 from .review_protocol import obj
 
+SOURCE_ID = {'type':'string','minLength':1,'maxLength':100,
+             'pattern':'^source_[a-zA-Z0-9_]+$',
+             'description':'Saved source ID returned by web_fetch or web_sources, never a URL. Fetch a URL with web_fetch first.'}
+
 SCHEMAS = {
-    'web_read': obj({'source_id':{'type':'string','minLength':1,'maxLength':100},
+    'web_read': obj({'source_id':dict(SOURCE_ID),
                      'start_line':{'type':'integer','minimum':1},
                      'max_lines':{'type':'integer','minimum':1,'maximum':60}}),
-    'web_find': obj({'source_id':{'type':'string','minLength':1,'maxLength':100},
+    'web_find': obj({'source_id':dict(SOURCE_ID),
                      'query':{'type':'string','minLength':1,'maxLength':200}}),
 }
 NAMES = {'aawf_' + name for name in SCHEMAS}
@@ -33,4 +39,6 @@ def arguments(name, value):
                 raise ValueError('research_tool_range')
         elif not isinstance(item,str) or not item.strip() or len(item)>spec['maxLength']:
             raise ValueError('research_tool_text')
+        elif 'pattern' in spec and not re.fullmatch(spec['pattern'],item):
+            raise ValueError('research_tool_source_id')
     return {'name':name,'arguments':value}

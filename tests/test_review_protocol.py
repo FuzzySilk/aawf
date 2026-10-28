@@ -54,6 +54,17 @@ class ReviewProtocolTests(unittest.TestCase):
         self.assertEqual(json.loads(payload['input'][1]['arguments']), self.report)
         self.assertEqual(payload['input'][2]['type'], 'function_call_output')
 
+    def test_nonreviewers_are_not_offered_generic_review_submission(self):
+        for role in ('lead','worker','synthesizer',None):
+            with self.subTest(role=role):
+                context={'agent':{'role':role}}
+                payload=self.provider._payload(context,2048)
+                general=next(t for t in payload['tools'] if t['name']=='aawf_action')
+                self.assertNotIn('verification_report',general['parameters']['properties']['action']['enum'])
+                self.assertNotIn('aawf_verification_report',[t['name'] for t in payload['tools']])
+        # Per-request filtering must not change parsing of saved historical actions.
+        self.assertIn('verification_report',ACTION_FORMAT['schema']['properties']['action']['enum'])
+
     def test_bad_review_shape_has_safe_categories_and_usage(self):
         cases = [({'evidence': ['event_private']}, 'review_artifact_references'),
                  ({'evidence': ['artifact_bad/path']}, 'review_artifact_references'),

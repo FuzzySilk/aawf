@@ -230,7 +230,27 @@ Historical artifacts/reviews are unchanged; fresh contexts derive the selection
 list from saved records, including after continuation. Non-research report
 transport is unchanged. Local tests cover the scoped schema, mismatched hash,
 other-reviewer isolation, failed selections, early rejection and the independent
-read gate. Live improvement in submission reliability remains to be measured.
+read gate. One live trial subsequently used valid evidence IDs in both accepted
+failed-review reports. This is a bounded observation, not proof of cost improvement.
+
+## Avoiding invalid tool calls
+
+Typed `web_read` and `web_find` accept saved IDs matching `source_...`, not URLs.
+Fetch a URL with `web_fetch` first, then use its returned `id`; `web_sources` lists
+saved IDs. Both native schemas and local response parsing enforce ID syntax.
+The host still checks that the source exists in this run. Unknown IDs return
+fetch/list guidance without silently retrieving a URL or granting source access.
+
+Generic action choices no longer offer `verification_report` to leads or workers.
+Verifiers retain their typed report function. The controller still rejects forged
+or fallback submissions by nonreviewers, and historical action parsing is preserved.
+These changes address invalid calls observed in the checklist trial. They have
+offline regression coverage; their live effect remains unmeasured. They do not
+change source inspection or the semantic review standard.
+
+The schema uses existing enum filtering and string patterns supported by
+[OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+The adapter's existing strict-schema model compatibility limits still apply.
 
 ## Validation status
 
@@ -240,11 +260,20 @@ pass in the negative case. A subsequent fresh official-source SQLite research
 task completed its workflow, but separate inspection found omitted required
 details. These are assessed trials, not evidence of general research reliability.
 
-Review-evidence selection and required question details have local regression
-coverage, including omitted/failed/unverified part rejection, legacy contract
-identity and GUI continuation. The full offline suite ran 341 tests with 14 opt-in
-skips. Live validation of these changes is still pending. Track implementation and validation separately in
-[the roadmap](ROADMAP.md).
+The subsequent required-details trial was assessed October 28. Both reviewers
+covered all six parts and submitted evidence with no evidence-ID rejections.
+Both rejected WAL omissions, yet incorrectly passed the frequent-write requirement
+using a snapshot-at-start explanation. The latest draft still missed essential
+details and the run paused before another call could fit its budget reservation.
+There was no accepted final deliverable. One initial host connectivity failure
+was followed by a continuation with its uncertain charge retained. This is neither
+a clean end-to-end success nor a controlled cost comparison.
+
+Local regression coverage includes omitted/failed/unverified part rejection,
+legacy contract identity, GUI continuation, source-ID syntax and role-appropriate
+report choices. The full offline suite ran 344 tests successfully with 14 opt-in
+integration skips on October 28. Track implementation, observed trials and successful acceptance
+separately in [the roadmap](ROADMAP.md).
 
 ## Limits
 

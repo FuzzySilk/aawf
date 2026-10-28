@@ -34,7 +34,7 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 341 tests
+failure, not proof of general reliability. The offline suite covers 344 tests
 (14 opt-in skips in the latest run).
 Claim-local reviewer evidence and reusable synthetic citation controls are now
 implemented. Two live controls produced correct approval/rejection; the negative
@@ -45,8 +45,13 @@ question-completeness acceptance. It also exposed repeated review-evidence selec
 errors. Compatible research review-evidence choices and corrective IDs are now
 implemented and locally tested. Optional numbered question-detail checklists now
 require a separate verifier assessment for every part and preserve saved contract
-identity on continuation. Live validation of both changes remains pending. Next:
-one bounded validation, then a useful multi-worker programming task. Retain independent review
+identity on continuation. In one subsequent live trial, both reviewers assessed
+all six required details and used valid evidence IDs. They rejected WAL omissions,
+but incorrectly passed the frequent-write limitation; the run paused incomplete.
+No successful final acceptance is claimed. Offline follow-up constrains saved-source
+ID syntax and removes generic review submission from nonreviewer action choices.
+Live effects of those invocation fixes remain unmeasured. Next: a useful multi-worker
+programming task, retaining independent review
 and saved-deliverable checks. See [the consolidated roadmap](ROADMAP.md) for all
 remaining commitments and optional research directions.
 The roadmap retains dated completed milestones, with implementation and live

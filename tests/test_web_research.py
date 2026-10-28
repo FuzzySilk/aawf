@@ -136,6 +136,17 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.reader.sources()['sources'])
         with self.assertRaises(PolicyDenied): await self.reader.fetch('https://sub.docs.example.com/')
 
+    async def test_unknown_source_guidance_does_not_fetch_or_grant_access(self):
+        source=await self.reader.fetch(URL)
+        before=len(self.requests)
+        for unknown in (URL,'source_from_other_run'):
+            for operation in (lambda: self.reader.read(unknown),lambda: self.reader.find(unknown,'Fact')):
+                with self.assertRaisesRegex(ValueError,'web_fetch first'):
+                    operation()
+        self.assertEqual(len(self.requests),before)
+        self.assertEqual(len(self.reader.sources()['sources']),1)
+        self.assertTrue(self.reader.read(source['id'])['lines'])
+
     async def test_robots_denial_and_infrastructure_failure_are_not_sources(self):
         self.responses['https://docs.example.com/robots.txt'] = (200, {}, b'User-agent: *\nDisallow: /start\n')
         with self.assertRaises(PolicyDenied): await self.reader.fetch(URL)

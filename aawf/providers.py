@@ -468,8 +468,9 @@ class OpenAIProvider:
         if not program_lead:
             general_schema['properties']['action']['enum'] = [name for name in general_schema['properties']['action']['enum']
                 if name not in {*PROGRAM_ACTIONS, 'record_repairs'}]
-        if verifier:
-            general_schema['properties']['action']['enum'].remove('verification_report')
+        # Reviewers use their typed function; other roles have no review authority.
+        # Keep host validation for forged/fallback calls and historical responses.
+        general_schema['properties']['action']['enum'].remove('verification_report')
         functions.append({"type": "function", "name": "aawf_action", "description": "Perform other AAWF actions: publish artifacts, record repairs, delegate or complete. Use dedicated functions when advertised.",
                           "strict": True, "parameters": general_schema})
         payload.update(tools=functions, parallel_tool_calls=False, tool_choice="required")

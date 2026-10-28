@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated October 27, 2026. This consolidates the open work in the detailed TODO,
+Updated October 28, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -87,8 +87,11 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   report references and provide exact corrective IDs. Local regression coverage
   checks identity, independence, early rejection and unchanged read gates.
   [Behavior and validation](research-evidence.md#review-submission-evidence).
-- [ ] Validate the review-evidence selection fix with a live model, measuring
-  rejected submissions and cost without claiming that correct IDs ensure correct judgments.
+- [x] **October 28, 2026 — Review-evidence selection exercised live:** two accepted
+  failed-review reports used valid evidence IDs with zero evidence-selection
+  rejections in one trial. Other action errors and incomplete research remain;
+  this does not demonstrate general reliability or cost improvement.
+  [Trial outcome](research-evidence.md#validation-status).
 - [x] **October 27, 2026 — Required question details implemented:** optional numbered
   checklists in GUI/CLI, immutable saved contracts, and a mandatory independent
   assessment for each part. Offline regressions reject missing/failed/unverified
@@ -96,6 +99,17 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   [Usage and limits](research-evidence.md#required-question-details).
 - [ ] Validate explicit question details with a live model and independent acceptance;
   measure missed qualifications separately from citation support and report validity.
+- [x] **October 28, 2026 — Required-details trial assessed:** both reviewers assessed
+  all six parts and rejected WAL omissions, but incorrectly passed the frequent-write
+  limitation. The run paused incomplete; successful end-to-end acceptance above
+  remains open. [Observed limits](research-evidence.md#validation-status).
+- [x] **October 28, 2026 — Avoidable invocation errors addressed offline:** source
+  reads/finds advertise saved-ID syntax and explain fetch-before-read; nonreviewers
+  are no longer offered generic verification submission. Host authority remains
+  unchanged. Full offline suite: 344 tests, 14 opt-in skips.
+  [Behavior and limits](research-evidence.md#avoiding-invalid-tool-calls).
+- [ ] Measure whether the saved-ID and role-advertisement changes reduce live
+  invocation errors; offline checks do not establish a live reliability improvement.
 - [ ] Calibrate confidence against observed correctness and human assessment.
 
 ## 3. Broader useful tools and task types
@@ -166,10 +180,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 
 ## Suggested sequence
 
-1. Review-evidence selection and required question details are implemented and
-   locally tested. Validate both in one bounded research trial with independent
-   acceptance; live validation and broader research reliability remain open.
-2. Then return to one useful multi-worker coding or imported-project task, with a small
+1. The bounded research trial is assessed: evidence selection worked in this trial,
+   checklist coverage worked, but semantic completeness and repair still failed.
+   Keep those quality items open; do not keep spending on the same SQLite task.
+2. Return to one useful multi-worker coding or imported-project task, with a small
    explicit cap and concrete acceptance checks. Improve the bottleneck that it exposes.
 3. Add per-role model selection or the next needed package/tool capability once
    the coordination path is repeatable enough to evaluate the change.

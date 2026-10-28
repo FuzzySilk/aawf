@@ -57,3 +57,18 @@ class ResearchToolProtocolTests(unittest.TestCase):
             self.provider._parse_response({'status':'completed','usage':{'input_tokens':100,'output_tokens':20},
                                            'output':[call,call]})
         self.assertEqual(caught.exception.diagnostics['envelope_failure_category'],'multiple_action_candidates')
+
+    def test_url_and_artifact_ids_rejected_with_accounted_usage(self):
+        import re
+        tools=self.provider._payload({'tools':[{'name':'web_read'},{'name':'web_find'}]},100)['tools']
+        for name,args in [('web_read',{'start_line':1,'max_lines':40}),('web_find',{'query':'locking'})]:
+            schema=next(t['parameters'] for t in tools if t['name']=='aawf_'+name)
+            pattern=schema['properties']['source_id']['pattern']
+            self.assertIsNotNone(re.fullmatch(pattern,'source_0123456789ab'))
+            for wrong in ('https://docs.example.com/page','artifact_0123456789ab','source_', 'source_1\n'):
+                with self.subTest(name=name,wrong=wrong):
+                    self.assertIsNone(re.fullmatch(pattern,wrong))
+                    with self.assertRaises(ProviderError) as caught:
+                        self.parse(name,{'source_id':wrong,**args})
+                    self.assertEqual(caught.exception.diagnostics['envelope_failure_category'],'research_tool_source_id')
+                    self.assertEqual(caught.exception.usage.tokens,120)
