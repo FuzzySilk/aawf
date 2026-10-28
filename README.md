@@ -197,6 +197,11 @@ The report shows inspection judgments separately from recorded executed checks.
 Python reviewers also run their own sandbox assertions beyond the producer's suite.
 See [stronger validation and its limits](docs/acceptance-validation.md).
 
+Python builds can also opt into [host executable acceptance](docs/host-acceptance.md)
+in the GUI or with `--acceptance-profile log_report_v1`. This first profile tests
+the specific log-report CLI contract. Failed checks block final completion even
+after model approval; unchanged source/check/environment results survive continuation.
+
 Start Docker Desktop in Linux-container mode, then refresh the dashboard. Select
 **Build & test a Python program**, enter your goal, and start a live run. Agents
 can create Python source, a README and `unittest` tests, execute them in disposable

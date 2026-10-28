@@ -1,0 +1,88 @@
+# Host executable acceptance checks
+
+Implemented October 28, 2026. Programming runs can opt into a host-owned
+behavioral check before final completion. Model approval, generated tests and
+host acceptance are separate pieces of evidence. A configured failure blocks
+completion through both `complete_program` and legacy `complete_agent`.
+
+## Configure a new run
+
+In the GUI, enable **Build & test a Python program**, then choose **Log report CLI
+contract** under **Independent acceptance checks**. The default is **None configured**.
+The dashboard JSON field is `"acceptance_profile": "log_report_v1"`.
+
+For CLI runs, add `--python-sandbox --acceptance-profile log_report_v1` to the
+ordinary `python -m aawf run` command. The [team example](../examples/log_report_team.json)
+now selects this profile. Its original validation trial predates the completion gate.
+
+The first available profile is specifically for `log_reader.parse_logs`,
+`log_summary.summarize` and `log_report.py`, as defined in that example. It checks
+record validation, physical-line diagnostics, normalization, exact counts/order,
+non-mutation, CLI filtering, empty input, missing files, malformed input, invalid
+UTF-8, error output and preservation of input bytes. Do not select it for an
+unrelated program. More profiles can be added to the trusted registry; arbitrary
+uploaded check scripts and a general-purpose check editor are not implemented.
+
+## Execution and repair
+
+The existing source, full-suite, independent-review and permission gates still run
+first. Once the lead attempts final completion, the host runs the selected checks
+in a fresh offline Docker sandbox using the saved immutable Python image. No API
+call is made for that execution. It counts against the run's tool-call allowance
+and active wall time and has a 30-second execution limit.
+
+The trusted check source lives in the framework, outside agent-editable project
+files. The task receives its profile/version/hash and public contract, not the
+executable check body. Agents cannot modify or disable it through actions.
+
+Results bind to the exact project snapshot, check hash and Python environment.
+A pass also requires a host-generated end marker; exiting successfully before
+the assertions finish is insufficient. Changed source/environment or unavailable
+execution cannot produce a usable pass. Running, passed, failed, unavailable and
+interrupted outcomes are recorded in the audit chain. The readable report shows
+these separately from model verification; agent context contains status and bounded
+failure diagnostics for repair.
+
+A failed result stops completion. The lead can fix the files, add regression tests,
+rerun its suite and obtain review of the new manifest, then attempt completion
+again. Host acceptance does not silently finish a run or override the lead's choice
+of deliverable. In single mode it remains enforced even though model review is off.
+
+Finished results for identical source, checks and environment are reused, including
+failures and across pause/continue, without another execution or tool charge.
+Changing source invalidates the result. Interrupted/unavailable executions record
+no pass and may be retried by a later completion attempt within the existing limits.
+Checks do not create an automatic retry loop or increase any budget.
+
+## Continuation and limits
+
+The profile and check hash cannot be changed or removed on continuation. If trusted
+profile code changes, resumption fails rather than silently applying a different
+contract; retain versioned profiles for existing runs. Older runs without a profile
+retain their original behavior and cannot acquire this requirement by resuming.
+
+Executable checks cover only their stated contract. They do not prove arbitrary
+correctness, README accuracy, security, or good design. This first profile does not
+verify every documentation or test-quality requirement. Host assertions run alongside
+the generated program inside the sandbox: they are a correctness check, not a secure
+grader against deliberately adversarial code that manipulates the Python process.
+Docker remains the boundary protecting the host.
+
+## Validation
+
+Offline regressions cover a passing model review followed by failed host acceptance,
+both completion routes, repair requiring a fresh source/review/check, cache reuse,
+continuation immutability, single mode, tool budgets, premature successful exit,
+wrong snapshot, infrastructure failure, cancellation and GUI continuation.
+
+The opt-in Docker regression creates a known invalid-UTF-8 defect, records a
+deliberately inadequate passing review, and proves final completion is blocked.
+The corresponding corrected program completes through the same path. Run it with
+`AAWF_DOCKER_TESTS=1 python -m unittest tests.test_host_acceptance_docker` (set the
+environment variable separately in PowerShell). No model/API requests are used.
+Live model-driven repair following a host-check failure is still unvalidated.
+
+October 28 verification: the full offline suite ran 353 tests successfully with
+15 opt-in skips. The new Docker test was also enabled and passed separately,
+covering defective and corrected programs. GUI continuation, CLI option parsing
+and JavaScript syntax were checked without API calls.

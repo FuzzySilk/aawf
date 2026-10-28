@@ -152,6 +152,26 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(seen[-1]['task']['context']['research_contract'],before)
         self.assertEqual(seen[-1]['research_workflow']['required_parts']['items'][0]['id'],'research_1_part_1')
 
+    def test_resume_preserves_host_acceptance_profile(self):
+        from aawf import Decision
+        from aawf.acceptance_profiles import contract
+        seen=[]
+        class Blocker(WaitingProvider):
+            async def next(self,context,max_output_tokens):
+                seen.append(context)
+                return Decision('report_blocker',{'reason':'Fixture stop'},Usage(1,1,.002))
+        self.dashboard.live_factory=lambda **kw: Blocker()
+        self.dashboard.sandbox_probe=lambda **kw: {'ready':True,'message':'Fixture','image_id':'sha256:'+'a'*64}
+        id_=self.dashboard.start({'request_id':'host-check-start','objective':'Build log report',
+            'python_sandbox':True,'acceptance_profile':'log_report_v1'})
+        self.wait(id_)
+        self.dashboard.resume(id_,{'request_id':'host-check-resume'})
+        self.wait(id_)
+        self.assertEqual(len(seen),2)
+        for context in seen:
+            self.assertEqual(context['task']['context']['host_acceptance'],contract('log_report_v1'))
+            self.assertEqual(context['host_workflow']['host_acceptance']['status'],'pending')
+
     def test_explicit_test_execution_requires_build_mode_before_spending(self):
         from aawf.gui import RunSettingsError
         with self.assertRaisesRegex(RunSettingsError, 'file-only'):

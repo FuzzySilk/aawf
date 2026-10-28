@@ -35,6 +35,9 @@ Propose non-invasive tests"></textarea>
         <label for="python-profile">Python packages</label>
         <select id="python-profile"><option value="stdlib">Standard library</option><option value="yaml">YAML · PyYAML 6.0.3</option></select>
         <p class="field-note" id="profile-note">Packages are prepared before a run. Agent execution stays offline.</p>
+        <label for="acceptance-profile">Independent acceptance checks</label>
+        <select id="acceptance-profile"><option value="none">None configured</option><option value="log_report_v1">Log report CLI contract</option></select>
+        <p class="field-note">Optional, for Python builds. The log-report profile checks the specific parser, summary and CLI contract in examples/log_report_team.json. A failed check blocks completion, even after model approval. The selection stays fixed on continuation.</p>
         <p class="field-note" id="capability-note">File editing only · cannot execute tests</p>
         <p class="field-note" id="build-limits-note" hidden>Build preset: 8,192 output tokens per call. Total budget stays unchanged. Adjust this in Advanced settings.</p>
         <details class="advanced"><summary>Read-only web research <span>+</span></summary>

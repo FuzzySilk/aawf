@@ -10,7 +10,7 @@ let projectChanges = null, changesLoading = false;
 let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion = 0, inputError = false;
 let pendingResume = null, sandboxReady = false;
 let pythonProfiles = [];
-const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
+const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
 function savePreferences() {
   try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
 }
@@ -104,6 +104,7 @@ function controls() {
   const active = runs.some(r => activeStates.has(r.state)) || (current && activeStates.has(current.state));
   const profile = pythonProfiles.find(p => p.id === $('python-profile').value);
   $('python-profile').disabled = !$('python-sandbox').checked;
+  $('acceptance-profile').disabled = !$('python-sandbox').checked;
   $('profile-note').textContent = profile?.message || 'Checking approved package profiles…';
   $('start').disabled = submitting || active || !liveReady || ($('python-sandbox').checked && !profile?.ready) || inputLoading || inputError || (Object.keys(inputFiles).length > 0 && !inputReviewed);
   $('demo').disabled = submitting || active;
@@ -401,6 +402,7 @@ function settings() {
     mode: $('mode').value, fixed_subtasks: $('mode').value === 'fixed' ? $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean) : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
     required_files: $('required-files').value.split('\n').map(s => s.trim()).filter(Boolean),
     python_profile: $('python-sandbox').checked ? $('python-profile').value : 'stdlib',
+    acceptance_profile: $('python-sandbox').checked ? $('acceptance-profile').value : 'none',
     web_research: $('web-urls').value.trim() || $('web-hosts').value.trim() || $('web-search').checked ? {
       seed_urls: $('web-urls').value.split('\n').map(s => s.trim()).filter(Boolean),
       allowed_hosts: $('web-hosts').value.split('\n').map(s => s.trim()).filter(Boolean), max_requests: numeric('web-requests'),

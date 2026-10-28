@@ -102,11 +102,14 @@ class ProgramDelivery:
             check = self.program.acceptance(self.c.task, [artifact])
             if check is not True:
                 blockers.append(check)
+            host_check = self.program.host_acceptance.context()
+            if host_check['status'] == 'failed':
+                blockers.append('Configured host acceptance failed: ' + host_check['diagnostic'])
             candidates.append({'artifact_id': artifact['id'], 'title': artifact['title'],
                                'review_status': self.c._review_status(artifact['id'])['status'],
                                'eligible': not blockers, 'blockers': blockers})
         return {'source_snapshot_sha256': digest, 'candidates': candidates,
                 'eligible_artifact_ids': [r['artifact_id'] for r in candidates if r['eligible']],
                 'note': 'Current-source candidates only. Eligibility is mechanical, not proof of correctness. '
-                        'Choose the artifact and summary yourself; completion rechecks all host gates. '
+                        'Choose the artifact and summary yourself; completion rechecks all host gates and runs any pending configured host acceptance. '
                         'Publish with publish_program(title, summary); never reconstruct hashes or filenames.'}

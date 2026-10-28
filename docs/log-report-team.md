@@ -26,6 +26,9 @@ Start the local dashboard with `python -m aawf gui` and enable Python build mode
 Use the example's objective, acceptance criteria, fixed worker assignments and
 required-file list. The JSON is the dashboard run-request format, not a Python
 script. Docker must be running with the standard-library image prepared.
+The example now selects the [Log report CLI host acceptance profile](host-acceptance.md),
+which blocks final completion if its behavioral checks fail. Select that profile
+under **Independent acceptance checks** when entering this example manually.
 
 The example caps the entire team at $1, five lifetime agents, 600 seconds and
 4,096 output tokens per call. These are ceilings, not a promise of completion.
@@ -79,5 +82,6 @@ source is not covered by the original model approval.
 Before launch, the independent acceptance checks passed on a correct fixture and
 rejected two broken fixtures with otherwise passing producer suites. This guards
 against vacuous grading but does not establish general correctness. No framework
-runtime changes were needed for this trial. Remaining work includes using optional
-host-owned acceptance checks as a completion gate for ordinary programming runs.
+runtime changes were needed for this original trial. The subsequent
+[host acceptance gate](host-acceptance.md) now enforces those behavioral checks
+before ordinary completion when selected; its live agent-driven repair remains unvalidated.

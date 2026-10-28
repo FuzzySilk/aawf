@@ -1,0 +1,76 @@
+"""Versioned host-owned acceptance profiles. No agent/user-supplied executable code."""
+import hashlib
+
+LOG_REPORT_CHECKS = r'''"""Independent checks; never included in the agents' workspace or context."""
+import copy
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from log_reader import parse_logs
+from log_summary import summarize
+
+text='\n'+json.dumps({'level':'ERROR','service':' api ','message':'cafÃƒÂ©','ignored':7})+'\n  \n'+json.dumps({'level':'INFO','service':'API','message':''})+'\n'+json.dumps({'level':'WARN','service':'api','message':'slow'})+'\n'
+rows=parse_logs(text)
+assert rows==[{'level':'ERROR','service':'api','message':'cafÃƒÂ©'},
+              {'level':'INFO','service':'API','message':''},
+              {'level':'WARN','service':'api','message':'slow'}]
+original=copy.deepcopy(rows)
+expected={'total':3,'levels':{'INFO':1,'WARN':1,'ERROR':1},
+          'services':[{'service':'API','count':1,'errors':0},{'service':'api','count':2,'errors':1}]}
+assert summarize(rows)==expected and rows==original
+empty={'total':0,'levels':{'INFO':0,'WARN':0,'ERROR':0},'services':[]}
+assert parse_logs(' \n\t\n')==[] and summarize([])==empty
+for bad in ('{','[]','null','7','{"level":"DEBUG","service":"api","message":"x"}',
+            '{"level":"info","service":"api","message":"x"}',
+            '{"level":"INFO","service":"  ","message":"x"}',
+            '{"level":"INFO","service":false,"message":"x"}',
+            '{"level":"INFO","service":"api","message":8}',
+            '{"level":"INFO","service":"api"}'):
+    try: parse_logs('\n\n'+bad)
+    except ValueError as e: assert 'line 3' in str(e).lower(), str(e)
+    else: raise AssertionError('Invalid line accepted: '+bad)
+
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder);path=root/'input.jsonl';path.write_text(text,encoding='utf-8');before=path.read_bytes()
+    def cli(*args):
+        return subprocess.run([sys.executable,'log_report.py',*map(str,args)],capture_output=True,text=True,encoding='utf-8',timeout=5)
+    for args,want in [((path,),expected),((path,'--service','api'),{'total':2,'levels':{'INFO':0,'WARN':1,'ERROR':1},'services':[{'service':'api','count':2,'errors':1}]}),
+                      ((path,'--service','Api'),empty)]:
+        p=cli(*args);assert p.returncode==0,(p.returncode,p.stderr)
+        assert json.loads(p.stdout)==want,p.stdout
+        assert path.read_bytes()==before
+    blank=root/'empty.jsonl';blank.write_text(' \n',encoding='utf-8')
+    p=cli(blank);assert p.returncode==0 and json.loads(p.stdout)==empty
+    bad=root/'broken.jsonl';bad.write_text(text+'{\n',encoding='utf-8')
+    invalid=root/'invalid.jsonl';invalid.write_bytes(b'\xff\xfe')
+    for args in ((root/'missing',),(bad,),(invalid,),(),(path,'--wrong-option')):
+        p=cli(*args)
+        assert p.returncode!=0 and p.stderr.strip() and not p.stdout.strip(),(args,p.returncode,p.stdout,p.stderr)
+        assert 'Traceback' not in p.stderr, 'CLI must handle invalid input without a traceback: '+str(args)
+    assert bad.read_text(encoding='utf-8')==text+'{\n'
+    assert invalid.read_bytes()==b'\xff\xfe' and path.read_bytes()==before
+
+'''
+
+PROFILES = {
+    "log_report_v1": {"label": "Log report CLI", "code": LOG_REPORT_CHECKS,
+        "description": "Requires log_reader.parse_logs, log_summary.summarize and log_report.py with the JSONL contract in examples/log_report_team.json. Checks parsing, counts, CLI filtering/error handling and input preservation."}
+}
+
+def contract(name, python_sandbox=True):
+    if name in (None, "none"):
+        return None
+    if not isinstance(name,str) or name not in PROFILES:
+        raise ValueError("Unknown host acceptance profile")
+    if not python_sandbox:
+        raise ValueError("Host acceptance checks require Python build mode")
+    return {"version":1,"profile":name,"check_sha256":hashlib.sha256(PROFILES[name]["code"].encode()).hexdigest()}
+
+def validate(saved):
+    if saved is None:
+        return None
+    if not isinstance(saved,dict) or type(saved.get('version')) is not int or saved != contract(saved.get("profile")):
+        raise ValueError("Host acceptance profile changed or is invalid; cannot reinterpret saved checks")
+    return saved

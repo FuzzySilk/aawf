@@ -34,8 +34,9 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 344 tests
-(14 opt-in skips in the latest run).
+failure, not proof of general reliability. The offline suite covers 353 tests
+(15 opt-in skips in the latest run; the new host-acceptance Docker regression also
+passed separately).
 Claim-local reviewer evidence and reusable synthetic citation controls are now
 implemented. Two live controls produced correct approval/rejection; the negative
 case required the host to block a passed report inconsistent with an unsupported
@@ -54,8 +55,12 @@ Live effects of those invocation fixes remain unmeasured. A subsequent fixed-tea
 coding trial integrated real contributions from two workers, but the model-approved
 CLI failed independent invalid-UTF-8 acceptance. A separately labeled host-assisted
 repair passes 17 tests and held-out checks; the original failure remains recorded.
-Next: optional host-owned executable acceptance checks before ordinary coding-run
-completion. See [the coding trial](log-report-team.md) and
+Optional host-owned executable acceptance now gates ordinary coding-run completion,
+starting with the Log report CLI profile. Results bind source, check hash and Python
+environment; failed checks cannot be overridden by model approval. Offline tests
+and the real Docker false-approval regression pass. Next: bounded live repair after
+a host-check failure. See [host acceptance](host-acceptance.md),
+[the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all
 remaining commitments and optional research directions.
 The roadmap retains dated completed milestones, with implementation and live

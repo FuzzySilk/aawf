@@ -73,10 +73,17 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   checks caught a missed decoding error despite 13 passing generated tests. A separate
   host-assisted repair passes 17 tests and the held-out checks; original results remain
   unchanged. [Validation](log-report-team.md#validation-outcome--october-28-2026).
-- [ ] **Next implementation:** support optional host-owned executable acceptance
-  checks in ordinary programming runs before final completion. Model approval alone
-  must not bypass configured checks. Keep trusted checks outside agent-editable files,
-  bind evidence to the final source and run generated code only in the sandbox.
+- [x] **October 28, 2026 — Host executable completion gate implemented:** optional
+  GUI/CLI profile, source/check/environment-bound results, budgeted offline Docker
+  execution, resume-safe caching and separate audit/report evidence. Both completion
+  routes enforce it even after model approval. First profile: Log report CLI.
+  Offline suite: 353 tests (15 opt-in skips); the new real Docker regression passed
+  separately. [Usage and limits](host-acceptance.md).
+- [ ] Validate one live model-driven repair following a host acceptance failure;
+  the offline rejection/repair proof does not establish autonomous recovery.
+- [ ] Add host-owned acceptance profiles for other concrete programming contracts.
+  Arbitrary uploaded checks, generic automatic check generation and a check editor
+  are not implemented by the first Log report CLI profile.
 - [ ] Catch stale README text, missing/weak regression tests, vacuous behavioral
   checks and invented secondary defects more reliably.
 - [ ] Add adversarial persistence/error-path checks, including writes after a failed
@@ -197,8 +204,9 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
    checklist coverage worked, but semantic completeness and repair still failed.
    Keep those quality items open; do not keep spending on the same SQLite task.
 2. The fixed two-worker log-report trial established useful contributions but exposed
-   another false approval. Next, add optional host-owned acceptance checks to the
-   ordinary completion path, then validate a bounded repair task. Keep autonomous
+   another false approval. Host-owned completion checks are now implemented and
+   validated offline. Next, validate a bounded agent-driven repair with this gate.
+   Keep autonomous
    delegation and peer-to-peer coordination as separate unfinished validations.
 3. Add per-role model selection or the next needed package/tool capability once
    the coordination path is repeatable enough to evaluate the change.

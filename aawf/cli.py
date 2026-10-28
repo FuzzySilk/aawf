@@ -213,6 +213,10 @@ async def execute(args):
                         features=Features(mode="single", verification=False) if args.single else Features(),
                         require_verification=not args.single)
             configure_research(task.context, args.research_question, args.research_requirement)
+            from .acceptance_profiles import contract as acceptance_contract
+            selected = acceptance_contract(args.acceptance_profile, args.python_sandbox)
+            if selected:
+                task.context['host_acceptance'] = selected
             search_settings = brave_settings(args.env_file) if args.web_search else None
             configure_search(task, search_settings)
             provider = provider_factory(args)()
@@ -271,6 +275,9 @@ def main(argv=None):
     run.add_argument('--research-question', action='append', default=[], help='Required research question (repeatable); enables structured cited answers and exact review coverage, separate from Python build mode')
     run.add_argument('--research-requirement', action='append', default=[], help='Required part of a research question: QUESTION_NUMBER: text (repeatable, e.g. "1: Explain locking")')
     run.add_argument('--python-profile', choices=PROFILES, default='stdlib', help='Host-approved packages, prepared before starting a run')
+    from .acceptance_profiles import PROFILES as ACCEPTANCE_PROFILES
+    run.add_argument('--acceptance-profile', choices=['none', *ACCEPTANCE_PROFILES], default='none',
+                     help='Optional host-owned executable acceptance profile; requires Python build mode and the matching program contract')
     run.add_argument("--required-file", action="append", default=[], help="Required output filename in Python build mode (repeat for each file)")
     run.add_argument('--project-dir', type=Path, help='Existing project directory; only explicitly selected files are copied')
     run.add_argument('--project-file', action='append', default=[], help='Relative source file to import; repeat for every selected file')

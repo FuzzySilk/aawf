@@ -318,6 +318,8 @@ class ProgramWorkflow:
         self.repairs = RepairWorkflow(self)
         from .progress import ProgramProgress
         self.progress = ProgramProgress(self)
+        from .host_acceptance import HostAcceptance
+        self.host_acceptance = HostAcceptance(self)
 
     def latest_execution(self, agent, digest):
         for event in reversed(self.controller.store.events(self.controller.id)):
@@ -485,7 +487,11 @@ class ProgramWorkflow:
         import_changes = self.import_changes(files)
         if import_changes and agent.role in {'lead', 'verifier'}:
             next_step += ' Compare import_changes against ALL requested deliverables. Passing behavior tests does not prove that new saved tests or documentation updates were delivered; unchanged files were not updated. Do not rely on summary claims.'
+        host_acceptance = self.host_acceptance.context()
+        if agent.id == self.controller.root_id and host_acceptance['status'] == 'failed':
+            next_step = host_acceptance['instruction'] + ' Failure: ' + host_acceptance['diagnostic']
         return {"mode": "python_program", "independent_verification_required": self.controller.task.require_verification,
+                'host_acceptance': host_acceptance,
                 'import_changes': import_changes,
                 'execution_environment': self.controller.task.context.get('execution_environment'),
                 "files": list(files), "required_files": [] if is_worker else self.required_files,
@@ -677,6 +683,17 @@ class ProgramWorkflow:
         return True
 
 
+    async def complete_acceptance(self, task, artifacts):
+        check = self.acceptance(task, artifacts)
+        if check is not True:
+            return check
+        check = await self.host_acceptance.evaluate()
+        if check is not True:
+            return check
+        # Recheck the candidate after awaited execution before the controller finishes.
+        return self.acceptance(task, artifacts)
+
+
 def enable_program_workflow(controller, workspace):
     from .ownership import FileOwnership
     controller.file_ownership = FileOwnership(controller, workspace)
@@ -688,4 +705,4 @@ def enable_program_workflow(controller, workspace):
     controller.context_provider = workflow.context
     controller.review_gate = workflow.review_gate
     controller.verification_gate = workflow.report_gate
-    controller.acceptance = workflow.acceptance
+    controller.acceptance = workflow.complete_acceptance if workflow.host_acceptance.contract else workflow.acceptance

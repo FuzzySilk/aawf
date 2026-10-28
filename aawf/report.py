@@ -61,6 +61,20 @@ def report_markdown(data):
                 '**Immutable image:** ' + runtime.get('image_id', 'Not recorded'),
                 'Program execution was offline. This environment is retained on continuation; exported source does not bundle the Docker image.']
     from .research_report import saved_sources
+    acceptance_contract = saved_task.get('context', {}).get('host_acceptance')
+    if acceptance_contract:
+        checks = [e.get('payload', {}).get('record', {}) for e in data.get('events', [])
+                  if e.get('event_type') == 'HOST_ACCEPTANCE_RECORDED']
+        out += ['## Host executable acceptance',
+                'Profile: **' + acceptance_contract['profile'] + '**. These are host-run sandbox checks, separate from model approval.',
+                'A pass applies only to its recorded source, check hash and Python environment.']
+        if not checks:
+            out.append('**Pending:** No host acceptance execution has been recorded; completion is gated.')
+        for check in checks:
+            if check.get('status') == 'running':
+                continue
+            out += ['- **' + check.get('status', 'unknown') + '** · source `' + check.get('source_snapshot_sha256', '') + '`',
+                    '```text\n' + str(check.get('diagnostic', '')).replace('```', "'''") + '\n```']
     sources = saved_sources(data)
     if sources:
         out += ['## Retrieved web sources',

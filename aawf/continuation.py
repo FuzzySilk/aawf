@@ -76,6 +76,10 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
         raise ValueError('Continuation requires the same configured Brave per-search cost')
     if state['task']['context'].get('research_contract') != controller.task.context.get('research_contract'):
         raise ValueError('Continuation requires the same research question contract')
+    from .acceptance_profiles import validate as validate_acceptance
+    saved_acceptance = validate_acceptance(state['task']['context'].get('host_acceptance'))
+    if saved_acceptance != validate_acceptance(controller.task.context.get('host_acceptance')):
+        raise ValueError('Continuation requires the same host acceptance profile and check hash')
     selected_env = controller.task.context.get('execution_environment')
     if saved_env is not None:
         from .dependencies import validate_environment

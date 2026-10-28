@@ -60,7 +60,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements"}:
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -113,6 +113,10 @@ def validate_request(data):
     if required_files and not python_sandbox:
         raise ValueError("Required output files require Python build mode")
     context = {"python_sandbox": python_sandbox, "required_files": required_files, 'python_profile': profile}
+    from .acceptance_profiles import contract as acceptance_contract
+    selected = acceptance_contract(data.get('acceptance_profile'), python_sandbox)
+    if selected:
+        context['host_acceptance'] = selected
     from .web_research import research_policy
     context['web_research'] = research_policy(data.get('web_research'))
     from .research import configure_research
@@ -285,6 +289,7 @@ class Dashboard:
                            'fixed_file_assignments': state['task']['context'].get('fixed_file_assignments'),
                            'required_files': state['task']['context'].get('required_files', []),
                            'python_profile': state['task']['context'].get('python_profile', 'stdlib'),
+                           'acceptance_profile': (state['task']['context'].get('host_acceptance') or {}).get('profile'),
                            'web_research': state['task']['context'].get('web_research'),
                            'research_questions': [q['text'] for q in (state['task']['context'].get('research_contract') or {}).get('questions', [])],
                            'research_requirements': [f"{p['question_id'].split('_')[1]}: {p['text']}" for p in (state['task']['context'].get('research_contract') or {}).get('requirements', [])],
