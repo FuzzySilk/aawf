@@ -1,6 +1,6 @@
 # AAWF roadmap
 
-Updated October 27, 2026. The priority is a useful, economical agent harness.
+Updated October 28, 2026. The priority is a useful, economical agent harness.
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -50,9 +50,13 @@ all six required details and used valid evidence IDs. They rejected WAL omission
 but incorrectly passed the frequent-write limitation; the run paused incomplete.
 No successful final acceptance is claimed. Offline follow-up constrains saved-source
 ID syntax and removes generic review submission from nonreviewer action choices.
-Live effects of those invocation fixes remain unmeasured. Next: a useful multi-worker
-programming task, retaining independent review
-and saved-deliverable checks. See [the consolidated roadmap](ROADMAP.md) for all
+Live effects of those invocation fixes remain unmeasured. A subsequent fixed-team
+coding trial integrated real contributions from two workers, but the model-approved
+CLI failed independent invalid-UTF-8 acceptance. A separately labeled host-assisted
+repair passes 17 tests and held-out checks; the original failure remains recorded.
+Next: optional host-owned executable acceptance checks before ordinary coding-run
+completion. See [the coding trial](log-report-team.md) and
+[the consolidated roadmap](ROADMAP.md) for all
 remaining commitments and optional research directions.
 The roadmap retains dated completed milestones, with implementation and live
 validation checked off separately; broader reliability goals remain open.

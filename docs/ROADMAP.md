@@ -47,6 +47,11 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 - [ ] Repeat varied realistic tasks that need useful worker contributions, integration,
   synthesis and independent verification. Measure actual completion and saved output,
   not just agent counts. Include direct-work, parallel-work and failed-review repair cases.
+- [x] **October 28, 2026 — Two-worker coding trial assessed:** both workers supplied
+  source/tests, passed focused suites and handed off files retained in the integrated
+  CLI. Framework completion/model approval occurred, but independent acceptance
+  caught an invalid-UTF-8 error-path defect. Broad success above stays open.
+  [Task, evidence and limits](log-report-team.md#validation-outcome--october-28-2026).
 - [ ] Improve targeted repair after failed reviews: fix every substantive requirement,
   preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
 - [ ] Improve worker budget estimates and explain undersized child allocations.
@@ -64,6 +69,14 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 
 - [ ] Expand independent acceptance cases for code, documentation, research and
   writing. Keep model approval distinct from host/human acceptance.
+- [x] **October 28, 2026 — CLI error-path acceptance exercised:** independent Docker
+  checks caught a missed decoding error despite 13 passing generated tests. A separate
+  host-assisted repair passes 17 tests and the held-out checks; original results remain
+  unchanged. [Validation](log-report-team.md#validation-outcome--october-28-2026).
+- [ ] **Next implementation:** support optional host-owned executable acceptance
+  checks in ordinary programming runs before final completion. Model approval alone
+  must not bypass configured checks. Keep trusted checks outside agent-editable files,
+  bind evidence to the final source and run generated code only in the sandbox.
 - [ ] Catch stale README text, missing/weak regression tests, vacuous behavioral
   checks and invented secondary defects more reliably.
 - [ ] Add adversarial persistence/error-path checks, including writes after a failed
@@ -183,8 +196,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 1. The bounded research trial is assessed: evidence selection worked in this trial,
    checklist coverage worked, but semantic completeness and repair still failed.
    Keep those quality items open; do not keep spending on the same SQLite task.
-2. Return to one useful multi-worker coding or imported-project task, with a small
-   explicit cap and concrete acceptance checks. Improve the bottleneck that it exposes.
+2. The fixed two-worker log-report trial established useful contributions but exposed
+   another false approval. Next, add optional host-owned acceptance checks to the
+   ordinary completion path, then validate a bounded repair task. Keep autonomous
+   delegation and peer-to-peer coordination as separate unfinished validations.
 3. Add per-role model selection or the next needed package/tool capability once
    the coordination path is repeatable enough to evaluate the change.
 4. Improve recovery/usability and undertake the runtime refactor in bounded stages.
