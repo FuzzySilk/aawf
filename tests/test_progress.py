@@ -121,6 +121,25 @@ class ProgressTests(unittest.IsolatedAsyncioTestCase):
         self.files.write('app.py', '# changed')
         self.assertIsNone(self.c.context_provider(self.root)['latest_test_execution'])
 
+    async def test_lead_read_memory_needs_no_profile_and_survives_history_and_source_edits(self):
+        self.files.write('app.py', 'value = 1\n')
+        self.files.write('README.md', 'Usage')
+        self.assertEqual(self.c.context_provider(self.root)['source_inspections']['files'], [])
+        await self.c._tool(self.root, 'read_file', {'path': 'app.py'})
+        await self.c._tool(self.root, 'read_file', {'path': 'README.md'})
+        self.root.history = []
+        context = self.c.context_provider(self.root)
+        rows = {r['path']: r for r in context['source_inspections']['files']}
+        self.assertEqual(rows['app.py']['content'], 'value = 1\n')
+        self.assertEqual(rows['README.md']['content'], 'Usage')
+        self.files.write('app.py', 'value = 2\n')
+        rows = self.c.context_provider(self.root)['source_inspections']['files']
+        self.assertEqual([r['path'] for r in rows], ['README.md'])
+        worker = self.c._new_agent('Subtask', self.root)
+        self.assertIsNone(self.c.context_provider(worker)['source_inspections'])
+        reviewer = self.c._new_agent('Review', self.root, role='verifier')
+        self.assertEqual(self.c.context_provider(reviewer)['source_inspections']['files'], [])
+
     async def test_loop_pauses_before_spending_limit_and_resume_retains_work_cost_and_messages(self):
         provider = RepeatingProvider()
         c = Controller(Task('Build', budget=Budget(max_steps_per_agent=80),

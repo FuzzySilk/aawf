@@ -102,6 +102,36 @@ class HostAcceptanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNot(await self.gate.evaluate(),True)
         self.assertEqual(self.gate.context()['status'],'unavailable')
 
+    async def test_failed_host_check_retains_only_own_current_complete_reads_for_repair(self):
+        self.files.write('app.py', 'print("broken")')
+        self.files.write('large.py', '#' + 'x' * 9000)
+        await self.c._tool(self.root, 'read_file', {'path': 'app.py'})
+        await self.c._tool(self.root, 'read_file', {'path': 'large.py'})
+        await self.gate.evaluate()
+        self.root.history = []  # Read memory survives the short action-history window.
+        context = self.c.context_provider(self.root)
+        rows = {r['path']: r for r in context['source_inspections']['files']}
+        self.assertEqual(set(rows), {'app.py', 'large.py'})
+        self.assertEqual(rows['app.py']['content'], 'print("broken")')
+        self.assertFalse(rows['large.py']['content_included'])
+        self.assertNotIn('content', rows['large.py'])
+        self.assertIn('concrete repair', context['next_step'])
+        # Independent reviewers receive only their own reads, never the lead's.
+        review = self.c._new_agent('Review', self.root, role='verifier')
+        self.assertEqual(self.c.context_provider(review)['source_inspections']['files'], [])
+        # Host reconstruction retains read evidence without replaying it.
+        enable_program_workflow(self.c, self.files)
+        self.assertEqual(self.c.context_provider(self.root)['source_inspections'], context['source_inspections'])
+        self.files.write('app.py', 'print("changed")')
+        self.assertEqual(self.c.context_provider(self.root)['host_acceptance']['status'], 'pending')
+        program = self.c.program_delivery.program
+        self.assertNotIn('app.py', program.current_reads(self.root, source_snapshot(self.files.root)[0]))
+        # Retain other current reads after an edit invalidates the failed snapshot.
+        self.assertEqual([r['path'] for r in self.c.context_provider(self.root)['source_inspections']['files']], ['large.py'])
+        await self.c._tool(self.root, 'read_file', {'path': 'app.py'})
+        current = {r['path']: r for r in self.c.context_provider(self.root)['source_inspections']['files']}
+        self.assertEqual(current['app.py']['content'], 'print("changed")')
+
     async def test_failure_cache_survives_resume_and_contract_cannot_change(self):
         await self.gate.evaluate()
         self.c.request_pause()

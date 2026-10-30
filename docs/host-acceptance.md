@@ -80,9 +80,58 @@ deliberately inadequate passing review, and proves final completion is blocked.
 The corresponding corrected program completes through the same path. Run it with
 `AAWF_DOCKER_TESTS=1 python -m unittest tests.test_host_acceptance_docker` (set the
 environment variable separately in PowerShell). No model/API requests are used.
-Live model-driven repair following a host-check failure is still unvalidated.
+Successful live model-driven completion following a host-check failure is still unvalidated.
 
 October 28 verification: the full offline suite ran 353 tests successfully with
 15 opt-in skips. The new Docker test was also enabled and passed separately,
 covering defective and corrected programs. GUI continuation, CLI option parsing
 and JavaScript syntax were checked without API calls.
+
+## Controlled live repair — October 30, 2026
+
+A free scripted setup deliberately approved a fixture with an invalid-UTF-8
+traceback; ordinary host completion checks rejected it. This is a seeded recovery
+control, not a new measured model false approval or a fresh multi-worker build.
+
+The first live lead spent $0.098631 rereading unchanged files without editing.
+The loop guard paused the run. After adding retained source reads to failed-check
+context, one explicit continuation fixed the CLI but stalled again before adding
+regression tests, updating the README or obtaining fresh independent verification.
+The two live segments used 27 API calls and $0.2274465 cumulatively under a $0.50
+cap, with no uncertain charges or overrun. The run remains paused, not completed.
+
+Separate API-free Docker assessment confirms the changed CLI passes the behavior
+profile and the original single smoke test. Missing tests/docs/review still prevent
+calling this successful recovery. Source, failure history and usage are retained.
+
+Inspection exposed a lifecycle gap in the first context change: retained source
+disappeared when an edit invalidated the failed host result. The final implementation
+retains up to 8,000 UTF-8 bytes of complete, already-read source for the lead throughout
+program work. It uses actual read events, omits stale or oversized file content,
+and never imports another agent's reads. Fresh reviewers still see only their own
+reads. This is advisory memory; permissions, checks and the loop stop remain intact.
+The final lifecycle change has local regression coverage but no further live trial.
+It may reduce rereading; the evidence does not establish it solves looping generally.
+Final offline validation ran 355 tests successfully with 15 opt-in skips. The
+post-run Docker assessment executed separately without API calls.
+
+### Reproduce the control
+
+From a source checkout with Docker ready, prepare the free scripted failure:
+
+```text
+python examples/host_acceptance_repair.py --output runs/my-repair-control
+```
+
+Inspect its report before explicitly starting paid repair:
+
+```text
+python examples/host_acceptance_repair.py --output runs/my-repair-control --live
+```
+
+The trial uses your configured model/prices, low reasoning effort, and a $0.50
+cumulative API cap. No automatic paid rerun occurs. If it stops cleanly, inspect
+the reason before choosing one explicit `--live --continue-live` continuation;
+that retains the same cap, task, source and accounting. The runner refuses repeated
+paid invocations and refuses to overwrite an existing setup directory. This
+example imports the repository's trusted test fixture; run it from the full checkout.

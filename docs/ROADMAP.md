@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated October 28, 2026. This consolidates the open work in the detailed TODO,
+Updated October 30, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -81,6 +81,16 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   separately. [Usage and limits](host-acceptance.md).
 - [ ] Validate one live model-driven repair following a host acceptance failure;
   the offline rejection/repair proof does not establish autonomous recovery.
+- [x] **October 30, 2026 — Controlled live repair assessed:** scripted false approval
+  was blocked; the live lead repaired the CLI after one explicit continuation, but
+  repeated reads stopped it before new tests, README changes and fresh verification.
+  Independent Docker checks pass on the saved repair; the run remains paused.
+  Two live segments cost $0.2274465 total under a $0.50 cap. The success item above
+  stays open. [Evidence and reproduction](host-acceptance.md#controlled-live-repair--october-30-2026).
+- [x] **October 30, 2026 — Lead read memory implemented:** retain bounded exact
+  already-read current source across the short history window and throughout edits,
+  with per-agent provenance, stale-byte invalidation and verifier isolation.
+  The final lifecycle-wide change is locally tested; its live effectiveness remains open.
 - [ ] Add host-owned acceptance profiles for other concrete programming contracts.
   Arbitrary uploaded checks, generic automatic check generation and a check editor
   are not implemented by the first Log report CLI profile.
@@ -205,8 +215,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
    Keep those quality items open; do not keep spending on the same SQLite task.
 2. The fixed two-worker log-report trial established useful contributions but exposed
    another false approval. Host-owned completion checks are now implemented and
-   validated offline. Next, validate a bounded agent-driven repair with this gate.
-   Keep autonomous
+   validated offline. The controlled live repair made a correct source edit but
+   stalled before tests/docs/review. Next, validate the final read-memory change
+   using the saved partial repair under an explicit bounded allowance; preserve
+   existing work and costs. Keep autonomous
    delegation and peer-to-peer coordination as separate unfinished validations.
 3. Add per-role model selection or the next needed package/tool capability once
    the coordination path is repeatable enough to evaluate the change.
