@@ -62,8 +62,11 @@ and the real Docker false-approval regression pass. A controlled live repair fix
 the CLI but paused on repeated reads before tests/docs/fresh review; recovery
 success remains open. The lead now retains bounded exact current-source reads
 throughout program work, including after edits invalidate old host results.
-The final lifecycle-wide context change is locally tested, not live-validated.
-Next: a bounded follow-up on the saved partial repair. See [host acceptance](host-acceptance.md),
+With the final lifecycle-wide context change, a saved-run continuation added
+tests and corrected the README after a live reviewer rejected stale documentation.
+Independent behavior and regression mutation checks pass. The run paused at
+remaining budget headroom before fresh final review/completion. Next: finish
+that saved candidate after approval of additional headroom. See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all
 remaining commitments and optional research directions.

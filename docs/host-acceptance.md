@@ -135,3 +135,24 @@ the reason before choosing one explicit `--live --continue-live` continuation;
 that retains the same cap, task, source and accounting. The runner refuses repeated
 paid invocations and refuses to overwrite an existing setup directory. This
 example imports the repository's trusted test fixture; run it from the full checkout.
+
+## Saved repair continuation — November 2, 2026
+
+The saved run was resumed using the final source-read memory implementation,
+without resetting its task, source or accounting. The lead added subprocess tests
+and revised error handling. A fresh live reviewer rejected the candidate because
+the README still contained the old bug note; the lead then corrected it, reran
+the suite and published a new manifest. The next request could not fit remaining
+token/cost headroom, and the controller paused cleanly.
+
+This segment cost $0.203271 across 20 calls. Cumulative usage is $0.4307175 across
+47 live calls, below the $0.50 cap, with no uncertain charges or overrun. Separate
+Docker assessment passes all five saved tests and the behavior profile. Restoring
+the original Unicode defect in a disposable copy makes the new regression fail.
+The corrected README is saved, but fresh review of that final candidate and
+completion-time host acceptance remain pending. A $0.75 total cap was proposed
+for owner approval before further execution.
+
+This establishes useful progress through an actual failed review with retained
+reads in one control. It does not yet establish successful end-to-end recovery
+or prove that retained reads prevent loops generally.

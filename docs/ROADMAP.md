@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated October 30, 2026. This consolidates the open work in the detailed TODO,
+Updated November 2, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -91,6 +91,12 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   already-read current source across the short history window and throughout edits,
   with per-agent provenance, stale-byte invalidation and verifier isolation.
   The final lifecycle-wide change is locally tested; its live effectiveness remains open.
+- [x] **November 2, 2026 — Saved repair progressed with retained reads:** the lead
+  added regression tests; a fresh verifier caught the stale README; the lead fixed
+  it and published a changed manifest. Docker behavior and mutation checks pass.
+  The next request exceeded remaining token/cost headroom, so the run paused at
+  $0.4307175 cumulatively. Fresh final review/completion remain open; a $0.75 total
+  cap was proposed for owner approval. [Evidence](host-acceptance.md#saved-repair-continuation--november-2-2026).
 - [ ] Add host-owned acceptance profiles for other concrete programming contracts.
   Arbitrary uploaded checks, generic automatic check generation and a check editor
   are not implemented by the first Log report CLI profile.
@@ -216,9 +222,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 2. The fixed two-worker log-report trial established useful contributions but exposed
    another false approval. Host-owned completion checks are now implemented and
    validated offline. The controlled live repair made a correct source edit but
-   stalled before tests/docs/review. Next, validate the final read-memory change
-   using the saved partial repair under an explicit bounded allowance; preserve
-   existing work and costs. Keep autonomous
+   stalled before tests/docs/review. The November 2 continuation added tests and
+   corrected documentation after a real review rejection, but paused at its
+   remaining budget boundary. Next, obtain fresh review and final host acceptance
+   on the saved candidate after approval of additional headroom. Keep autonomous
    delegation and peer-to-peer coordination as separate unfinished validations.
 3. Add per-role model selection or the next needed package/tool capability once
    the coordination path is repeatable enough to evaluate the change.
