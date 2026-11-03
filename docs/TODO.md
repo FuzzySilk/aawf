@@ -29,6 +29,12 @@ checked; broad reliability and accepted two-worker integration remain open.
 Existing accepted notes were reused, so the new typed repair function still
 needs direct live coverage. See [final outcome](host-acceptance.md#completed-repair--november-3-2026).
 
+The next two-worker control now has a reproducible CLI runner, a free Docker
+preflight with one correct and three defective fixtures, and a contribution report
+checking actual worker writes, tested bytes, handoffs and exact final retention.
+All four control expectations passed with no API requests. New live team success
+is pending. See [the runner](log-report-team.md#reproducible-command-line-trial--november-3-2026).
+
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
 dashboard and source export, disposable Python execution, independent review,
@@ -61,7 +67,7 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 364 tests
+failure, not proof of general reliability. The offline suite covers 369 tests
 (15 opt-in skips in the latest run; the new host-acceptance Docker regression also
 passed separately).
 Claim-local reviewer evidence and reusable synthetic citation controls are now
@@ -86,16 +92,15 @@ Optional host-owned executable acceptance now gates ordinary coding-run completi
 starting with the Log report CLI profile. Results bind source, check hash and Python
 environment; failed checks cannot be overridden by model approval. Offline tests
 and the real Docker false-approval regression pass. A controlled live repair fixed
-the CLI but paused on repeated reads before tests/docs/fresh review; recovery
-success remains open. The lead now retains bounded exact current-source reads
+the CLI but paused on repeated reads before tests/docs/fresh review. The lead now retains bounded exact current-source reads
 throughout program work, including after edits invalidate old host results.
 With the final lifecycle-wide context change, a saved-run continuation added
 tests and corrected the README after a live reviewer rejected stale documentation.
 Independent behavior and regression mutation checks pass. An approved continuation
 accepted repair notes and reached favorable fresh-review evidence, but paused at
-reservation headroom before the formal verdict and final completion. Next: reduce
-repair-note submission errors and improve context/budget efficiency locally before
-another paid continuation. See [host acceptance](host-acceptance.md),
+reservation headroom before the formal verdict and final completion. A later
+approved continuation completed both review and host acceptance, as recorded above.
+Next: an accepted two-worker integration with the new guarded runner. See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all
 remaining commitments and the early swarm and later scaling research tracks.

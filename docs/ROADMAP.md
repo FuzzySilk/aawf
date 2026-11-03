@@ -114,6 +114,12 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   CLI. Framework completion/model approval occurred, but independent acceptance
   caught an invalid-UTF-8 error-path defect. Broad success above stays open.
   [Task, evidence and limits](log-report-team.md#validation-outcome--october-28-2026).
+- [x] **November 3, 2026 — Reproducible two-worker control prepared:** added a
+  one-run CLI with free Docker preflight, immutable environment/check binding,
+  independent post-run grading and factual worker contribution reporting. The
+  correct fixture passes; three defective fixtures with passing weak suites are
+  rejected by host checks. This completes preparation, not a successful live team
+  result. [Usage and measurement limits](log-report-team.md#reproducible-command-line-trial--november-3-2026).
 - [ ] Improve targeted repair after failed reviews: fix every substantive requirement,
   preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
 - [x] **November 3, 2026 — Local repair submission and admission diagnostics:**

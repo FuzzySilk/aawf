@@ -47,6 +47,54 @@ The example specifies the exact JSON input/output contracts and error behavior.
 Download the saved source ZIP only after inspecting its run status and acceptance
 results; exports from paused runs can contain unfinished work.
 
+### Reproducible command-line trial — November 3, 2026
+
+The full source checkout now includes a guarded runner using the same request:
+
+```text
+python examples/log_report_team.py --output runs/my-team-control
+```
+
+This free preflight creates a new directory and exercises the host checks in
+Docker against a correct fixture and three deliberately defective fixtures:
+wrong physical line numbers, missing zero-count levels, and invalid-UTF-8
+tracebacks. Their deliberately weak producer suites pass; host checks must reject
+the three defects. Reference source is never copied into the agent workspace.
+
+After inspecting the preflight and choosing to spend up to the example's $1 cap:
+
+```text
+python examples/log_report_team.py --output runs/my-team-control --live
+```
+
+The runner requires the exact preflight request, check fingerprint and immutable
+Python environment. It starts from an empty program workspace, records a single-use
+marker before API calls, and refuses accidental repeat launches. No automatic
+paid retry or budget increase occurs. A paused run retains its normal checkpoint
+for explicit GUI/CLI continuation. Current model/prices come from your local `.env`;
+saved provider metadata excludes the key.
+
+After agents stop, `acceptance.json`, `acceptance.md` and `acceptance.html`
+separately report framework completion, model review, host completion checks,
+fresh Docker tests/behavior checks, worker contributions and reconciled cost.
+`trace-report.html` retains the ordinary per-agent report. A passing automated
+assessment also exports `log-report-verified.zip`; README commands and examples
+remain explicitly pending manual assessment, not silently approved by the export.
+
+Worker contribution checks require both distinct file assignments, completed
+workers, actual writes, host-observed handoff hashes and owned artifacts, plus
+successful worker tests on those exact bytes in the selected environment. All
+assigned worker files must survive unchanged in the integrated source for this
+conservative check to pass. Lead-only tests, stale tests, unexecuted claims and
+mere agent counts are insufficient. Legitimate lead revisions need separate
+inspection; this measure does not infer semantic attribution from edited code.
+
+Validation on November 3: the full offline suite ran **369 tests (354 passed,
+15 opt-in skips)**. All four Docker control expectations passed separately, with
+zero API requests. New regressions reject stale worker tests, wrong environments,
+lead-only test evidence, missing writes/handoffs, rewritten worker output and
+duplicated assignment coverage. A new live team result is still pending.
+
 ## Independent acceptance
 
 Before a live trial, validate separate host-authored checks against a known-correct
@@ -54,7 +102,9 @@ fixture and deliberately broken fixtures. Checks should cover parser validation,
 line diagnostics, zero-count levels, service ordering/filtering, CLI subprocesses,
 invalid UTF-8, missing files, empty stdout on errors and unchanged input bytes.
 Keep those checks outside agent inputs and execute them only in the isolated
-Docker sandbox after the team stops. Bind results to the exact source hash.
+Docker sandbox. The selected profile runs at final completion, and the runner
+repeats independent assessment after the team stops. Bind results to the exact
+source hash and immutable execution environment.
 
 Assess README examples separately. Framework completion, model approval, producer
 tests and independent acceptance are distinct results. One passing task is useful
@@ -84,4 +134,6 @@ rejected two broken fixtures with otherwise passing producer suites. This guards
 against vacuous grading but does not establish general correctness. No framework
 runtime changes were needed for this original trial. The subsequent
 [host acceptance gate](host-acceptance.md) now enforces those behavioral checks
-before ordinary completion when selected; its live agent-driven repair remains unvalidated.
+before ordinary completion when selected. A separate
+[controlled live repair has since completed](host-acceptance.md#completed-repair--november-3-2026);
+it does not change the original team's failed acceptance result.
