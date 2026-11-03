@@ -93,7 +93,7 @@ Validation on November 3: the full offline suite ran **369 tests (354 passed,
 15 opt-in skips)**. All four Docker control expectations passed separately, with
 zero API requests. New regressions reject stale worker tests, wrong environments,
 lead-only test evidence, missing writes/handoffs, rewritten worker output and
-duplicated assignment coverage. A new live team result is still pending.
+duplicated assignment coverage. The subsequent live outcome is recorded below.
 
 ## Independent acceptance
 
@@ -137,3 +137,38 @@ runtime changes were needed for this original trial. The subsequent
 before ordinary completion when selected. A separate
 [controlled live repair has since completed](host-acceptance.md#completed-repair--november-3-2026);
 it does not change the original team's failed acceptance result.
+
+## Fresh trial outcome — November 3, 2026
+
+The owner approved one fresh run with a $1 total cap. A lead, two implementation
+workers and one independent verifier completed the program in **48 live calls
+costing $0.55286025** (679,372 tokens), with no uncertain usage or budget overrun.
+Three rejected actions were retained/accounted: two ambiguous path requests and
+one artifact publication missing its type. No paid rerun or host source edit occurred.
+
+Both workers saved their assigned source/tests, executed successful focused suites
+and completed handoffs. The lead integrated the CLI, tests and README. Independent
+review and the configured host completion gate passed. Separate Docker assessment
+passed **15 generated tests** and the full behavior profile, including invalid UTF-8.
+The README's exact example/expected JSON, full-suite command and three focused
+test commands also passed in Docker. This demonstrates functional program acceptance.
+
+The conservative contribution metric nevertheless returned **false**: both worker
+implementation modules and the summary tests survived unchanged, but the lead
+rewrote `test_log_reader.py` after handoff. It retained six test methods while
+removing cases such as an empty message and numeric service input. Original
+worker tests did execute successfully on the handed-off bytes; the failing metric
+is final retention, not missing worker test execution.
+
+A separate disposable mutation changed the parser to coerce service values to
+strings. The final generated suite passed that invalid program, while the original
+worker suite and host behavior checks rejected it. The submitted program was
+unchanged throughout this assessment. Thus the rewrite lost demonstrable regression
+coverage; treating it as a harmless hash mismatch would hide useful evidence.
+
+The original automated acceptance report remains false. A separate readable
+assessment records functional success, useful worker implementations, README
+validation and the failed preservation check without rewriting the metric.
+This is one fixed team with lead-mediated communication, not swarm topology or
+autonomous delegation evidence. Next improve worker-test preservation locally;
+do not repeatedly spend on fresh trials without addressing that gap.

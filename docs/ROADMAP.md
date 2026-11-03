@@ -20,9 +20,11 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
 
 ## What comes next
 
-1. **Minimal reliable baseline:** the saved repair has now completed independent
-   review and host acceptance. Next establish a reproducible accepted two-worker
-   integration on the current path (section 1 and targeted section 2 items).
+1. **Minimal reliable baseline:** the saved repair completed independent review
+   and host acceptance. The fresh two-worker program also passed functional checks,
+   but integration rewrote one worker test file and lost regression coverage.
+   Next preserve/check worker regression coverage locally before another paid trial
+   (section 1 and targeted section 2 items); strict team acceptance remains open.
    Typed repair submission still needs direct live coverage; this continuation
    reused existing accepted notes. Earlier trials remain evidence, including failures.
 2. **Configurable organization:** separate work strategy, population, concurrency,
@@ -120,6 +122,15 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   correct fixture passes; three defective fixtures with passing weak suites are
   rejected by host checks. This completes preparation, not a successful live team
   result. [Usage and measurement limits](log-report-team.md#reproducible-command-line-trial--november-3-2026).
+- [x] **November 3, 2026 — Fresh two-worker trial assessed:** both workers delivered
+  tested modules; the four-agent run completed independent review and host acceptance.
+  All 15 generated tests, separate behavior checks and README commands passed.
+  Both implementation modules survived unchanged, but the lead rewrote one worker
+  test file. The original tests caught a deliberate service-type mutation that the
+  final suite missed. Strict all-file retention failed and stays failed; this is
+  functional success with a demonstrated test-preservation gap, not a full team
+  acceptance pass. Cost $0.55286025 / 48 calls, no uncertain usage or overrun.
+  [Outcome and evidence](log-report-team.md#fresh-trial-outcome--november-3-2026).
 - [ ] Improve targeted repair after failed reviews: fix every substantive requirement,
   preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
 - [x] **November 3, 2026 — Local repair submission and admission diagnostics:**
@@ -139,6 +150,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   monetary review headroom is currently advisory.
 - [ ] Strengthen worker completion evidence: actual deliverables and meaningful tests,
   rather than plausible handoff claims or file existence alone.
+  **Next local step:** preserve or rerun original tested worker regression suites
+  against integrated source; surface lost coverage before final review when the lead
+  edits/replaces tests. Keep intentional contract changes reviewable. The November 3
+  mutation demonstrates a real gap, not merely different file hashes.
 - [ ] Measure context reduction and reasoning settings across varied tasks, including
   the cost of additional reads. Demonstrate useful progress per dollar.
 - [ ] Retest the corrected single-agent programming path with a real model; the

@@ -32,8 +32,12 @@ needs direct live coverage. See [final outcome](host-acceptance.md#completed-rep
 The next two-worker control now has a reproducible CLI runner, a free Docker
 preflight with one correct and three defective fixtures, and a contribution report
 checking actual worker writes, tested bytes, handoffs and exact final retention.
-All four control expectations passed with no API requests. New live team success
-is pending. See [the runner](log-report-team.md#reproducible-command-line-trial--november-3-2026).
+All four control expectations passed with no API requests. A subsequent approved
+live run completed functional acceptance, but strict contribution retention failed
+after the lead rewrote worker tests and lost demonstrated regression coverage.
+Its 48 calls cost $0.55286025; 15 tests, independent host behavior and README
+commands passed. Next preserve/check original worker regressions locally. See
+[the outcome](log-report-team.md#fresh-trial-outcome--november-3-2026).
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -100,7 +104,9 @@ Independent behavior and regression mutation checks pass. An approved continuati
 accepted repair notes and reached favorable fresh-review evidence, but paused at
 reservation headroom before the formal verdict and final completion. A later
 approved continuation completed both review and host acceptance, as recorded above.
-Next: an accepted two-worker integration with the new guarded runner. See [host acceptance](host-acceptance.md),
+The new team trial passed functional checks but exposed test-coverage loss during
+integration. Next address that local preservation gap before more paid trials.
+See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all
 remaining commitments and the early swarm and later scaling research tracks.
