@@ -4,10 +4,63 @@ Updated November 3, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
-The owner's priority is a useful agent harness: agents coordinate, communicate,
-build things and finish problems economically. Single-versus-multi comparisons
-remain secondary diagnostics. Research tasks should not displace practical worker
-coordination indefinitely.
+AAWF is a reusable framework for running individual agents, coordinated teams,
+and communicating swarms on useful programming, research, writing and other tasks.
+It also provides controlled experiments to determine when different collaboration
+strategies improve quality, speed or cost. These are complementary core objectives.
+Reliability remains the immediate priority; small-swarm work begins after a finite
+successful coordination baseline, without waiting for every later feature.
+
+The owner approved this priority revision on November 3, 2026. All 65 pre-existing
+checklist items (22 completed, 43 open) are retained with their original status and
+wording. Original section numbers remain for traceability; new sections 1A, 2A and
+6A add the agreed work. Section numbers identify work areas, not a strict waterfall.
+See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and the
+[unaltered previous roadmap](ROADMAP-before-swarm-priorities-2026-11-03.md).
+
+## What comes next
+
+1. **Minimal reliable baseline:** reduce repair-note/context overhead locally,
+   finish the saved repair through fresh review and host acceptance, and establish
+   a reproducible accepted two-worker integration on the current path (section 1
+   and targeted section 2 items). Earlier trials remain evidence, including failures.
+2. **Configurable organization:** separate work strategy, population, concurrency,
+   topology and verification. Support a fixed-size peer-communicating team without
+   changing legacy fixed-mode behavior (section 1A).
+3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
+   work, then run small controlled comparisons; expand from 1 and 2 reasoning
+   agents toward 3, 5 and 8 only as evidence and budgets justify (section 2A).
+4. **Everyday harness improvements:** programming/research tools, model choices,
+   GUI, recovery and targeted modularization continue alongside swarm work when
+   they unblock useful workloads (sections 3–6 and staged section 8).
+5. **Stable integration:** define the task/result boundary early; implement and
+   validate external invocation once that boundary settles (section 6A).
+6. **Advanced research:** larger populations, adaptive policies and learned
+   scheduling follow trustworthy small-scale measurements (section 7).
+
+Useful peer messaging is a prerequisite for interpreting topology comparisons,
+not a requirement that must somehow be proven before implementing the controls.
+The initial baseline is a finite milestone, not completion of every reliability
+item. Brave, more languages/providers, remote hosting and GUI polish do not block
+the first swarm experiments. Existing product commitments remain in the backlog.
+
+## Compatibility and scope commitments
+
+Preserve existing single-agent, fixed-team and adaptive workflows, programming
+and research tools, GUI, exports, reports, budgets, verification, permissions,
+audit history and clean pause/continue. New swarm choices and presets are additive.
+Existing defaults and saved-run semantics remain valid; version new configuration
+and explicitly migrate only where necessary. Never reinterpret old experiments,
+reviews, budgets or communication policies as if they used new settings.
+
+Internal refactors must test existing workflows and saved-run continuation.
+Any unavoidable breaking change or removal needs explicit discussion with the owner.
+No feature is removed or declared obsolete by this document. New configuration,
+integration and swarm milestones below are planned, not already implemented.
+
+MOSAIC, MOSAIC DevSecOps and the Glass Bead Cognitive Laboratory remain separate,
+deferred projects. Future use of AAWF is possible through its integration contract;
+this roadmap does not authorize merging their cognitive-memory or laboratory designs.
 
 ## How progress is tracked
 
@@ -21,6 +74,13 @@ After each work session, update the relevant checkbox, date and evidence here.
 If a broad item needs several steps, add concrete milestones below it and keep
 the broad item open until its stated outcome is demonstrated. Do not count an
 unsuccessful quality trial as a successful capability validation.
+
+Dated milestone text records the state at that time. Later dated entries and the
+current status note below supersede its present-tense wording without erasing the
+historical account. As of November 3, the saved repair is paused at $0.69636825
+cumulatively under its approved $0.75 cap, with favorable reviewer evidence but no
+final verdict/completion. This planning revision spends no API credit and does
+not mark that run or the swarm experiments complete.
 
 ## Already working
 
@@ -68,6 +128,48 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   the cost of additional reads. Demonstrate useful progress per dollar.
 - [ ] Retest the corrected single-agent programming path with a real model; the
   instruction fix has automated coverage but the broader live comparison remains pending.
+
+## 1A. Configurable teams and swarm foundations — next core milestone
+
+**Added/elevated November 3, 2026.** A collaborative swarm uses direct messages
+between solving agents, shared findings and agent-selected collaboration. A
+coordinator can help, but is not the mandatory interpreter or relay for every
+exchange. The host controller still routes and audits messages, enforces policy
+and budgets, and bounds execution. Independent final verifiers remain isolated
+from persuasive solver messages; solver-to-solver critique is a different role.
+
+- [ ] **C1 — Independent configuration dimensions:** define versioned work-strategy,
+  population, concurrency, communication-topology and verification settings.
+  Represent decomposition, independent same-problem attempts and collaborative
+  same-problem exploration explicitly. Keep model/tool/resource settings separate.
+- [ ] **C2 — Fixed-size communicating populations:** allow host-selected reasoning
+  populations with direct peer messaging, separately counted coordinator and
+  verifier capacity, a concurrent reasoning-agent limit and a lifetime limit.
+  The adaptive benefit heuristic must not silently shrink a fixed experiment.
+  Hard budgets, permissions and capacity limits still apply; reject infeasible
+  settings or report an incomplete experiment rather than mislabel its population.
+- [ ] **C3 — Intentional exploration:** permit authorized agents to investigate
+  the same problem, with declared approaches/diversity settings, without treating
+  that overlap as accidental duplicate work. Retain duplicate-work safeguards for
+  ordinary delegation; independent validation is not a substitute for this mode.
+- [ ] **C4 — Communication policies across channels:** implement isolated,
+  coordinator-mediated and direct-peer conditions with consistent message,
+  broadcast, artifact and inherited-context visibility. Preserve shared public
+  inputs while preventing solver-result leakage in isolated conditions.
+  Bound communication volume and work lifetime; message arrival alone must not
+  keep a swarm alive indefinitely. Preserve stopping, cancellation and resume.
+- [ ] **C5 — Usable presets and compatibility:** add clear CLI/GUI presets for Solo,
+  Coordinated Team, Collaborative Swarm and Controlled Experiment over the same
+  underlying configuration. Preserve legacy single/fixed/adaptive behavior and
+  defaults, including historical fixed-mode peer restrictions on saved runs.
+  Keep strict verification as an identifiable existing profile; any more flexible
+  review policy is explicit, host-authorized and versioned under section 8.
+
+Current implementation has peer messaging, but legacy fixed mode disallows it;
+the five-agent default counts lifetime roles together. These milestones change
+available choices without pretending older runs exercised the new configuration.
+Only the interfaces needed for these capabilities should be extracted initially;
+the broader modularization commitment remains in section 6.
 
 ## 2. Better verification and acceptance
 
@@ -159,6 +261,55 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   invocation errors; offline checks do not establish a live reliability improvement.
 - [ ] Calibrate confidence against observed correctness and human assessment.
 
+## 2A. Useful small swarms and controlled experiments — early parallel track
+
+**Elevated November 3, 2026.** Start after a finite accepted execution baseline,
+not after every item in section 2. Confirm or reuse suitable existing evidence
+before paying for another baseline. Required evidence for meaningful performance
+comparisons: completed repair/final acceptance, useful integrated contributions
+from at least two workers on the current execution path, and an actual peer
+exchange incorporated into a result. Implementing/validating peer exchange itself
+belongs in this track and is not blocked by the comparison prerequisite.
+
+- [ ] **S1 — Useful peer collaboration:** record a finding sent directly from one
+  solver to another and trace its incorporation into saved work, a changed approach
+  or a diagnostic test. Do not count greetings, message volume or self-reported
+  usefulness alone as success. Preserve disagreement and evidence references.
+- [ ] **S2 — Reproducible experiment manifests:** record goal/inputs, work strategy,
+  requested and realized population, topology, model/reasoning settings, tools,
+  budgets, verification/synthesis policy and acceptance criteria. Preserve these
+  settings on continuation and separate incomplete runs from completed experiments.
+- [ ] **S3 — Actual population and concurrency accounting:** separately report
+  reasoning workers, coordinators, synthesizers and verifiers; distinguish created,
+  runnable/waiting, in-flight model/tool activity and lifetime counts. Measure
+  overlap over time, not merely the total number of agent records.
+- [ ] **S4 — Small controlled comparison:** begin with one-agent and two-agent
+  same-problem cases, then introduce isolated, coordinator-mediated and peer
+  communication conditions. Hold model, tools, inputs and external acceptance
+  comparable; account for synthesis and review costs across all conditions.
+  Declare equal-total-resource and equal-per-agent-resource experiments separately.
+- [ ] **S5 — Representative task families:** curate reasoning problems, debugging
+  with hidden causes, evidence-based research synthesis and component programming.
+  Keep decomposition results distinct from same-problem exploration. Begin with
+  tasks whose scoring is trustworthy; research-quality limitations stay visible.
+- [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
+  completion/failure, wall time, tokens, dollars, coordination/review overhead,
+  message volume, duplication and contribution provenance. Log message receipt
+  and subsequent use; distinguish observed influence from causal claims supported
+  by controlled comparisons. Track premature convergence and useful dissent.
+- [ ] **S7 — Progressive small-population validation:** expand from 1 and 2 toward
+  3, 5 and 8 reasoning agents with repeats and uncertainty reporting as resources
+  permit. The full population/topology matrix is a target, not an automatic paid
+  batch. Record marginal benefit and failures; do not presume more agents help.
+- [ ] **S8 — Adaptive recruitment comparison:** after fixed populations are
+  understood, compare adaptive spawning/retirement against controlled fixed sizes.
+  Retain deterministic host authority; report realized membership and cost instead
+  of attributing benefits to requested agent counts that were never reached.
+
+Peer collaboration is a core practical harness capability as well as a research
+variable. Swarm experiments share execution, tools, persistence and reporting with
+ordinary tasks. A separate generalized cognitive laboratory is not required.
+
 ## 3. Broader useful tools and task types
 
 - [ ] Validate optional Brave Search with a real configured key. URL reading already
@@ -203,7 +354,34 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 - [ ] Preserve autonomy, provider independence, permissions, verifier isolation,
   budgets, audit records and continuation compatibility. Validate saved-run resumes.
 
-## 7. Evaluation and original research goals — secondary to harness usefulness
+## 6A. Stable integration interface — future callers can use AAWF
+
+**Added November 3, 2026.** Define the boundary early alongside configuration;
+implement it once core task/result semantics settle. The harness remains useful
+on its own through the CLI and GUI. An integration interface does not imply
+remote multi-user hosting or merge a caller's internal responsibilities into AAWF.
+
+- [ ] **I1 — Versioned task/result contract:** specify goal, selected inputs,
+  capabilities/permissions, resource limits, organization and acceptance policy;
+  return explicit completion/paused/failed status, outputs, artifacts, review and
+  acceptance evidence, usage and unresolved issues. Define compatibility rules.
+- [ ] **I2 — External lifecycle controls:** support submission, status/events,
+  pause/resume with cumulative limits, cancellation and artifact retrieval.
+  Define request identity and retry semantics to avoid duplicate runs/side effects.
+- [ ] **I3 — Authority and isolation:** callers cannot grant permissions or budgets
+  beyond their host authorization. Keep credentials private, separate run workspaces
+  and preserve verification boundaries, accounting and audit records across callers.
+- [ ] **I4 — Integration validation:** exercise a small local caller through success,
+  pause/continue, cancellation and failure, and demonstrate programmatic retrieval
+  of reports/artifacts. Future MOSAIC/other callers use this contract only after
+  their own design approval; no such integration is implemented or approved here.
+
+## 7. Evaluation and advanced swarm research — supported by early experiments
+
+The original evaluation commitments below remain open. Their small-swarm,
+communication and baseline work begins in section 2A. Larger studies and learned
+scheduling follow reliable measurements; they are not prerequisites for a useful
+programming/research harness or direct peer collaboration.
 
 - [ ] Build a substantial realistic coding/investigation/research task set with
   independent expected results and reproducible settings.
@@ -216,7 +394,20 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   held-out tasks. It remains advisory to deterministic host permissions and limits.
 - [ ] Investigate semantic duplicate-work detection and distributed execution.
 
-## 8. Later: flexible general-purpose harness — owner-requested direction
+- [ ] **Advanced scale:** investigate 16 and 32 concurrent reasoning agents only
+  after smaller configurations justify the expense. Measure routing/context
+  bottlenecks, duplication, saturation and marginal benefit; extract scheduler or
+  coordination modules as needed. Higher limits alone do not establish scaling.
+- [ ] **Selective communication policies:** evaluate relevant-peer discovery,
+  groups, targeted sharing and bounded cross-group synthesis after the basic peer
+  mode. Compare against simpler policies before increasing orchestration complexity.
+
+## 8. Flexible general-purpose profile — staged, additive expansion
+
+The reusable harness is the project's current identity. This section retains the
+owner's additional request for a more flexible execution profile, not a deferral
+of all useful harness behavior. Stage it alongside ordinary use and swarm findings;
+preserve the strict profile, and explicitly select review/delegation policies.
 
 - [ ] Design an optional profile with configurable review/delegation requirements
   and host-granted tools for open-ended objectives. Allow a more flexible swarm
@@ -227,24 +418,19 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 
 ## Suggested sequence
 
-1. The bounded research trial is assessed: evidence selection worked in this trial,
-   checklist coverage worked, but semantic completeness and repair still failed.
-   Keep those quality items open; do not keep spending on the same SQLite task.
-2. The fixed two-worker log-report trial established useful contributions but exposed
-   another false approval. Host-owned completion checks are now implemented and
-   validated offline. The controlled live repair made a correct source edit but
-   stalled before tests/docs/review. The November 2 continuation added tests and
-   corrected documentation after a real review rejection, but paused at its
-   remaining budget boundary. The approved $0.75 continuation accepted repair notes
-   and reached favorable review evidence, then paused before the formal verdict.
-   Next, reduce repair-note errors and improve budget/context efficiency locally
-   before another paid continuation of the saved candidate. Keep autonomous
-   delegation and peer-to-peer coordination as separate unfinished validations.
-3. Add per-role model selection or the next needed package/tool capability once
-   the coordination path is repeatable enough to evaluate the change.
-4. Improve recovery/usability and undertake the runtime refactor in bounded stages.
-5. Explore the flexible harness profile; keep learned scheduling and large comparison
-   studies later unless evidence makes them the most useful next step.
+Use **What comes next** at the top as the current priority sequence. First address
+avoidable repair/context costs locally and complete the finite baseline. Then
+implement independent configuration and useful small swarms, with practical tools,
+models, usability and modularization proceeding where needed. Define integration
+early and implement against stable semantics; advance scaling and learned policies
+only when measurements support them. This replaces the previous ordering, which
+is preserved verbatim in the linked historical snapshot.
+
+The SQLite research quality gaps and all other unfinished work remain open.
+The saved log-report repair has executable evidence but still lacks formal final
+approval/completion. Neither is silently upgraded to a successful result by moving
+swarm work earlier. Select future trials for concrete questions and cost, rather
+than repeatedly funding the same incomplete task without addressing its bottleneck.
 
 Budget increases and new live batches remain explicit. Tests of a specific repair
 do not establish that the entire roadmap is complete.

@@ -1,6 +1,17 @@
 # AAWF roadmap
 
-Updated October 28, 2026. The priority is a useful, economical agent harness.
+Updated November 3, 2026. AAWF is a reusable harness for individual agents,
+coordinated teams and communicating swarms, with controlled experiments to learn
+which collaboration strategies improve useful work. After a finite reliable
+baseline, configurable organization and small peer-communicating swarms move
+earlier. Practical tools, models, GUI/recovery, modularization and the flexible
+profile remain committed. A stable integration contract is added for future callers.
+All 65 earlier roadmap items retain their original wording and status; see the
+[revision mapping](roadmap-revision-2026-11-03.md) and
+[historical roadmap](ROADMAP-before-swarm-priorities-2026-11-03.md).
+Existing functionality, defaults, saved-run semantics and evidence remain preserved.
+The roadmap's opening priority sequence governs current work; historical trial
+accounts below do not establish completed swarm capabilities.
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -71,7 +82,7 @@ repair-note submission errors and improve context/budget efficiency locally befo
 another paid continuation. See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all
-remaining commitments and optional research directions.
+remaining commitments and the early swarm and later scaling research tracks.
 The roadmap retains dated completed milestones, with implementation and live
 validation checked off separately; broader reliability goals remain open.
 Brave account validation is deferred until its optional key is configured.
