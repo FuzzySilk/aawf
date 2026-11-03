@@ -534,7 +534,8 @@ class Controller:
                     "complete_agent": self._complete, "report_blocker": self._block,
                     "wait": self._wait, "cancel_agent": self._cancel, "call_tool": self._tool,
                     "record_repairs": self._record_repairs, "assign_files": self._assign_files,
-                    "publish_program": self._publish_program, "complete_program": self._complete_program}
+                    "publish_program": self._publish_program, "complete_program": self._complete_program,
+                    "read_worker_test": self._read_worker_test, "review_test_change": self._review_test_change}
         if action not in handlers:
             raise ValueError(f"Unknown action: {action}")
         self.emit("ACTION_REQUESTED", {"action": action}, agent)
@@ -545,6 +546,16 @@ class Controller:
         if self.program_delivery is None:
             raise PolicyDenied('Program publication requires host-enabled Python program mode')
         return self.program_delivery.publish(agent, title, summary)
+
+    def _read_worker_test(self, agent, baseline_id, path, offset=0, limit=8000):
+        if not self.program_delivery:
+            raise PolicyDenied('Preserved worker tests require Python program mode')
+        return self.program_delivery.program.worker_regressions.read(agent, baseline_id, path, offset, limit)
+
+    def _review_test_change(self, agent, baseline_id, rationale, evidence):
+        if not self.program_delivery:
+            raise PolicyDenied('Worker test decisions require Python program mode')
+        return self.program_delivery.program.worker_regressions.review_change(agent, baseline_id, rationale, evidence)
 
     async def _complete_program(self, agent, artifact_id, summary):
         if self.program_delivery is None:
@@ -887,4 +898,10 @@ class Controller:
         finally:
             self._settle(reservation, 0, tool.cost)
         self.emit("TOOL_COMPLETED", {"tool": name, "result": result}, agent)
+        if (self.program_delivery and name == 'run_tests' and isinstance(result, dict)
+                and result.get('success') is True
+                and result.get('test_selection') == {'start_directory': '.', 'pattern': 'test*.py'}
+                and (agent.id == self.root_id or agent.role == 'verifier')
+                and agent.id in self.program_delivery.program.state(agent)[2]):
+            await self.program_delivery.program.worker_regressions.evaluate(agent)
         return result

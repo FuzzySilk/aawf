@@ -116,7 +116,8 @@ def http_error(exc):
 
 ACTION_NAMES = ("publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
                 "spawn_agent", "request_verification", "verification_report", "create_claim",
-                "resolve_claim", "call_tool", "wait", "cancel_agent", "complete_agent", "report_blocker", "record_repairs")
+                "resolve_claim", "call_tool", "wait", "cancel_agent", "complete_agent", "report_blocker", "record_repairs",
+                "read_worker_test", "review_test_change")
 
 # Arbitrary tool arguments/artifact JSON cannot use an open-ended object in OpenAI's
 # strict schema subset (every object requires additionalProperties=false). Encode
@@ -326,6 +327,16 @@ manifest IDs or review findings require fresh matching notes; old notes cannot p
 a revision. Request a fresh verifier only after all items have notes. Inspect
 review_planning before delegation: preserve review/revision slots and budget, use
 existing workers or work directly when tight; never inflate budgets or claim tests.
+read_worker_test: baseline_id, path, optional offset (character offset, default 0),
+limit (1..16000, default 8000). Lead/assigned verifier can inspect exact preserved
+worker test code from host_workflow.worker_regressions. Follow next_offset until
+all original code is read when evaluating an intentional test correction.
+review_test_change: baseline_id, rationale, evidence (your own artifact IDs).
+Only an assigned verifier may use this after independently running failing
+preserved tests, reading all original and current source, running the current full
+suite and independent assertions. Explain why the OLD expectation is invalid under
+the UNCHANGED task contract. Never use it to excuse a real regression. It records
+an explicit test decision, not a passing verdict; verification_report is still required.
 verification_report: verdict (passed|failed|unresolved), findings (list of strings), evidence (nonempty list of artifact IDs), confidence (0..1). Only assigned verifiers may use this. Publish your independent evidence first, then include its actual returned ID in evidence; merely publishing it without citing it does not satisfy the check. Do not invent IDs or cite only the candidate.
 For tasks with validation_requirements, verification_report also needs criterion_checks:
 a list with one entry for EVERY host requirement ID. Each entry has exactly
@@ -482,6 +493,10 @@ class OpenAIProvider:
         general_schema['properties']['action']['enum'].remove('verification_report')
         if 'record_repairs' in general_schema['properties']['action']['enum']:
             general_schema['properties']['action']['enum'].remove('record_repairs')
+        if not verifier or workflow.get('mode') != 'python_program':
+            general_schema['properties']['action']['enum'].remove('review_test_change')
+        if not (program_lead or (verifier and workflow.get('mode') == 'python_program')):
+            general_schema['properties']['action']['enum'].remove('read_worker_test')
         functions.append({"type": "function", "name": "aawf_action", "description": "Perform other AAWF actions: publish artifacts, delegate or complete. Use dedicated functions when advertised.",
                           "strict": True, "parameters": general_schema})
         payload.update(tools=functions, parallel_tool_calls=False, tool_choice="required")

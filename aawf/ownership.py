@@ -125,6 +125,8 @@ class FileOwnership:
         for path in paths:
             target = self.workspace.path(path)
             hashes[path] = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() else None
+        if self.c.program_delivery:
+            self.c.program_delivery.program.worker_regressions.capture(agent, hashes)
         # Completion and transfers are synchronous: no other model action can
         # interleave between this handoff and marking the producer completed.
         parent = self.c.agents[agent.parent_id]

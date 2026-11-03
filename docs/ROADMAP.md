@@ -23,8 +23,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
 1. **Minimal reliable baseline:** the saved repair completed independent review
    and host acceptance. The fresh two-worker program also passed functional checks,
    but integration rewrote one worker test file and lost regression coverage.
-   Next preserve/check worker regression coverage locally before another paid trial
-   (section 1 and targeted section 2 items); strict team acceptance remains open.
+   Original tested worker suites are now preserved and independently rerun locally.
+   Next validate this guard in one bounded live team trial before moving to
+   configurable organization; strict team acceptance remains open.
    Typed repair submission still needs direct live coverage; this continuation
    reused existing accepted notes. Earlier trials remain evidence, including failures.
 2. **Configurable organization:** separate work strategy, population, concurrency,
@@ -108,6 +109,14 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 
 ## 1. Reliable coordination and completion — immediate priority
 
+- [x] **November 3, 2026 — Worker regression preservation implemented:** eligible
+  tested handoffs retain immutable original suites; producer and verifier rerun
+  them against integrated source in Docker. Failing suites require repair or an
+  explicit independent test-expectation decision, followed by ordinary review.
+  Offline suite: 382 tests, 16 opt-in skips; the separate real Docker regression
+  catches a defect missed by rewritten tests and accepts the repaired program.
+  No API calls. Historical results remain unchanged; live effectiveness and
+  broader reliability remain open. [Behavior and limits](worker-regressions.md).
 - [ ] Repeat varied realistic tasks that need useful worker contributions, integration,
   synthesis and independent verification. Measure actual completion and saved output,
   not just agent counts. Include direct-work, parallel-work and failed-review repair cases.

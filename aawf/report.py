@@ -61,6 +61,21 @@ def report_markdown(data):
                 '**Immutable image:** ' + runtime.get('image_id', 'Not recorded'),
                 'Program execution was offline. This environment is retained on continuation; exported source does not bundle the Docker image.']
     from .research_report import saved_sources
+    regressions = [e.get('payload', {}).get('record', {}) for e in data.get('events', [])
+                   if e.get('event_type') == 'WORKER_REGRESSION_CHECKED']
+    decisions = [e.get('payload', {}).get('record', {}) for e in data.get('events', [])
+                 if e.get('event_type') == 'WORKER_TEST_CHANGE_REVIEWED']
+    if regressions:
+        out += ['## Preserved worker regressions',
+                'Original tested worker suites were rerun against integrated source in disposable sandboxes. '
+                'Producer and verifier executions are separate; a pass is not proof of complete coverage.']
+        for check in regressions:
+            if check.get('status') != 'running':
+                out.append('- **' + check['status'] + '** · `' + check['baseline_id'] + '` · agent `' + check['agent_id']
+                           + '` · source `' + check['source_snapshot_sha256'] + '` · ' + check.get('diagnostic', ''))
+        for decision in decisions:
+            out += ['**Explicit independent test-change decision:** `' + decision['baseline_id'] + '`; not program approval.',
+                    readable(decision['rationale'])]
     acceptance_contract = saved_task.get('context', {}).get('host_acceptance')
     if acceptance_contract:
         checks = [e.get('payload', {}).get('record', {}) for e in data.get('events', [])

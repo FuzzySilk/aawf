@@ -490,6 +490,7 @@ execution. Use a fresh controller per task and a single writer per database.
 - `aawf/config.py`, `aawf/smoke.py`: literal `.env` configuration and bounded live probe
 - `aawf/store.py`: append-oriented SQLite state and events
 - `aawf/sandbox.py`: bounded Docker execution, source export and program acceptance
+- `aawf/worker_regressions.py`: [preserved worker tests and independent reruns](docs/worker-regressions.md)
 - `aawf/trace.py`, `aawf/viewer.html`: self-contained trace debugger
 - `aawf/benchmarks.py`, `aawf/evaluation.py`: fixtures, baselines, scoring
 - `tests/`: runtime, policy, persistence, accounting, adapter, and fixture checks

@@ -86,6 +86,10 @@ invented retroactively. See [validation and limits](repair-admission-2026-11-03.
 
 ## Recovery limits
 
+- Newly captured [worker regression baselines](worker-regressions.md) and their
+  actor/source/environment-bound results survive clean continuation. Unchanged
+  completed checks can be reused; interrupted checks need another execution.
+  Old handoffs without baselines are not automatically backfilled or regraded.
 - Checkpoints are written after orderly stop and settled accounting, not after
   every instruction. Unclean process crashes with an unknown action outcome are
   refused. Files and traces remain available for investigation.

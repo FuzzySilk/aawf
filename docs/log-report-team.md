@@ -170,5 +170,11 @@ The original automated acceptance report remains false. A separate readable
 assessment records functional success, useful worker implementations, README
 validation and the failed preservation check without rewriting the metric.
 This is one fixed team with lead-mediated communication, not swarm topology or
-autonomous delegation evidence. Next improve worker-test preservation locally;
-do not repeatedly spend on fresh trials without addressing that gap.
+autonomous delegation evidence.
+
+The subsequent [worker regression guard](worker-regressions.md) now preserves
+eligible tested worker suites and reruns them against integrated source. Offline
+and real Docker controls pass, including the demonstrated coverage-loss failure.
+This does not change the original trial's failed strict retention result or prove
+that real agents will consistently preserve coverage; a bounded live validation
+remains next.

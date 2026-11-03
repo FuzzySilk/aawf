@@ -320,6 +320,8 @@ class ProgramWorkflow:
         self.progress = ProgramProgress(self)
         from .host_acceptance import HostAcceptance
         self.host_acceptance = HostAcceptance(self)
+        from .worker_regressions import WorkerRegressions
+        self.worker_regressions = WorkerRegressions(self)
 
     def latest_execution(self, agent, digest):
         for event in reversed(self.controller.store.events(self.controller.id)):
@@ -491,6 +493,13 @@ class ProgramWorkflow:
         if import_changes and agent.role in {'lead', 'verifier'}:
             next_step += ' Compare import_changes against ALL requested deliverables. Passing behavior tests does not prove that new saved tests or documentation updates were delivered; unchanged files were not updated. Do not rely on summary claims.'
         host_acceptance = self.host_acceptance.context()
+        regressions = self.worker_regressions.context(agent)
+        if agent.id == self.controller.root_id and tests and not active_workers:
+            regression_gate = self.worker_regressions.gate(agent, review_admission=True)
+            if regression_gate is not True:
+                next_step = regression_gate
+            elif any(r['execution'] and r['execution']['status'] == 'failed' for r in regressions.get('baselines', [])):
+                next_step += ' Preserved worker tests failed. Inspect worker_regressions and fix the defect, or seek explicit independent assessment of an invalid test expectation; do not silently remove coverage.'
         if agent.id == self.controller.root_id and host_acceptance['status'] == 'failed':
             next_step = host_acceptance['instruction'] + ' Failure: ' + host_acceptance['diagnostic']
             next_step += (' Your already-read CURRENT source is retained in source_inspections below. '
@@ -498,6 +507,7 @@ class ProgramWorkflow:
                           'Rereading unchanged files alone will not resolve this failure; reread only if needed content is omitted or has changed.')
         return {"mode": "python_program", "independent_verification_required": self.controller.task.require_verification,
                 'host_acceptance': host_acceptance,
+                'worker_regressions': regressions,
                 'import_changes': import_changes,
                 'execution_environment': self.controller.task.context.get('execution_environment'),
                 "files": list(files), "required_files": [] if is_worker else self.required_files,
@@ -600,6 +610,11 @@ class ProgramWorkflow:
             return "Save a README with usage instructions using write_file."
         if not tests:
             return "Use run_tests on the current saved files and fix failures before requesting review. No passing execution exists for this source snapshot."
+        root = self.controller.agents.get(self.controller.root_id)
+        if root:
+            regression_gate = self.worker_regressions.gate(root, review_admission=True)
+            if regression_gate is not True:
+                return regression_gate
         expected = self.controller.task.context.get('execution_environment')
         if expected is not None and any(a['content'].get('execution_environment') != expected
                                       for a in artifacts if isinstance(a.get('content'), dict)):
@@ -666,6 +681,9 @@ class ProgramWorkflow:
                 {'action': 'call_tool', 'arguments': {'name': 'read_file', 'arguments': {'path': unread[0]}}})
         if self.controller.task.validation_version and not self.independent_checks(agent, digest):
             add('independent_assertions', "Execute your own run_check assertions on the current source before passing; the producer's suite alone is insufficient. Design meaningful checks from the task requirements; only the lead may fix source.")
+        check = self.worker_regressions.gate(agent)
+        if check is not True:
+            add('worker_regressions', check)
         return blockers
 
     def review_readiness(self, agent, files, digest, tested_by, evidence):
@@ -686,6 +704,14 @@ class ProgramWorkflow:
             for artifact in artifacts:
                 if not any(r["artifact_id"] == artifact["id"] and r["verdict"] == "passed" and r["author"] in tested_by for r in reports):
                     return "The independent verifier must run_tests successfully on the current source before completion."
+                if not any(r['artifact_id'] == artifact['id'] and r['verdict'] == 'passed'
+                           and r['author'] in tested_by and r['author'] in self.controller.agents
+                           and self.worker_regressions.gate(self.controller.agents[r['author']]) is True for r in reports):
+                    return 'The independent verifier must check preserved worker tests on this source before completion.'
+        else:
+            check = self.worker_regressions.gate(self.controller.agents[self.controller.root_id])
+            if check is not True:
+                return check
         return True
 
 

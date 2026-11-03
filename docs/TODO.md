@@ -36,7 +36,13 @@ All four control expectations passed with no API requests. A subsequent approved
 live run completed functional acceptance, but strict contribution retention failed
 after the lead rewrote worker tests and lost demonstrated regression coverage.
 Its 48 calls cost $0.55286025; 15 tests, independent host behavior and README
-commands passed. Next preserve/check original worker regressions locally. See
+commands passed. Original worker regression preservation is now implemented and
+locally validated: the host stores eligible tested suites, reruns them separately
+for producer and verifier, and requires repair or an explicit independent test
+expectation decision before ordinary final review. A real Docker control caught
+a defect missed by rewritten tests and accepted the repaired program. No API
+calls were made for this change. Live effectiveness remains open; the original
+trial assessment is unchanged. See [the guard and limits](worker-regressions.md) and
 [the outcome](log-report-team.md#fresh-trial-outcome--november-3-2026).
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
@@ -71,9 +77,9 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 369 tests
-(15 opt-in skips in the latest run; the new host-acceptance Docker regression also
-passed separately).
+failure, not proof of general reliability. The offline suite covers 382 tests
+(16 opt-in skips in the latest run; the worker-regression Docker control passed
+separately).
 Claim-local reviewer evidence and reusable synthetic citation controls are now
 implemented. Two live controls produced correct approval/rejection; the negative
 case required the host to block a passed report inconsistent with an unsupported
@@ -105,7 +111,8 @@ accepted repair notes and reached favorable fresh-review evidence, but paused at
 reservation headroom before the formal verdict and final completion. A later
 approved continuation completed both review and host acceptance, as recorded above.
 The new team trial passed functional checks but exposed test-coverage loss during
-integration. Next address that local preservation gap before more paid trials.
+integration. The local preservation guard is complete; next validate its live
+behavior in one bounded trial before configurable organization work.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all
