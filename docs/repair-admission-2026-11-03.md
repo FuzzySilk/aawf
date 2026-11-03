@@ -54,8 +54,10 @@ reservations, no-charge admission failure and readable audit-backed pause reason
 Existing continuation, accounting, verifier-isolation and full repair-cycle tests
 remain part of the offline suite.
 
-No paid API call is made for this implementation. The saved live repair remains
-paused; favorable evidence is not a formal final verdict. Real-API acceptance of
+No paid API call was made for the implementation itself. A separately authorized
+later continuation completed the saved repair in three calls costing $0.03570975,
+including formal independent review and host acceptance. It reused accepted repair
+notes, so it did not call the new repair function. Real-API acceptance of
 the new dynamic schema, fewer rejected actions, and lower total task cost still
 need live validation. Dynamic schemas add request bytes and may add provider
 processing latency; this is not a demonstrated net token saving. Meaningful

@@ -181,3 +181,33 @@ paused with work and usage preserved; end-to-end recovery is still unfinished.
 Next, reduce repair-note errors and improve reservation/context efficiency locally
 before spending on another continuation. This trial does not establish general
 autonomous reliability.
+
+## Completed repair — November 3, 2026
+
+After local repair-protocol and admission-diagnostic improvements, the owner
+approved raising the saved run's cumulative cap to $1. The next continuation
+made only three live calls: the lead waited, the existing independent reviewer
+submitted its formal passing report, and the lead called `complete_program`.
+The configured host-owned Log report checks then passed on the reviewed source.
+The framework recorded verified completion. No actions were rejected in this segment.
+
+This segment cost **$0.03570975**; total live usage was **$0.732078 across 71 calls
+and 914,229 tokens**, with no uncertain usage or overrun. The initial scripted
+fixture calls are not counted as live calls. The $1 cap provided reservation
+headroom; the total actual charge finished below $0.75. Reservations are not bills.
+
+Separate API-free Docker assessment passed all five generated tests and the
+host behavior profile. Reintroducing the original Unicode error in a disposable
+copy made the regression suite fail. The README reflects the repaired behavior.
+The final source hash is unchanged from the previously assessed candidate;
+this continuation submitted the missing decisions rather than rewriting code.
+Prior failures, reviews, source history and charges remain in the audit chain.
+
+This completes **one controlled model-driven repair after host rejection**, across
+multiple explicitly authorized continuations and framework improvements. The host
+did not edit the submitted program. It is not proof of efficient unattended
+recovery or arbitrary-task correctness, and it does not retroactively pass the
+earlier separate two-worker trial. Accepted repair notes already existed, so this
+segment did **not** exercise the new typed `aawf_record_repairs` function or prove
+that it reduces live errors. Next is accepted two-worker integration on the
+current path; new paid trials require their own bounded budget.

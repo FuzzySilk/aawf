@@ -21,6 +21,14 @@ is checked on the roadmap; live effectiveness and final repair completion remain
 open. No paid model calls were made for this change. See
 [implementation and offline validation](repair-admission-2026-11-03.md).
 
+Later November 3 validation: the saved controlled repair completed independent
+review and host acceptance in three more live calls costing $0.03570975, for
+$0.732078 total under an explicitly approved $1 cap. Separate Docker tests,
+behavior checks and mutation regression passed. The one-repair milestone is
+checked; broad reliability and accepted two-worker integration remain open.
+Existing accepted notes were reused, so the new typed repair function still
+needs direct live coverage. See [final outcome](host-acceptance.md#completed-repair--november-3-2026).
+
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
 dashboard and source export, disposable Python execution, independent review,

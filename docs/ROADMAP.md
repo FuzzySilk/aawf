@@ -11,19 +11,20 @@ strategies improve quality, speed or cost. These are complementary core objectiv
 Reliability remains the immediate priority; small-swarm work begins after a finite
 successful coordination baseline, without waiting for every later feature.
 
-The owner approved this priority revision on November 3, 2026. All 65 pre-existing
-checklist items (22 completed, 43 open) are retained with their original status and
-wording. Original section numbers remain for traceability; new sections 1A, 2A and
+The owner approved this priority revision on November 3, 2026. The revision retained
+all 65 pre-existing checklist items (then 22 completed, 43 open); subsequent dated
+milestones update progress below. Original section numbers remain for traceability; new sections 1A, 2A and
 6A add the agreed work. Section numbers identify work areas, not a strict waterfall.
 See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and the
 [unaltered previous roadmap](ROADMAP-before-swarm-priorities-2026-11-03.md).
 
 ## What comes next
 
-1. **Minimal reliable baseline:** validate the local repair-note/admission improvements,
-   finish the saved repair through fresh review and host acceptance, and establish
-   a reproducible accepted two-worker integration on the current path (section 1
-   and targeted section 2 items). Earlier trials remain evidence, including failures.
+1. **Minimal reliable baseline:** the saved repair has now completed independent
+   review and host acceptance. Next establish a reproducible accepted two-worker
+   integration on the current path (section 1 and targeted section 2 items).
+   Typed repair submission still needs direct live coverage; this continuation
+   reused existing accepted notes. Earlier trials remain evidence, including failures.
 2. **Configurable organization:** separate work strategy, population, concurrency,
    topology and verification. Support a fixed-size peer-communicating team without
    changing legacy fixed-mode behavior (section 1A).
@@ -77,10 +78,11 @@ unsuccessful quality trial as a successful capability validation.
 
 Dated milestone text records the state at that time. Later dated entries and the
 current status note below supersede its present-tense wording without erasing the
-historical account. As of November 3, the saved repair is paused at $0.69636825
-cumulatively under its approved $0.75 cap, with favorable reviewer evidence but no
-final verdict/completion. This planning revision spends no API credit and does
-not mark that run or the swarm experiments complete.
+historical account. Later on November 3, the saved repair completed under the
+owner-approved $1 cumulative cap. Final usage was $0.732078 across 71 live calls;
+the last continuation added three calls and $0.03570975. Independent final review,
+host acceptance and separate Docker/mutation checks passed. This is one controlled
+repair success across explicit continuations, not completed swarm validation.
 
 ## Already working
 
@@ -122,8 +124,9 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   Typed repair functions now offer eligible choices, and admission failures expose
   requested/available tokens and cost, shortfalls and limiting accounts. Host checks
   remain authoritative. [Implementation and tests](repair-admission-2026-11-03.md).
-  Live reduction in rejected actions/cost and final completion remain unproven;
-  the live repair acceptance item in section 2 stays open.
+  Live reduction in rejected repair actions/cost remains unproven. The later
+  successful continuation in section 2 reused accepted notes and did not invoke
+  the new typed repair function.
 - [ ] Improve worker budget estimates and explain undersized child allocations.
   Reserve enough practical headroom for integration, tests, review and revisions.
 - [ ] Improve planning for lifetime agent slots across workers and repeated reviews;
@@ -191,8 +194,13 @@ the broader modularization commitment remains in section 6.
   routes enforce it even after model approval. First profile: Log report CLI.
   Offline suite: 353 tests (15 opt-in skips); the new real Docker regression passed
   separately. [Usage and limits](host-acceptance.md).
-- [ ] Validate one live model-driven repair following a host acceptance failure;
-  the offline rejection/repair proof does not establish autonomous recovery.
+- [x] **November 3, 2026 — One controlled live repair completed:** validate one
+  live model-driven repair following a host acceptance failure. The model repaired
+  source, tests and README across explicit continuations; final independent review
+  and host acceptance passed, as did separate Docker tests and a mutation check.
+  No host edits to the submitted program. This establishes one bounded recovery
+  example, not unattended recovery or broad reliability.
+  [Final outcome and limits](host-acceptance.md#completed-repair--november-3-2026).
 - [x] **October 30, 2026 — Controlled live repair assessed:** scripted false approval
   was blocked; the live lead repaired the CLI after one explicit continuation, but
   repeated reads stopped it before new tests, README changes and fresh verification.
@@ -433,9 +441,10 @@ only when measurements support them. This replaces the previous ordering, which
 is preserved verbatim in the linked historical snapshot.
 
 The SQLite research quality gaps and all other unfinished work remain open.
-The saved log-report repair has executable evidence but still lacks formal final
-approval/completion. Neither is silently upgraded to a successful result by moving
-swarm work earlier. Select future trials for concrete questions and cost, rather
+The saved log-report repair now has formal final approval/completion and executable
+acceptance evidence. The original two-worker integration's failed acceptance is
+still preserved; this separate repair control does not retroactively approve it.
+Select future trials for concrete questions and cost, rather
 than repeatedly funding the same incomplete task without addressing its bottleneck.
 
 Budget increases and new live batches remain explicit. Tests of a specific repair
