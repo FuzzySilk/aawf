@@ -6,12 +6,20 @@ which collaboration strategies improve useful work. After a finite reliable
 baseline, configurable organization and small peer-communicating swarms move
 earlier. Practical tools, models, GUI/recovery, modularization and the flexible
 profile remain committed. A stable integration contract is added for future callers.
-All 65 earlier roadmap items retain their original wording and status; see the
+The revision preserved all 65 earlier roadmap items and statuses; subsequent
+dated milestones now track further implementation. See the
 [revision mapping](roadmap-revision-2026-11-03.md) and
 [historical roadmap](ROADMAP-before-swarm-priorities-2026-11-03.md).
 Existing functionality, defaults, saved-run semantics and evidence remain preserved.
 The roadmap's opening priority sequence governs current work; historical trial
 accounts below do not establish completed swarm capabilities.
+
+November 3 implementation: typed repair submissions now offer host-known file and
+evidence choices, while budget admission failures expose requested/available
+tokens and dollars, shortfalls and limiting accounts. The implementation milestone
+is checked on the roadmap; live effectiveness and final repair completion remain
+open. No paid model calls were made for this change. See
+[implementation and offline validation](repair-admission-2026-11-03.md).
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -45,7 +53,7 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 355 tests
+failure, not proof of general reliability. The offline suite covers 364 tests
 (15 opt-in skips in the latest run; the new host-acceptance Docker regression also
 passed separately).
 Claim-local reviewer evidence and reusable synthetic citation controls are now

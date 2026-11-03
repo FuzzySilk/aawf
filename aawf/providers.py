@@ -10,6 +10,7 @@ from typing import Any, Protocol
 from .models import positive
 from .store import canonical
 from .review_protocol import review_schema, validate_review_shape
+from .repair_protocol import repair_schema, validate_repair_shape
 from .delivery import PROGRAM_ACTIONS, program_schema, validate_program_action
 
 
@@ -311,6 +312,8 @@ record_repairs: artifact_id (your current final program manifest), verification_
 (host_workflow.repair_checklist.verification_id), repairs (list of objects, each
 with exactly criterion_id, change_summary, files, evidence, tool_event_ids).
 Only the lead uses this in Python program mode after a failed/unresolved review.
+Use aawf_record_repairs when advertised; otherwise satisfy the missing checklist
+prerequisites first. Its choices come from the current host repair checklist.
 Address EVERY checklist item, including objective, tests and README. First fix the
 files, run the full suite on final bytes, publish NEW producer evidence describing
 actual changes/checks, and publish the final manifest. Then record all repair notes
@@ -452,6 +455,12 @@ class OpenAIProvider:
                         and workflow.get('mode') == 'python_program'
                         and workflow.get('completion_scope') == 'final_project')
         if program_lead:
+            repairs = repair_schema(context)
+            if repairs is not None:
+                functions.append({'type': 'function', 'name': 'aawf_record_repairs', 'strict': True,
+                                  'description': 'Record producer repair claims for the current rejected review. '
+                                      'Choose actual changes and evidence. Notes never approve the program; fresh independent review is required.',
+                                  'parameters': repairs})
             for action in PROGRAM_ACTIONS:
                 functions.append({'type': 'function', 'name': 'aawf_' + action, 'strict': True,
                                   'description': ('Publish the integrated program. Host assembles exact source metadata and real test evidence; does not approve or complete it.'
@@ -471,7 +480,9 @@ class OpenAIProvider:
         # Reviewers use their typed function; other roles have no review authority.
         # Keep host validation for forged/fallback calls and historical responses.
         general_schema['properties']['action']['enum'].remove('verification_report')
-        functions.append({"type": "function", "name": "aawf_action", "description": "Perform other AAWF actions: publish artifacts, record repairs, delegate or complete. Use dedicated functions when advertised.",
+        if 'record_repairs' in general_schema['properties']['action']['enum']:
+            general_schema['properties']['action']['enum'].remove('record_repairs')
+        functions.append({"type": "function", "name": "aawf_action", "description": "Perform other AAWF actions: publish artifacts, delegate or complete. Use dedicated functions when advertised.",
                           "strict": True, "parameters": general_schema})
         payload.update(tools=functions, parallel_tool_calls=False, tool_choice="required")
         history = context.get("recent_history") or []
@@ -486,6 +497,8 @@ class OpenAIProvider:
                 name, parameters = research_function, {'title':arguments['title'], **arguments['content']}
             elif action == 'verification_report' and verifier:
                 name, parameters = 'aawf_verification_report', arguments
+            elif action == 'record_repairs' and program_lead:
+                name, parameters = 'aawf_record_repairs', arguments
             elif action in PROGRAM_ACTIONS and program_lead:
                 name, parameters = 'aawf_' + action, arguments
             elif (action == 'call_tool' and 'aawf_' + str(arguments.get('name')) in
@@ -625,7 +638,7 @@ class OpenAIProvider:
             if len(functions) != 1 or texts:
                 reject("multiple_action_candidates")
             call = functions[0]
-            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", COMPLETE, *RESEARCH_FUNCTIONS, *RESEARCH_TOOLS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
+            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", "aawf_record_repairs", COMPLETE, *RESEARCH_FUNCTIONS, *RESEARCH_TOOLS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
                     or not isinstance(call.get("arguments"), str)):
                 reject("invalid_file_function")
             diag['native_function_name'] = call['name']  # Allowlisted name only; never arguments.
@@ -708,6 +721,13 @@ class OpenAIProvider:
             except ValueError as exc:
                 reject(str(exc))
             action = {'action': 'verification_report'}
+        elif functions and functions[0]['name'] == 'aawf_record_repairs':
+            args = decode(texts[0], 'function_arguments')
+            try:
+                validate_repair_shape(args)
+            except ValueError as exc:
+                reject(str(exc))
+            action = {'action': 'record_repairs'}
         elif functions and functions[0]["name"] != "aawf_action":
             name = functions[0]["name"].removeprefix("aawf_")
             parameters = decode(texts[0], "function_arguments")

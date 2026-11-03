@@ -20,7 +20,7 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
 
 ## What comes next
 
-1. **Minimal reliable baseline:** reduce repair-note/context overhead locally,
+1. **Minimal reliable baseline:** validate the local repair-note/admission improvements,
    finish the saved repair through fresh review and host acceptance, and establish
    a reproducible accepted two-worker integration on the current path (section 1
    and targeted section 2 items). Earlier trials remain evidence, including failures.
@@ -114,10 +114,16 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   [Task, evidence and limits](log-report-team.md#validation-outcome--october-28-2026).
 - [ ] Improve targeted repair after failed reviews: fix every substantive requirement,
   preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
-- [ ] Improve repair-note submission using actual changed-file choices and evidence
+- [x] **November 3, 2026 — Local repair submission and admission diagnostics:**
+  Improve repair-note submission using actual changed-file choices and evidence
   references; make reservation headroom visible before another paid continuation.
   The November 3 control spent four calls on rejected review/repair actions and
   paused before final verdict despite passing executable checks.
+  Typed repair functions now offer eligible choices, and admission failures expose
+  requested/available tokens and cost, shortfalls and limiting accounts. Host checks
+  remain authoritative. [Implementation and tests](repair-admission-2026-11-03.md).
+  Live reduction in rejected actions/cost and final completion remain unproven;
+  the live repair acceptance item in section 2 stays open.
 - [ ] Improve worker budget estimates and explain undersized child allocations.
   Reserve enough practical headroom for integration, tests, review and revisions.
 - [ ] Improve planning for lifetime agent slots across workers and repeated reviews;

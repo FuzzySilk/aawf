@@ -4,6 +4,44 @@ from aawf.models import Budget
 
 
 class BudgetTests(unittest.TestCase):
+    def test_admission_diagnostics_distinguish_limits_without_charging(self):
+        for tokens, cost, blocked in [(101, .5, ['tokens']), (50, 1.1, ['cost']), (101, 1.1, ['tokens', 'cost'])]:
+            ledger = Ledger(Budget(max_tokens=100, max_external_cost=1))
+            ledger.add('root')
+            before = ledger.totals('root')
+            with self.assertRaises(BudgetExceeded) as caught:
+                ledger.reserve('root', tokens, cost)
+            diag = caught.exception.diagnostics
+            self.assertEqual(diag['blocking_limits'], blocked)
+            self.assertEqual(diag['requested_tokens'], tokens)
+            self.assertEqual(diag['available_tokens'], 100)
+            self.assertEqual(diag['available_cost'], 1)
+            self.assertEqual(diag['token_shortfall'], max(0, tokens - 100))
+            self.assertAlmostEqual(diag['cost_shortfall'], max(0, cost - 1))
+            self.assertEqual(ledger.totals('root'), before)
+            self.assertEqual(ledger.accounts['root'].reserved_tokens, 0)
+            self.assertEqual(ledger.accounts['root'].reserved_cost, 0)
+            self.assertIn('not an additional charge', str(caught.exception))
+
+    def test_diagnostics_identify_child_and_shared_reservations(self):
+        ledger = Ledger(Budget(max_tokens=100, max_external_cost=1))
+        ledger.add('root')
+        ledger.add('child', 'root', tokens=40)
+        with self.assertRaises(BudgetExceeded) as caught:
+            ledger.reserve('child', 50, .1)
+        self.assertEqual([a['agent_id'] for a in caught.exception.diagnostics['limiting_accounts']], ['child'])
+        ledger.add('sibling', 'root')
+        reservation = ledger.reserve('sibling', 80, .8)
+        with self.assertRaises(BudgetExceeded) as caught:
+            ledger.reserve('child', 30, .3)
+        diag = caught.exception.diagnostics
+        self.assertEqual(diag['available_tokens'], 20)
+        self.assertEqual([a['agent_id'] for a in diag['limiting_accounts']], ['root'])
+        self.assertEqual(diag['limiting_accounts'][0]['reserved_tokens'], 80)
+        self.assertTrue(ledger.blocked_by_reservations('child', 30, .3))
+        ledger.settle(reservation, 10, .1)
+        ledger.reserve('child', 30, .3)
+
     def test_siblings_share_ancestor_reservations(self):
         ledger = Ledger(Budget(max_tokens=100, max_external_cost=1))
         ledger.add("root")

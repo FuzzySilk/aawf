@@ -68,6 +68,22 @@ does not automatically resume or spend API credits. Current .env provider/model
 settings are used on continuation; previously recorded charges remain unchanged.
 Dollar amounts are accounted estimates, not a reconciliation with provider invoices.
 
+### Explaining admission failures — November 3, 2026
+
+When a model request cannot fit, the agent summary and readable run report show
+its required token/dollar reservation, remaining headroom and shortfall. A
+`MODEL_BUDGET_BLOCKED` audit event also records the blocking limits and accounts,
+including already spent and in-flight reserved amounts. This helps distinguish
+an undersized child allocation, a shared ancestor limit and a prior overrun.
+
+These are conservative admission estimates, not billed usage or the price to
+finish the task. Token and dollar limits are independent; raising only one may
+leave the other blocking. No limits increase automatically. A request blocked
+only by unsettled concurrent calls still waits for settlement and retries
+admission without spending a model turn. Failed admission adds no usage charge.
+Old pause records retain their original wording; new diagnostics are not
+invented retroactively. See [validation and limits](repair-admission-2026-11-03.md).
+
 ## Recovery limits
 
 - Checkpoints are written after orderly stop and settled accounting, not after

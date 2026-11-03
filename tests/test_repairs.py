@@ -211,6 +211,45 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(PolicyDenied, 'Only the lead'):
             self.c._record_repairs(verifier, revised['id'], report['id'], self.notes(evidence))
 
+    async def test_native_repairs_preserve_host_authority_and_stale_snapshot_checks(self):
+        import copy
+        import json
+        from aawf.providers import OpenAIProvider
+        from tests.test_action_protocol import response
+        _, verifier, report = await self.reject()
+        revised, event, evidence = await self.revision()
+        provider = OpenAIProvider('fixture', 1, 1, api_key='test-only')
+        tools = provider._payload(self.c._context(self.root), 1024)['tools']
+        schema = next(t['parameters'] for t in tools if t['name'] == 'aawf_record_repairs')
+        self.assertEqual(schema['properties']['repairs']['items']['properties']['files']['items']['enum'], ['app.py'])
+        args = dict(artifact_id=revised['id'], verification_id=report['id'], repairs=self.notes(evidence, event))
+
+        def parse(value):
+            return provider._parse_response(response(output=[{'type': 'function_call',
+                'name': 'aawf_record_repairs', 'arguments': json.dumps(value)}]))
+
+        for field, value in [('files', ['README.md']), ('evidence', [revised['id']]),
+                             ('tool_event_ids', ['event_forged'])]:
+            forged = copy.deepcopy(args)
+            forged['repairs'][-1][field] = value
+            decision = parse(forged)  # Valid transport is not proof of authority.
+            with self.assertRaises(PolicyDenied):
+                await self.c.dispatch(self.root, decision.action, decision.arguments)
+            self.assertEqual(self.store.records(self.c.id, 'repair'), [])
+        decision = parse(args)
+        with self.assertRaisesRegex(PolicyDenied, 'Only the lead'):
+            await self.c.dispatch(verifier, decision.action, decision.arguments)
+        await self.c.dispatch(self.root, decision.action, decision.arguments)
+        self.assertFalse(self.c._verified(revised['id']))
+        count = len(self.store.records(self.c.id, 'repair'))
+        provider._payload({**self.c._context(self.root), 'recent_history': [
+            {'action': decision.action, 'arguments': decision.arguments, 'result': {'status': 'recorded'}}]}, 1024)
+        self.assertEqual(len(self.store.records(self.c.id, 'repair')), count)  # History is not execution.
+        self.files.write('README.md', 'New source after the schema was generated.\n')
+        with self.assertRaises(PolicyDenied):
+            await self.c.dispatch(self.root, decision.action, decision.arguments)
+        self.assertEqual(len(self.store.records(self.c.id, 'repair')), count)
+
     async def test_resume_retains_notes_and_rejection_with_no_replayed_tools(self):
         _, _, report = await self.reject()
         revised, event, evidence = await self.revision()

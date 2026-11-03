@@ -95,6 +95,8 @@ class RepairWorkflow:
             'instruction': 'Address EVERY failed/unverified item, including tests and documentation. '
                            'Publish the current manifest and producer evidence, then record_repairs for its ID. '
                            'Fill the template with concrete changes and actual returned evidence/event IDs. '
+                           'files means changes SINCE this rejected candidate, not earlier repairs. '
+                           'Choose from changed_files; use [] for checks/explanations with no file changes. '
                            'Notes are claims awaiting fresh independent review, never a passing verdict.'}
 
     def references(self, report, digest):
@@ -178,7 +180,10 @@ class RepairWorkflow:
                         or any(not isinstance(v, str) for v in values) or len(set(values)) != len(values)):
                     raise ValueError(f'{key} must be a list of unique strings')
             if changed is not None and not set(row['files']).issubset(changed):
-                raise PolicyDenied('Claimed changed files must actually differ from the rejected source')
+                raise PolicyDenied('Claimed changed files must actually differ from the rejected source. '
+                                   'Choose relevant repair_checklist.changed_files entries, measured since the latest '
+                                   'rejected candidate, not earlier repairs. Use files=[] for new checks or explanations '
+                                   'without file changes; describe them honestly and supply producer evidence.')
             if not row['evidence']:
                 raise PolicyDenied('Every repair needs producer evidence published after the rejected review')
             for ref in row['evidence']:

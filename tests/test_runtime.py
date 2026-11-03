@@ -166,6 +166,25 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(t.done() for t in controller.runners.values()))
         self.assertTrue(all(a.reserved_tokens == 0 for a in controller.ledger.accounts.values()))
 
+    async def test_admission_pause_has_numeric_diagnostics_and_no_model_charge(self):
+        from aawf.report import report_markdown
+        controller = self.controller(Task('private objective', budget=Budget(max_tokens=10)), IdleProvider())
+        result = await controller.run()
+        self.assertEqual(result.status, 'paused')
+        self.assertEqual(result.cost['total_tokens'], 0)
+        self.assertEqual(result.cost['external_cost'], 0)
+        events = self.store.events(controller.id)
+        blocked = [e for e in events if e['event_type'] == 'MODEL_BUDGET_BLOCKED']
+        self.assertEqual(len(blocked), 1)
+        diag = blocked[0]['payload']
+        self.assertEqual(diag['requested_tokens'], 20)
+        self.assertEqual(diag['available_tokens'], 10)
+        self.assertEqual(diag['blocking_limits'], ['tokens'])
+        self.assertNotIn('private objective', str(diag))
+        self.assertTrue(self.store.verify_integrity())
+        agents = [vars(a) for a in controller.agents.values()]
+        self.assertIn('Shortfall: 10 tokens', report_markdown({'agents': agents, 'events': events}))
+
     async def test_budget_wait_refreshes_context_preserves_messages_and_rechecks_spend(self):
         for actual in [2, 60]:
             controller = self.controller(Task('wait', budget=Budget(max_tokens=100)), ReviewReservationProvider())

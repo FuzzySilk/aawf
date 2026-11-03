@@ -8,7 +8,9 @@ from .models import Budget, positive
 
 
 class BudgetExceeded(RuntimeError):
-    pass
+    def __init__(self, message, diagnostics=None):
+        super().__init__(message)
+        self.diagnostics = diagnostics or {}
 
 
 @dataclass
@@ -56,7 +58,37 @@ class Ledger:
         positive(cost, "cost", zero=True)
         remaining_tokens, remaining_cost = self.remaining(agent_id)
         if self.overrun or tokens > remaining_tokens or cost > remaining_cost + 1e-12:
-            raise BudgetExceeded("Insufficient shared token or cost budget")
+            blocked = []
+            if self.overrun:
+                blocked.append('prior_overrun')
+            if tokens > remaining_tokens:
+                blocked.append('tokens')
+            if cost > remaining_cost + 1e-12:
+                blocked.append('cost')
+            diagnostics = {
+                'requested_tokens': tokens, 'requested_cost': cost,
+                'available_tokens': remaining_tokens, 'available_cost': remaining_cost,
+                'token_shortfall': max(0, tokens - remaining_tokens),
+                'cost_shortfall': max(0, cost - remaining_cost) if 'cost' in blocked else 0,
+                'blocking_limits': blocked, 'limiting_accounts': [],
+            }
+            current = agent_id
+            for account in self.chain(agent_id):
+                if (tokens > account.token_limit - account.tokens - account.reserved_tokens
+                        or cost > account.cost_limit - account.cost - account.reserved_cost + 1e-12):
+                    diagnostics['limiting_accounts'].append({
+                        'agent_id': current, 'token_limit': account.token_limit, 'cost_limit': account.cost_limit,
+                        'spent_tokens': account.tokens, 'spent_cost': account.cost,
+                        'reserved_tokens': account.reserved_tokens, 'reserved_cost': account.reserved_cost,
+                    })
+                current = account.parent
+            raise BudgetExceeded(
+                'Insufficient shared token or cost budget. Blocked by: ' + ', '.join(blocked) + '. '
+                f'Next call requires a reservation of {tokens:,} tokens / ${cost:.8f}; '
+                f'available after in-flight reservations: {remaining_tokens:,} tokens / ${remaining_cost:.8f}. '
+                f'Shortfall: {diagnostics["token_shortfall"]:,} tokens / ${diagnostics["cost_shortfall"]:.8f}. '
+                'Reservation is an admission estimate, not an additional charge or a guarantee of completion.',
+                diagnostics)
         for account in self.chain(agent_id):
             account.reserved_tokens += tokens
             account.reserved_cost += cost

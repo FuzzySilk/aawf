@@ -269,8 +269,9 @@ class Controller:
             try:
                 reservation = self.ledger.reserve(agent.id, estimate.tokens, estimate.cost)
                 return context, estimate, reservation
-            except BudgetExceeded:
+            except BudgetExceeded as exc:
                 if not self.ledger.blocked_by_reservations(agent.id, estimate.tokens, estimate.cost):
+                    self.emit('MODEL_BUDGET_BLOCKED', {'reason': str(exc), **exc.diagnostics}, agent)
                     raise
             # No await between failed admission and clearing: settlement cannot
             # be missed on the controller's single event loop. The task deadline

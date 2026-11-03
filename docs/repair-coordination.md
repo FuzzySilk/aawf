@@ -77,6 +77,25 @@ references; the host does not fabricate repair claims or dispatch actions for th
 
 ## Scope and limitations
 
+### Typed repair submission — November 3, 2026
+
+The OpenAI adapter offers `aawf_record_repairs` to a program lead once a current
+candidate, outstanding review criteria and eligible producer evidence exist.
+Its strict schema supplies the current candidate/review IDs, criterion IDs,
+actual changed-file choices and eligible artifact/execution references. Empty
+known file/check sets allow only `[]`; historical unknown file baselines retain
+their previous host behavior. Files mean changes since the latest rejected
+candidate, not every file repaired earlier in the run. New inspection or test
+evidence can use `files=[]` without implying a code change.
+
+The model still writes the claims and selects relevant evidence. The host checks
+permissions, source freshness, coverage and provenance again at dispatch. A schema
+generated before a source change grants no authority over the new snapshot.
+Generic historical repair actions remain readable and dispatchable through the
+same checks. Recording notes never supplies an independent passing verdict.
+
+See [implementation, validation and remaining limits](repair-admission-2026-11-03.md).
+
 This implementation covers the single shared Python program workspace. Generic
 research/planning artifacts continue using the existing revision workflow; they
 do not acquire an inferred global repair relationship.
