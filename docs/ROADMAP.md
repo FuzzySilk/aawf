@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated November 2, 2026. This consolidates the open work in the detailed TODO,
+Updated November 3, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -54,6 +54,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   [Task, evidence and limits](log-report-team.md#validation-outcome--october-28-2026).
 - [ ] Improve targeted repair after failed reviews: fix every substantive requirement,
   preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
+- [ ] Improve repair-note submission using actual changed-file choices and evidence
+  references; make reservation headroom visible before another paid continuation.
+  The November 3 control spent four calls on rejected review/repair actions and
+  paused before final verdict despite passing executable checks.
 - [ ] Improve worker budget estimates and explain undersized child allocations.
   Reserve enough practical headroom for integration, tests, review and revisions.
 - [ ] Improve planning for lifetime agent slots across workers and repeated reviews;
@@ -97,6 +101,13 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   The next request exceeded remaining token/cost headroom, so the run paused at
   $0.4307175 cumulatively. Fresh final review/completion remain open; a $0.75 total
   cap was proposed for owner approval. [Evidence](host-acceptance.md#saved-repair-continuation--november-2-2026).
+- [x] **November 3, 2026 — Approved continuation assessed:** repair notes accepted;
+  a fresh verifier ran tests and published favorable evidence, but reservation
+  headroom ran out before its formal verdict and final completion. Cumulative
+  $0.69636825 under the approved $0.75 cap; no uncertain usage or overrun.
+  All five saved tests, external behavior checks and regression mutation checks
+  pass. End-to-end completion remains unchecked above.
+  [Evidence](host-acceptance.md#approved-continuation--november-3-2026).
 - [ ] Add host-owned acceptance profiles for other concrete programming contracts.
   Arbitrary uploaded checks, generic automatic check generation and a check editor
   are not implemented by the first Log report CLI profile.
@@ -224,8 +235,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
    validated offline. The controlled live repair made a correct source edit but
    stalled before tests/docs/review. The November 2 continuation added tests and
    corrected documentation after a real review rejection, but paused at its
-   remaining budget boundary. Next, obtain fresh review and final host acceptance
-   on the saved candidate after approval of additional headroom. Keep autonomous
+   remaining budget boundary. The approved $0.75 continuation accepted repair notes
+   and reached favorable review evidence, then paused before the formal verdict.
+   Next, reduce repair-note errors and improve budget/context efficiency locally
+   before another paid continuation of the saved candidate. Keep autonomous
    delegation and peer-to-peer coordination as separate unfinished validations.
 3. Add per-role model selection or the next needed package/tool capability once
    the coordination path is repeatable enough to evaluate the change.

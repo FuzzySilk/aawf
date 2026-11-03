@@ -156,3 +156,28 @@ for owner approval before further execution.
 This establishes useful progress through an actual failed review with retained
 reads in one control. It does not yet establish successful end-to-end recovery
 or prove that retained reads prevent loops generally.
+
+## Approved continuation — November 3, 2026
+
+The owner approved a $0.75 cumulative cap. The saved run continued, preserving
+earlier charges, files and review obligations. Four rejected review/repair-note
+actions exposed avoidable overhead: the lead requested review before recording
+notes and claimed changes to files unchanged since the rejected snapshot.
+The host enforced the actual file baseline; the lead eventually recorded accepted
+notes and obtained a fresh verifier.
+
+That verifier read the source, ran tests and independent checks, and published
+favorable evidence. It could not reserve its next request to submit a formal
+verdict, and the lead also paused. Total usage is $0.69636825 across 68 live calls,
+including $0.26565075 for this segment; there were no uncertain charges or overrun.
+The unused balance under the cap was insufficient for the next conservative
+reservation. No further paid continuation was started.
+
+Separate Docker assessment passes all five saved tests, the complete behavior
+profile and a mutation check proving the regression catches the original bug.
+The README is corrected. These checks and favorable reviewer evidence do not
+replace the missing formal verdict and completion-time host gate. The run remains
+paused with work and usage preserved; end-to-end recovery is still unfinished.
+Next, reduce repair-note errors and improve reservation/context efficiency locally
+before spending on another continuation. This trial does not establish general
+autonomous reliability.

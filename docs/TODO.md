@@ -64,9 +64,11 @@ success remains open. The lead now retains bounded exact current-source reads
 throughout program work, including after edits invalidate old host results.
 With the final lifecycle-wide context change, a saved-run continuation added
 tests and corrected the README after a live reviewer rejected stale documentation.
-Independent behavior and regression mutation checks pass. The run paused at
-remaining budget headroom before fresh final review/completion. Next: finish
-that saved candidate after approval of additional headroom. See [host acceptance](host-acceptance.md),
+Independent behavior and regression mutation checks pass. An approved continuation
+accepted repair notes and reached favorable fresh-review evidence, but paused at
+reservation headroom before the formal verdict and final completion. Next: reduce
+repair-note submission errors and improve context/budget efficiency locally before
+another paid continuation. See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all
 remaining commitments and optional research directions.
