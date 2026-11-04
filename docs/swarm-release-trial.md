@@ -11,6 +11,11 @@ plans, publishes a final artifact and requests an isolated independent verifier.
 The host additionally checks every job, dependency, resource overlap and deadline.
 No file, network, Docker or application execution tools are granted.
 
+New runs use the V5 final-review reserve: one of the two existing verifier slots
+is protected until the lead has a synthesis covering every completed worker
+submission. [Capacity rules](swarm-efficiency.md). Older saved V4 trials keep
+their original policy and results.
+
 ## Running the control
 
 From the repository root, the default command is free:

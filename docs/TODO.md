@@ -172,6 +172,11 @@ The first live swarm trial did not pass: workers exchanged messages but produced
 invalid plans, and repeated context plus exhausted review capacity prevented
 accepted completion. Next: focused artifact-only context and review-capacity
 planning, with free controls before another paid trial. See [the assessment](swarm-release-live-2026-11-04.md).
+The focused artifact-only projection and opt-in V5 final-review reserve are now
+implemented, with CLI/GUI controls and immutable saved-run settings. These reduce
+redundant input and protect configured review capacity without expanding budgets.
+Next: publication/attribution guidance and separately budgeted live validation.
+See [swarm efficiency](swarm-efficiency.md). No paid rerun was made for this implementation.
 Restricted C4 shared-tool isolation and successful real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and

@@ -8,6 +8,59 @@ CONTEXT_SECTIONS = ('task', 'agents', 'artifact_index', 'verification_status',
                     'validation_requirements', 'host_workflow', 'research_workflow', 'recovery_state')
 
 
+def focus_artifact_context(context):
+    """Reduce repeat metadata/history, never the current evidence or permissions."""
+    if not context.get('task', {}).get('context', {}).get('artifact_only'):
+        return context
+    result = copy.deepcopy(context)
+    task_objective = result['task']['objective']
+    own_objective = result['agent']['objective']
+    for row in result.get('artifact_index', []) + result.get('agents', []):
+        objective = row.get('objective')
+        if objective == task_objective:
+            row.pop('objective')
+            row['objective_reference'] = 'task.objective'
+        elif objective == own_objective:
+            row.pop('objective')
+            row['objective_reference'] = 'agent.objective'
+
+    def artifact_reference(value):
+        return {k: value[k] for k in ('id', 'type', 'title', 'author', 'evidence') if k in value}
+
+    compacted = 0
+    for entry in result.get('recent_history', [])[:-1]:
+        value = entry.get('result')
+        if not isinstance(value, dict) or 'error' in value or len(canonical(value).encode()) <= 2000:
+            continue
+        action = entry.get('action')
+        if action == 'publish_artifact' and isinstance(value.get('id'), str):
+            reduced = artifact_reference(value)
+            reduced['retrieve'] = {'action': 'read_workspace', 'arguments': {'query': value['id']}}
+        elif action == 'read_workspace' and isinstance(value.get('artifacts'), list):
+            reduced = {**value, 'artifacts': [artifact_reference(a) for a in value['artifacts']],
+                       'verification': [{k: r[k] for k in ('id', 'artifact_id', 'author', 'verdict', 'findings') if k in r}
+                                        for r in value.get('verification', [])],
+                       'retrieve': 'read_workspace(query=artifact ID) for complete saved artifacts and review evidence.'}
+        elif action == 'read_context':
+            sections = [k for k in value if k in CONTEXT_SECTIONS]
+            if not sections:
+                continue
+            reduced = {'sections': sections, 'retrieve': {'action': 'read_context', 'arguments': {'sections': sections}}}
+        else:
+            continue
+        reduced.update(context_omitted=True, note='Older result abbreviated. This action already executed; recall returns current authorized records.')
+        entry['result'] = reduced
+        entry.pop('arguments', None)
+        compacted += 1
+    result['context_profile'] = {
+        'name': 'artifact_focused_v1', 'original_bytes': len(canonical(context).encode()),
+        'projected_bytes': len(canonical(result).encode()), 'compacted_history_results': compacted,
+        'note': 'Metadata references point to exact objectives already in this context. Task, assignment, messages, '
+                'snapshot, latest result, latest history entry and errors are retained. Full records remain '
+                'available through authorized read_workspace/read_context/query_agents. Byte counts are not billed tokens.'}
+    return result
+
+
 def focus_research_context(context):
     """Remove redundant saved bodies; retain canonical evidence and recall.
 

@@ -1,7 +1,7 @@
 """Host-owned convenience settings; resolved organization remains authoritative."""
 from dataclasses import asdict
 
-from .organization import OrganizationV2, OrganizationV3, OrganizationV4
+from .organization import OrganizationV2, OrganizationV3, OrganizationV4, OrganizationV5
 
 NAMES = ('solo', 'coordinated_team', 'collaborative_swarm', 'controlled_experiment')
 LABELS = dict(zip(NAMES, ('Solo', 'Coordinated Team', 'Collaborative Swarm', 'Controlled Experiment')))
@@ -25,6 +25,7 @@ def expand_request(data):
     allowed = set() if name == 'solo' else {'max_active_solvers', 'verifier_slots'}
     if name in ('collaborative_swarm', 'controlled_experiment'):
         allowed.add('approaches')
+        allowed.add('final_review_slots')
     if name == 'controlled_experiment':
         allowed.update(('strategy', 'communication'))
     if set(settings) - allowed:
@@ -48,6 +49,8 @@ def expand_request(data):
         if common['max_active_solvers'] is None:
             raise ValueError('Presets require an explicit positive solver concurrency limit')
         if strategy == 'decomposition':
+            if 'final_review_slots' in settings:
+                raise ValueError('Final-review reserve currently requires same-problem exploration')
             if settings.get('approaches'):
                 raise ValueError('Decomposition uses worker assignments, not exploration approaches')
             if not subtasks or any(not isinstance(s, str) or not s.strip() or len(s) > 8000 for s in subtasks):
@@ -61,7 +64,10 @@ def expand_request(data):
             approaches = settings.get('approaches', OrganizationV4().approaches)
             if not isinstance(approaches, (list, tuple)):
                 raise ValueError('Approaches must be a list')
-            org = OrganizationV4(**common, workers=len(approaches), worker_slots=len(approaches),
+            version = OrganizationV5 if 'final_review_slots' in settings else OrganizationV4
+            if 'final_review_slots' in settings:
+                common['final_review_slots'] = settings['final_review_slots']
+            org = version(**common, workers=len(approaches), worker_slots=len(approaches),
                 approaches=approaches, strategy=strategy,
                 communication=settings.get('communication', 'isolated' if strategy == 'independent_attempts' else 'direct_peer'))
     data.update(mode=mode, organization=asdict(org))

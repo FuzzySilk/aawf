@@ -109,7 +109,7 @@ def validate_request(data):
     if not isinstance(subtasks, list) or any(not isinstance(s, str) or not s.strip() or len(s) > 8000 for s in subtasks):
         raise RunSettingsError('Each worker assignment must be nonempty text, up to 8,000 characters')
     if mode == 'fixed':
-        worker_count = organization.workers if organization and organization.version == 4 else len(subtasks)
+        worker_count = organization.workers if organization and organization.version >= 4 else len(subtasks)
         if not worker_count or worker_count + 2 > budget.max_agents or budget.max_agent_depth < 1:
             raise RunSettingsError('Fixed teams need at least one worker assignment, depth of at least one, and slots for every worker plus the lead and a final verifier')
     elif subtasks:

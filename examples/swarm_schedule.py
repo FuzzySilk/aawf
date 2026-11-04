@@ -87,7 +87,7 @@ Workers: exchange substantive baseline findings directly using message_agent wit
 Lead: let workers explore and exchange findings, collect both completed attempts, compare their plans and publish one final deployment_plan citing their submissions. Request independent final verification. If the task completes without useful peer evidence, report that honestly. No file or web work is needed.
 Verifier: independently check all job IDs, durations, dependencies, resource overlaps and the deadline. Do not assume a plan is valid because its author says so. Publish your own inspection evidence and then submit verification_report. This is planning inspection, not an executed real deployment.'''
     request = {'request_id': 'swarm-release-control', 'objective': objective, 'preset': 'collaborative_swarm',
-        'artifact_only': True, 'team': {'max_active_solvers': 2, 'verifier_slots': 2, 'approaches': [
+        'artifact_only': True, 'team': {'max_active_solvers': 2, 'verifier_slots': 2, 'final_review_slots': 1, 'approaches': [
             'Construct a feasible corrected plan, solicit peer diagnoses, and incorporate substantiated findings into your candidate.',
             'Audit the baseline for dependency and shared-resource counterexamples, send concrete findings to the peer, and independently construct a corrected plan.']},
         'acceptance': ['All seven jobs obey durations, dependencies, resource exclusivity and the minute-15 deadline.',

@@ -1,8 +1,8 @@
 """AAWF's public embedding API."""
 from .models import Budget, Features, Task, TaskResult
-from .organization import Organization, OrganizationV2, OrganizationV3, OrganizationV4
+from .organization import Organization, OrganizationV2, OrganizationV3, OrganizationV4, OrganizationV5
 from .runtime import Controller
 from .providers import Decision, Provider, Usage
 
-__all__ = ["Budget", "Features", "Task", "TaskResult", "Organization", "OrganizationV2", "OrganizationV3", "OrganizationV4", "Controller", "Decision", "Provider", "Usage"]
+__all__ = ["Budget", "Features", "Task", "TaskResult", "Organization", "OrganizationV2", "OrganizationV3", "OrganizationV4", "OrganizationV5", "Controller", "Decision", "Provider", "Usage"]
 __version__ = "0.1.0"

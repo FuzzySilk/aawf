@@ -71,7 +71,8 @@ def run_task(args):
         raise ProjectInputError('--project-dir and --project-file require --python-sandbox.')
     team = {key: value for key, value in {
         'approaches': args.approach or None, 'max_active_solvers': args.solver_limit,
-        'verifier_slots': args.verifier_slots, 'strategy': args.strategy, 'communication': args.communication}.items()
+        'verifier_slots': args.verifier_slots, 'final_review_slots': args.final_review_slots,
+        'strategy': args.strategy, 'communication': args.communication}.items()
         if value is not None}
     request = {'preset': args.preset, 'team': team, 'fixed_subtasks': args.worker}
     if args.single: request['mode'] = 'single'
@@ -323,6 +324,7 @@ def main(argv=None):
     run.add_argument('--approach', action='append', default=[], help='Full-problem exploration approach, repeat once per worker; default two approaches')
     run.add_argument('--solver-limit', type=int, help='Maximum active lead/worker turns for a team preset (default 2)')
     run.add_argument('--verifier-slots', type=int, help='Lifetime verifier pool for a team preset (default 2)')
+    run.add_argument('--final-review-slots', type=int, help='Opt into V5: reserve this many verifier slots for completed exploration synthesis')
     run.add_argument('--strategy', choices=['decomposition', 'independent_attempts', 'collaborative_exploration'], help='Controlled experiment strategy')
     run.add_argument('--communication', choices=['isolated', 'coordinator_mediated', 'direct_peer'], help='Controlled experiment communication policy')
     run.add_argument('--artifact-only', action='store_true', help='No file, Python or web tools; required for restricted experiments')

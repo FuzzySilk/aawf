@@ -34,6 +34,10 @@ page. Select **How should the agents work?** below the budget fields.
 - Collaborative Swarm uses **Worker approaches**, one per line; every worker gets
   the full objective. Two approaches are supplied initially and can be edited.
 - Controlled Experiment also exposes strategy and communication choices.
+- Same-problem presets offer an optional **Reserve one verifier slot for the final
+  combined result** checkbox. This selects V5, protects capacity within the
+  existing reviewer pool, and requires all worker submissions before that slot
+  can be used. It defaults off. [Rules and CLI option](swarm-efficiency.md).
 - Set **Concurrent solvers** and **Verifier slots** for team presets. The form shows
   the required lifetime slot count. It does not change the dollar budget or agent
   allowance automatically. The backend rejects insufficient capacity before

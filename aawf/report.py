@@ -67,7 +67,7 @@ def report_markdown(data):
                 'Legacy communication preserves existing channel rules and does not imply swarm topology enforcement.'
                 if organization.get('communication') == 'legacy' else
                 'Explicit communication policy applies to host-managed channels; restricted topologies currently require artifact-only execution.']
-        if organization.get('version') in (2, 3, 4):
+        if organization.get('version') in (2, 3, 4, 5):
             workers = [a for a in agents if a.get('role') in ('worker', 'synthesizer')]
             out += ['**Worker participation:** requested ' + (str(organization['workers']) if organization.get('workers') is not None else 'adaptive')
                     + '; created ' + str(len(workers)) + '; completed ' + str(sum(a.get('status') == 'completed' for a in workers)) + '.',
@@ -77,14 +77,14 @@ def report_markdown(data):
                             if e.get('event_type') == 'SOLVER_SLOT_ACQUIRED'), default=0)
                 out.append('**Recorded peak concurrent solver turns:** ' + str(peak)
                            + ' / ' + str(organization['max_active_solvers']) + '. Verifiers are excluded from this solver limit.')
-        if organization.get('version') in (3, 4):
+        if organization.get('version') in (3, 4, 5):
             from .store import canonical
             messages = [e.get('payload', {}).get('record', {}) for e in data.get('events', []) if e.get('event_type') == 'MESSAGE_SENT']
             out += ['**Message deliveries:** ' + str(len(messages)) + ' / ' + str(organization['max_messages'])
                     + '; canonical UTF-8 bytes ' + str(sum(len(canonical(m).encode('utf-8')) for m in messages))
                     + ' / ' + str(organization['max_message_bytes']) + '.',
                     'Delivery limits are cumulative across continuation. A broadcast counts once per recipient; message arrival does not restart agents.']
-        if organization.get('version') == 4:
+        if organization.get('version') in (4, 5):
             out += ['### Same-problem exploration',
                     'Every worker receives the full objective. Declared approaches are instructions, not measured reasoning diversity.']
             for index, approach in enumerate(organization['approaches']):
@@ -94,6 +94,12 @@ def report_markdown(data):
                 out.append(str(index + 1) + '. ' + readable(approach) + ' — ' +
                            ('submitted: ' + ', '.join(attempts[-1]['artifacts']) if attempts else 'no completed attempt recorded'))
             out.append('Final evidence must reference every submitted attempt. This records provenance, not proof that the lead compared them correctly.')
+        if organization.get('version') == 5:
+            used = sum(e.get('event_type') == 'VERIFICATION_STARTED' and e.get('payload', {}).get('final_review_reserved') is True
+                       for e in data.get('events', []))
+            out.append('**Final-review reserve:** ' + str(organization['final_review_slots']) + ' lifetime slots within the existing verifier pool; '
+                       + str(used) + ' used. Reserved reviews require a lead-authored synthesis covering all completed worker attempts. '
+                       'A reservation does not guarantee acceptance or sufficient API budget.')
     runtime = saved_task.get('context', {}).get('execution_environment')
     if runtime:
         out += ['## Python execution environment',

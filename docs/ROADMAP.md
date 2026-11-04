@@ -36,8 +36,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    C5 CLI/GUI presets and artifacts-only experiment entry points are now implemented.
    The first bounded live swarm trial was assessed but did not pass: invalid
    worker plans, duplicated context and exhausted final-review capacity prevented
-   accepted completion. Next: focused artifact-only context and review-capacity
-   planning, with free controls before another paid trial.
+   accepted completion. Focused artifact-only context and an opt-in V5 final-review
+   reserve are now implemented and locally tested. Next: stronger publication and
+   attribution guidance, with free controls before another paid trial.
    Restricted programming/research workspace visibility and successful live swarm
    validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
@@ -396,6 +397,15 @@ belongs in this track and is not blocked by the comparison prerequisite.
   clarify/reserve final-review capacity without changing old configurations, and
   strengthen publication/attribution guidance. Exercise recorded failure paths
   offline before spending on another live validation.
+- [x] **November 4, 2026 — Artifact context and final-review reserve implemented:**
+  repeated metadata and older reads use authorized recall; current evidence and
+  independent review boundaries remain intact. Opt-in V5 reserves verifier capacity
+  for a lead-authored synthesis covering all completed worker attempts. CLI/GUI
+  controls, report visibility and immutable continuation are covered locally.
+  V1–V4 policies and existing preset defaults are unchanged. No paid rerun; live
+  effectiveness and publication/attribution improvements remain open.
+  Full suite: 467 tests, 451 passed and 16 opt-in skips; form checks pass.
+  [Behavior, validation and limits](swarm-efficiency.md).
 - [x] **November 4, 2026 — S1 trial preparation:** added an artifact-only two-worker
   release-planning control with deterministic final-plan checks, recorded peer
   delivery/read/citation lineage, separate correctness/collaboration outcomes and

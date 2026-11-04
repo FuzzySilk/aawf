@@ -11,7 +11,7 @@ let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion =
 let pendingResume = null, sandboxReady = false;
 let pythonProfiles = [];
 const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
-preferenceIds.push('team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only');
+preferenceIds.push('team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
 function savePreferences() {
   try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
 }
@@ -31,6 +31,8 @@ function syncTeam() {
   $('team-options').hidden = !preset || preset === 'solo';
   $('experiment-options').hidden = preset !== 'controlled_experiment';
   $('approach-options').hidden = !exploration;
+  $('final-review-option').hidden = !exploration;
+  $('reserve-final-review').disabled = !exploration;
   for (const id of ['solver-limit', 'verifier-slots']) $(id).disabled = !preset || preset === 'solo';
   $('fixed-team-fields').hidden = effectiveMode() !== 'fixed';
   for (const id of ['subtasks-label', 'fixed-subtasks', 'fixed-count-note']) $(id).hidden = exploration;
@@ -43,7 +45,8 @@ function syncTeam() {
     controlled_experiment: 'One run under the selected conditions, not an automatic comparison. Independent attempts require isolated communication. Restricted communication requires artifacts only.'
   };
   const needed = preset === 'solo' ? 1 : 1 + workers + reviewers;
-  $('team-note').textContent = preset ? descriptions[preset] + ` Requires ${needed} lifetime slots (${workers} workers, ${reviewers} verifiers, one lead). Current allowance: ${$('max-agents').value}. Budget stays unchanged.` :
+  $('team-note').textContent = preset ? descriptions[preset] + ` Requires ${needed} lifetime slots (${workers} workers, ${reviewers} verifiers, one lead). Current allowance: ${$('max-agents').value}. Budget stays unchanged.` +
+    (exploration && $('reserve-final-review').checked ? ' One of those verifier slots is protected until all workers submit and the lead combines their results.' : '') :
     'Preserves the existing execution mode below. Choose a preset to configure a team explicitly.';
 }
 function syncFileAssignments() {
@@ -426,6 +429,7 @@ function settings() {
   const preset = $('team-preset').value;
   const team = preset && preset !== 'solo' ? {max_active_solvers: numeric('solver-limit'), verifier_slots: numeric('verifier-slots')} : {};
   if (explorationPreset()) team.approaches = workerObjectives();
+  if (explorationPreset() && $('reserve-final-review').checked) team.final_review_slots = 1;
   if (preset === 'controlled_experiment') Object.assign(team, {strategy: $('experiment-strategy').value, communication: $('experiment-communication').value});
   const teamSettings = preset ? {preset, team} : {mode: $('mode').value};
   const fileSettings = effectiveMode() === 'fixed' && $('python-sandbox').checked && $('explicit-files').checked
@@ -520,7 +524,7 @@ $('stop').onclick = async () => {
 $('refresh-history').onclick = async () => { try { await config(); await history(); error(''); } catch (e) { error(e.message); } };
 $('search').oninput = () => { renderKey = ''; render(); };
 $('clear-filter').onclick = () => { selectedAgent = null; renderKey = ''; render(); };
-for (const id of ['fixed-subtasks', 'team-approaches', 'max-agents', 'verifier-slots']) $(id).addEventListener('input', () => { syncTeam(); syncFileAssignments(); savePreferences(); });
+for (const id of ['fixed-subtasks', 'team-approaches', 'max-agents', 'verifier-slots', 'reserve-final-review']) $(id).addEventListener('input', () => { syncTeam(); syncFileAssignments(); savePreferences(); });
 for (const id of ['team-preset', 'experiment-strategy']) $(id).addEventListener('change', () => {
   syncTeam(); syncFileAssignments();
   if (effectiveMode() === 'fixed') $('mode').closest('details').open = true;

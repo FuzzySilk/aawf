@@ -14,7 +14,7 @@ from .providers import Decision, Provider, ProviderError, Usage
 from .store import Store, canonical, identifier
 from .tools import Permission, PolicyDenied, Registry
 from .validation import requirements, contract_hash, validate_checks, report_covers_contract
-from .context import CONTEXT_SECTIONS, focus_worker_context, focus_verifier_context, focus_research_context
+from .context import CONTEXT_SECTIONS, focus_worker_context, focus_verifier_context, focus_research_context, focus_artifact_context
 from .research import workflow as research_workflow
 
 TERMINAL = {"completed", "blocked", "failed", "cancelled", "budget_exhausted", "paused"}
@@ -251,7 +251,7 @@ class Controller:
                     'exhaustion. A model-authored blocker is not a host capacity check. Use current limits to reassess '
                     'the next action; positive slots do not guarantee affordability, permissions or review readiness. '
                     'Prior failed reviews remain binding for their artifacts. Do not replay completed actions.'}
-        return focus_research_context(focus_worker_context(focus_verifier_context(context))) if focused else context
+        return focus_artifact_context(focus_research_context(focus_worker_context(focus_verifier_context(context)))) if focused else context
 
     def _read_context(self, agent, sections):
         if (not isinstance(sections, list) or not sections or len(sections) > len(CONTEXT_SECTIONS)
@@ -708,11 +708,16 @@ class Controller:
             # Budget exhaustion is a continuation boundary, not permission to
             # restart a review with a fresh account, turns or lifetime slot.
             raise BudgetExceeded('Assigned verifier is paused or budget-exhausted. Continue this saved run with sufficient total limits to resume the same reviewer.')
+        reserved_final = self.admission.admit_review(agent, artifact)
+        snapshot = {"artifact": artifact, "verification_type": verification_type}
+        if reserved_final:
+            snapshot['final_review_reserved'] = True
         verifier = self._new_agent(f"Find errors or omissions in artifact {artifact_id}: {artifact['title']}", agent,
-                                  "verifier", {"artifact": artifact, "verification_type": verification_type},
+                                  "verifier", snapshot,
                                   verification_target=artifact_id)
         self.emit("VERIFICATION_STARTED", {"artifact_id": artifact_id, "verifier_id": verifier.id,
-                                            "verification_type": verification_type}, agent)
+                                            "verification_type": verification_type,
+                                            **({'final_review_reserved': True} if reserved_final else {})}, agent)
         return {"agent_id": verifier.id}
 
     def _report(self, agent, verdict, findings, evidence, confidence=None, criterion_checks=None):

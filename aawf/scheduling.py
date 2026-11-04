@@ -3,7 +3,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from .budgets import BudgetExceeded
-from .organization import OrganizationV2
+from .organization import OrganizationV2, OrganizationV5
 from .tools import PolicyDenied
 
 
@@ -50,6 +50,39 @@ class ExecutionAdmission:
         if len(workers) != self.config.workers or any(a.status != 'completed' or a.turns_used == 0 for a in workers):
             raise PolicyDenied('Fixed population incomplete: every requested worker must execute and complete; cancelled or missing workers cannot count as a completed experiment')
 
+    def review_capacity(self):
+        if not isinstance(self.config, OrganizationV5):
+            return None
+        used = sum(a.role == 'verifier' and a.snapshot.get('final_review_reserved') is True for a in self.c.agents.values())
+        remaining = self.config.verifier_slots - self.counts()['verifier']
+        reserved = max(0, self.config.final_review_slots - used)
+        return {'remaining_verifier_slots': remaining, 'remaining_final_review_slots': reserved,
+                'available_candidate_review_slots': max(0, remaining - reserved),
+                'instruction': 'Final-review slots are reserved for a lead-authored synthesis after every worker completes, '
+                    'with every submitted attempt in its evidence graph. Workers should submit their own candidates to the lead. '
+                    'Earlier candidate reviews use only unreserved slots. Slots are lifetime totals, including failed reviews; '
+                    'the reserve guarantees neither correct answers nor enough budget. Evidence references are provenance, not proof of use.'}
+
+    def admit_review(self, agent, artifact):
+        capacity = self.review_capacity()
+        if capacity is None:
+            return False
+        eligible = False
+        if agent.id == self.c.root_id and artifact['author'] == agent.id:
+            try:
+                self.completion_check()
+                self.c.exploration.check_completion(agent, [artifact['id']], [])
+                eligible = True
+            except PolicyDenied:
+                pass
+        if eligible:
+            return capacity['remaining_final_review_slots'] > 0
+        if capacity['available_candidate_review_slots'] == 0 and capacity['remaining_final_review_slots'] > 0:
+            raise PolicyDenied('Remaining verifier capacity is reserved for final synthesis. The lead must publish its own '
+                               'candidate after every worker completes and cite every submitted attempt, including rejected alternatives. '
+                               'Submit worker candidates without requesting another early review.')
+        return False
+
     async def acquire(self, agent):
         if self.semaphore is None or agent.role == 'verifier' or agent.id in self.active:
             return
@@ -91,7 +124,8 @@ class ExecutionAdmission:
     def context(self):
         if not self.config:
             return {}
-        return {'lifetime_role_limits': self.caps(), 'lifetime_roles_used': self.counts(),
+        return {**({'final_review_capacity': self.review_capacity()} if isinstance(self.config, OrganizationV5) else {}),
+                'lifetime_role_limits': self.caps(), 'lifetime_roles_used': self.counts(),
                 'max_active_solvers': self.limit, 'active_solver_turns': len(self.active),
                 'queued_solvers': len(self.waiting),
                 'note': 'Role slots are lifetime totals, not recycled. Solver turns include model and tool execution; '

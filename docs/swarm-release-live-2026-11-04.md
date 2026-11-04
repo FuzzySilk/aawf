@@ -34,10 +34,10 @@ omitted required titles, and one general action contained malformed nested JSON.
 
 ## Next implementation priorities
 
-- [ ] Focus artifact-only context while preserving exact current evidence, the
+- [x] Focus artifact-only context while preserving exact current evidence, the
   task contract, authorized recall, review independence and historical records.
   Measure byte/reservation reduction offline against saved contexts.
-- [ ] Make final-review capacity explicit in role guidance and investigate an
+- [x] Make final-review capacity explicit in role guidance and investigate an
   optional host-declared final-review reserve. Preserve existing configurations;
   do not silently expand verifier pools or change old run policies.
 - [ ] Improve artifact publication schemas and role-specific workflow guidance,
@@ -47,5 +47,8 @@ omitted required titles, and one general action contained malformed nested JSON.
   trial. Do not mark messaging capability as useful swarm effectiveness.
 
 These are concrete S1 follow-ups, not replacements for the existing roadmap.
+The first two implementation items were completed later on November 4;
+[implementation and limits](swarm-efficiency.md). Their live effectiveness remains
+untested. The assessed trial itself remains incomplete.
 The original run and the subsequent approved retry are preserved separately.
 No third paid attempt or budget increase was made.

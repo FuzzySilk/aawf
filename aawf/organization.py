@@ -2,6 +2,7 @@
 
 V1 retains legacy-equivalent admission. V2 adds role pools and solver concurrency;
 V3 adds explicit communication policies; V4 adds fixed same-problem exploration.
+V5 optionally protects lifetime slots for independent review of final synthesis.
 Unsupported dimensions fail before work starts.
 """
 from dataclasses import asdict, dataclass, fields
@@ -46,6 +47,8 @@ class Organization:
 
     @classmethod
     def from_dict(cls, value):
+        if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 5:
+            return OrganizationV5.from_dict(value)
         if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 4:
             return OrganizationV4.from_dict(value)
         if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 3:
@@ -149,6 +152,20 @@ class OrganizationV4(OrganizationV3):
             raise ValueError('Independent attempts require isolated communication; collaborative exploration requires peer or coordinator communication')
 
 
+@dataclass(frozen=True)
+class OrganizationV5(OrganizationV4):
+    """Opt-in lifetime capacity reserved for the lead's completed synthesis."""
+    SCHEMA_VERSION: ClassVar[int] = 5
+    version: int = 5
+    final_review_slots: int = 1
+
+    def __post_init__(self):
+        super().__post_init__()
+        if (type(self.final_review_slots) is not int or not 1 <= self.final_review_slots <= self.verifier_slots
+                or self.verification == 'disabled'):
+            raise ValueError('final_review_slots must be a positive integer within the enabled verifier pool')
+
+
 def legacy_organization(task):
     """Describe legacy choices without changing or backfilling saved tasks."""
     mode = task.features.mode
@@ -206,6 +223,6 @@ def describe(organization):
             'limitations': reasons,
             'note': 'Schema validation only. Task features, fixed assignments and lifetime budgets are checked at execution admission. '
                     'Workers exclude the lead and verifiers. Solver concurrency includes lead/workers/synthesizers, not verifiers. '
-                    'V2/V3/V4 role pools are lifetime limits reserved within the global agent budget; V1 does not add role pools. '
+                    'V2/V3/V4/V5 role pools are lifetime limits reserved within the global agent budget; V1 does not add role pools. '
                     'Null concurrency retains legacy scheduling within hard budgets. Legacy communication retains existing per-channel rules; '
                     'it does not claim isolated or direct-peer swarm enforcement.'}
