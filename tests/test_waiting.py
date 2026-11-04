@@ -13,8 +13,10 @@ from aawf.identity import agent_names
 from aawf.report import report_markdown
 from aawf.store import Store, canonical
 from aawf.tools import PolicyDenied
+from aawf.runtime import VerificationRequired
 from tests.test_runtime import IdleProvider
 from tests.test_swarm_schedule import PeerProvider
+from tests.validation_fixtures import inspection_checks
 from examples.swarm_schedule import make_task, host_acceptance, record_reads, assessment
 
 
@@ -32,6 +34,46 @@ class WaitingPeerProvider(PeerProvider):
             peer = next(a for a in context['agents'] if a['role'] == 'worker' and a['id'] != agent['id'])
             return Decision('wait', {'agent_ids': [peer['id']]}, Usage(1, 1, .001))
         return await super().next(context, limit)
+
+
+class DelayedReviewProvider(IdleProvider):
+    """The host must not call the lead between review notes and formal verdict."""
+    def __init__(self, verdict):
+        self.verdict = verdict
+        self.notes_requested = asyncio.Event()
+        self.release_notes = asyncio.Event()
+        self.verdict_requested = asyncio.Event()
+        self.release_verdict = asyncio.Event()
+        self.lead_calls = 0
+        self.candidate = None
+
+    async def next(self, context, limit):
+        last = context['last_result']
+        if context['agent']['role'] == 'verifier':
+            if not last:
+                self.notes_requested.set()
+                await self.release_notes.wait()
+                return Decision('publish_artifact', {'type':'finding', 'title':'Preliminary notes', 'content':'Inspection evidence'}, Usage(1,1,.001))
+            self.verdict_requested.set()
+            await self.release_verdict.wait()
+            return Decision('verification_report', {'verdict':self.verdict, 'findings':['Independent check'],
+                'evidence':[last['id']], 'criterion_checks':inspection_checks(context['validation_requirements'], [last['id']], 'unverified' if self.verdict == 'unresolved' else self.verdict)}, Usage(1,1,.001))
+        self.lead_calls += 1
+        if self.lead_calls == 1:
+            action, args = 'publish_artifact', {'type':'design','title':'Candidate','content':'Concrete design'}
+        elif self.lead_calls == 2:
+            self.candidate = last['id']
+            action, args = 'request_verification', {'artifact_id':self.candidate}
+        elif self.lead_calls == 3:
+            action, args = 'wait', {'agent_ids':[last['agent_id']]}
+        else:
+            assert self.release_verdict.is_set(), 'Lead woke on preliminary review evidence'
+            assert last['verification_status'][0]['status'] == self.verdict, last
+            if self.verdict == 'passed':
+                action, args = 'complete_agent', {'summary':'Reviewed exact candidate','artifacts':[self.candidate]}
+            else:
+                action, args = 'report_blocker', {'reason':'Independent review rejected candidate'}
+        return Decision(action, args, Usage(1,1,.001))
 
 
 class WaitingTests(unittest.IsolatedAsyncioTestCase):
@@ -73,6 +115,150 @@ class WaitingTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(job.done(), 'Expected an event-driven wait')
         self.assertIn(agent.id, c.peer_waits.waiters)
         return job
+
+    async def reviewer(self, c, root):
+        candidate = c._publish(root, 'design', 'Review candidate', 'Content')
+        reviewer = c.agents[c._verify(root, candidate['id'])['agent_id']]
+        c.runners[reviewer.id].cancel()
+        await asyncio.gather(c.runners[reviewer.id], return_exceptions=True)
+        reviewer.status = 'running'
+        c.runners[reviewer.id] = asyncio.create_task(asyncio.Event().wait())
+        return candidate, reviewer
+
+    async def test_review_only_wait_ignores_notes_and_unrelated_mail_before_and_during_wait(self):
+        c, root, a, b = await self.actors()
+        candidate, reviewer = await self.reviewer(c, root)
+        c._context(root)
+        first = c._publish(reviewer, 'finding', 'Early notes', 'Not a verdict')
+        c._send(a, root.id, 'Unrelated update')
+        waiting = await self.waiting(c, root, [reviewer.id])
+        c._publish(reviewer, 'finding', 'More notes', 'Still not a verdict')
+        c._send(b, root.id, 'Another update')
+        for _ in range(10): await asyncio.sleep(0)
+        self.assertFalse(waiting.done())
+        self.assertFalse(c.peer_waits.waiters[root.id]['event'].is_set())
+        self.assertEqual(len(c.mailboxes[root.id]), 2)
+        c._report(reviewer, 'passed', ['Checked'], [first['id']], criterion_checks=inspection_checks(c.task,[first['id']]))
+        c.runners[reviewer.id].cancel()
+        result = await asyncio.wait_for(waiting,.5)
+        self.assertEqual(result['wake_reason'], 'verification_finished')
+        status = result['verification_status'][0]
+        self.assertEqual(status['status'], 'passed')
+        self.assertEqual(status['next_action']['artifacts'], [candidate['id']])
+        self.assertNotIn('criterion_checks',status['reports'][0])
+        self.assertEqual(len(c._context(root)['messages']),2)
+
+    async def test_mixed_wait_ignores_review_notes_but_wakes_on_worker_progress(self):
+        c, root, a, b = await self.actors()
+        candidate, reviewer = await self.reviewer(c, root)
+        waiting = await self.waiting(c, root, [reviewer.id, a.id])
+        c._publish(reviewer, 'finding', 'Review notes', 'Not final')
+        for _ in range(10): await asyncio.sleep(0)
+        self.assertFalse(waiting.done())
+        c._publish(a, 'finding', 'Worker progress', 'New result')
+        result = await asyncio.wait_for(waiting,.5)
+        self.assertEqual(result['wake_reason'],'artifact_published')
+        self.assertEqual(result['verification_status'][0]['status'],'pending')
+
+    async def test_review_termination_without_verdict_never_claims_pass(self):
+        for stop in ('failed','cancelled','paused','blocked'):
+            with self.subTest(stop=stop):
+                c, root, a, b = await self.actors()
+                candidate, reviewer = await self.reviewer(c, root)
+                waiting = await self.waiting(c, root, [reviewer.id])
+                reviewer.status = stop
+                c.runners[reviewer.id].cancel()
+                result = await asyncio.wait_for(waiting,.5)
+                self.assertEqual(result['wake_reason'],'verification_finished')
+                self.assertNotEqual(result['verification_status'][0]['status'],'passed')
+                self.assertFalse(c._verified(candidate['id']))
+                again = await c._wait(root, [reviewer.id])
+                self.assertEqual(again['wake_reason'],'no_pending_agents')
+                self.assertNotEqual(again['verification_status'][0]['status'],'passed')
+
+    async def test_hidden_review_target_not_disclosed_by_wait_result(self):
+        c, root, a, b = await self.actors('isolated')
+        candidate, reviewer = await self.reviewer(c, root)
+        # Lead roster access does not imply visibility of an unfinished worker's artifact.
+        hidden = c._publish(a, 'design', 'Hidden candidate', 'Private result')
+        reviewer.verification_target = hidden['id']
+        waiting = await self.waiting(c, root, [reviewer.id])
+        reviewer.status='cancelled'; c.runners[reviewer.id].cancel()
+        result = await asyncio.wait_for(waiting,.5)
+        self.assertNotIn('verification_status',result)
+        self.assertNotIn(hidden['id'],canonical(result))
+
+    async def test_real_controller_waits_for_delayed_verdict_without_extra_lead_calls(self):
+        for verdict in ('passed','failed','unresolved'):
+            with self.subTest(verdict=verdict):
+                provider = DelayedReviewProvider(verdict)
+                c = Controller(Task('Produce a design'), provider, self.store)
+                self.controllers.append(c)
+                job = asyncio.create_task(c.run()); self.jobs.append(job)
+                await asyncio.wait_for(provider.notes_requested.wait(),2)
+                for _ in range(30):
+                    if c.root_id in c.peer_waits.waiters: break
+                    await asyncio.sleep(0)
+                self.assertIn(c.root_id,c.peer_waits.waiters)
+                provider.release_notes.set()
+                await asyncio.wait_for(provider.verdict_requested.wait(),2)
+                for _ in range(30): await asyncio.sleep(0)
+                self.assertEqual(provider.lead_calls,3)
+                self.assertIn(c.root_id,c.peer_waits.waiters)
+                provider.release_verdict.set()
+                result = await asyncio.wait_for(job,2)
+                self.assertEqual(result.status,'completed' if verdict=='passed' else 'blocked')
+                self.assertEqual(provider.lead_calls,4)
+                self.assertEqual(len([a for a in self.store.records(c.id,'artifact') if a['author']==c.root_id]),1)
+                self.assertEqual(c.ledger.uncertain_calls,0)
+                self.assertTrue(self.store.verify_integrity())
+
+    async def test_review_wait_releases_slot_and_cancels_without_stopping_reviewer(self):
+        c, root, a, b = await self.actors(concurrency=1)
+        candidate, reviewer = await self.reviewer(c, root)
+        await c.admission.acquire(root)
+        waiting = await self.waiting(c, root, [reviewer.id])
+        await asyncio.wait_for(c.admission.acquire(a),.5)
+        c._publish(reviewer,'finding','Early notes','Not final')
+        waiting.cancel()
+        await asyncio.gather(waiting,return_exceptions=True)
+        self.assertFalse(c.peer_waits.waiters)
+        self.assertFalse(c.runners[reviewer.id].done())
+        self.assertNotIn(root.id,c.admission.active)
+        c.admission.release(a)
+
+    async def test_reviewed_candidate_survives_revision_without_approval_transfer(self):
+        c = Controller(Task('Produce a design'),IdleProvider(),self.store)
+        self.controllers.append(c); c.started=time.monotonic()
+        root=c._new_agent(c.task.objective,role='lead');c.root_id=root.id
+        c.runners[root.id].cancel();await asyncio.gather(c.runners[root.id],return_exceptions=True)
+        candidate, reviewer=await self.reviewer(c,root)
+        evidence=c._publish(reviewer,'finding','Review','Independent checks')
+        c._report(reviewer,'passed',['Checked'],[evidence['id']],criterion_checks=inspection_checks(c.task,[evidence['id']]))
+        c.runners[reviewer.id].cancel();await asyncio.gather(c.runners[reviewer.id],return_exceptions=True)
+        already_done=await c._wait(root,[reviewer.id])
+        self.assertEqual(already_done['verification_status'][0]['status'],'passed')
+        revision=c._publish(root,'design','Revision','Substantively changed content')
+        self.assertEqual(c._context(root)['finalization']['reviewed_candidates'],[{'artifact_id':candidate['id'],'title':candidate['title']}])
+        self.assertNotIn('finalization',c._context(reviewer))
+        with self.assertRaises(VerificationRequired):
+            await c._complete(root,'New version',[revision['id']])
+        c.acceptance=lambda task,artifacts:'Independent acceptance still fails'
+        with self.assertRaisesRegex(PolicyDenied,'Host acceptance check failed'):
+            await c._complete(root,'Reviewed version',[candidate['id']])
+        c.acceptance=None
+        await c._complete(root,'Choose existing reviewed version',[candidate['id']])
+        self.assertEqual(c.final['artifacts'],[candidate['id']])
+        self.assertFalse(c._verified(revision['id']))
+
+    async def test_report_distinguishes_candidate_reviews_from_run_completion(self):
+        report=report_markdown({'results':[{'status':'blocked','verified':False}],
+            'artifacts':[{'id':'old','title':'Incomplete draft'}, {'id':'good','title':'Combined design'}],
+            'verification':[{'artifact_id':'old','verdict':'failed'}, {'artifact_id':'good','verdict':'passed'}]})
+        self.assertIn('1 passed, 1 failed, 0 unresolved',report)
+        self.assertIn('**Run status:** blocked',report)
+        self.assertIn('**Candidate:** Combined design · **Recorded verdict:** PASSED',report)
+        self.assertIn('a passing candidate does not mean the run completed',report)
 
     async def test_message_wakes_without_completion_or_consuming_delivery(self):
         c, root, a, b = await self.actors()

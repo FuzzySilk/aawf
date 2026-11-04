@@ -311,9 +311,10 @@ function renderPanel() {
   } else if (tab === 'artifacts') {
     for (const artifact of current.artifacts.filter(matches)) panel.append(artifactCard(artifact));
   } else if (tab === 'verification') {
+    panel.append(el('p', 'Review history: each verdict applies only to the named artifact and ID. An earlier failed draft does not invalidate a different passing candidate; a passing candidate does not approve a newer revision or complete the run.', 'quiet'));
     for (const report of current.verification.filter(matches)) {
       const item = el('article', undefined, 'record'); const target = current.artifacts.find(a => a.id === report.artifact_id);
-      item.append(status(report.verdict), el('h3', target?.title || 'Artifact review'), el('div', `${nameOf(report.author)} · ${report.evidence.length} evidence reference(s)`, 'record-meta'));
+      item.append(status(report.verdict), el('h3', target?.title || 'Artifact review'), el('div', `${nameOf(report.author)} · ${report.artifact_id} · ${report.evidence.length} evidence reference(s)`, 'record-meta'));
       const findings = el('ul'); for (const finding of report.findings) findings.append(el('li', finding)); item.append(findings);
       item.append(el('h4', 'Acceptance checklist'));
       if (!report.criterion_checks?.length) item.append(el('p', 'Unverified: no requirement checklist was recorded for this review.', 'quiet'));

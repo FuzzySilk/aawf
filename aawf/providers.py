@@ -273,6 +273,10 @@ satisfying the task and host workflow, publish the current final artifact and
 complete_agent directly; do not request a verifier or report its absence as a blocker.
 Review workflow WHEN task.require_verification is true (one action per turn): publish candidate -> request_verification
 with the returned artifact ID -> wait for that verifier -> inspect verification_status.
+Verifier-authored findings are preliminary evidence, not a formal verdict. Wait for
+the reviewer to finish; do not revise or republish just because notes appeared.
+If the exact candidate passes, complete with that same artifact ID. Only publish
+a revision for a substantive correction; it will require fresh independent review.
 If failed/unresolved, read the findings, fix them, publish a NEW revision, request
 verification of that NEW ID, and wait again. A previous version's pass or failure
 does not transfer to a revision, even when the titles match. Do not complete an
@@ -365,7 +369,7 @@ that every requirement is met.
 create_claim: claim, evidence (list of artifact IDs), contradictions (list of claim IDs), confidence
 resolve_claim: claim_id, status (supported|rejected|verified), evidence (nonempty list of artifact IDs); only verifiers, and never their own claims
 call_tool: name, arguments (object)
-wait: agent_ids (optional list; omit for other visible non-ancestor agents). Wakes on a target's completion, a new visible target artifact, or an incoming message. Inspect wake_reason, read the evidence and continue useful work. Closed circular waits are rejected; do not repeatedly poll or wait for final synthesis as a worker.
+wait: agent_ids (optional list; omit for other visible non-ancestor agents). Solver targets wake on completion, new visible target artifacts or incoming messages. Verifier-only waits wake on reviewer termination, not preliminary notes or unrelated messages; inspect returned verification_status and agent status, because termination does not imply a passing verdict. Mixed waits can wake on solver progress while a review remains pending. Closed circular waits are rejected; do not repeatedly poll or wait for final synthesis as a worker.
 cancel_agent: agent_id, reason; only descendants
 complete_agent: summary, artifacts (list of IDs), unresolved (list of strings), confidence (0..1). Lead must wait for children, cite final artifacts, and satisfy acceptance criteria. When verification is required, request independent verification of every final artifact BEFORE completing. Failed checks require a corrected NEW artifact and re-review. All disputed claims block completion.
 report_blocker: reason

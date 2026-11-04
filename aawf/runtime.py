@@ -222,7 +222,7 @@ class Controller:
                 "identity_note": f"You are {names[agent.id]} ({agent.id}). Use exact display_name labels when referring to yourself or other agents in prose, "
                     "not relative phrases such as 'the second worker'. Use the corresponding opaque IDs in action arguments. "
                     "Workers submit their own contributions; the Lead combines the completed submissions. A wait can return on a message, "
-                    "visible artifact or agent completion; inspect wake_reason and current state before choosing your next action.",
+                    "visible solver artifact or agent completion; verifier-only waits await reviewer termination. Inspect wake_reason and formal verification_status; notes are not a verdict.",
                 "older_message_count": max(0, len(retained) - 10) if agent.role != 'verifier' else 0,
                 "host_workflow": self.context_provider(agent) if self.context_provider else {},
                 "research_workflow": research_workflow(self, agent),
@@ -246,6 +246,14 @@ class Controller:
                            "remaining_agent_turns": self.task.budget.max_steps_per_agent - agent.turns_used,
                            "remaining_seconds": max(0, self.task.budget.max_wall_time - (time.monotonic() - self.started))},
                 "tools": self.tools.describe(agent.tools)}
+        if agent.id == self.root_id and self.task.require_verification:
+            own = [a for a in artifacts if a['author'] == agent.id]
+            context['finalization'] = {
+                'reviewed_candidates': [{'artifact_id': a['id'], 'title': a['title']} for a in own if self._verified(a['id'])],
+                'instruction': 'Passing reviews apply to these exact immutable candidates, not new revisions. '
+                    'Choose an existing reviewed candidate only if it still meets the objective; then complete_agent with its ID. '
+                    'Do not republish just to finalize. If a substantive correction is needed, publish and review the new revision; '
+                    'never discard a necessary fix just to reuse an approval. Host acceptance and all completion checks still apply.'}
         if self.admission.config:
             context['organization_admission'] = self.admission.context()
         if self.communication.config:
@@ -531,6 +539,9 @@ class Controller:
                            'instruction': 'Continue the saved run with sufficient total limits. Do not spend a new lifetime slot replacing this paused verifier.'}
         elif state == "unreviewed":
             next_action = {"action": "request_verification", "artifact_id": artifact_id}
+        elif state == 'passed':
+            next_action = {'action': 'complete_agent', 'artifacts': [artifact_id],
+                           'instruction': 'If this is your intended final deliverable and other completion requirements are met, select this exact reviewed ID. Do not republish merely to finalize: a new revision needs its own review. A passing review does not waive host acceptance or other completion checks.'}
         else:
             next_action = None
         artifact = self._artifact(artifact_id)
@@ -947,7 +958,17 @@ class Controller:
         wake = await self.peer_waits.wait(agent, ids)
         names = self.agent_names()
         rows = [{"id": id_, "display_name": names[id_], "status": self.agents[id_].status, "summary": self.agents[id_].summary} for id_ in ids]
-        return {"agents": [row for r in rows if (row := self.communication.roster_row(agent, r)) is not None], **wake}
+        reviews = []
+        for id_ in ids:
+            target = self.agents[id_].verification_target
+            if target and self.peer_waits.visible(agent, self._artifact(target)):
+                status = self._review_status(target)
+                # The next context already supplies full checklists. Preserve
+                # useful verdict/findings here without duplicating the contract.
+                status['reports'] = [{k: r[k] for k in ('id', 'verdict', 'findings', 'evidence')} for r in status['reports']]
+                reviews.append(status)
+        return {"agents": [row for r in rows if (row := self.communication.roster_row(agent, r)) is not None],
+                **wake, **({'verification_status': reviews} if reviews else {})}
 
     async def _cancel(self, agent, agent_id, reason):
         text(reason, "reason")

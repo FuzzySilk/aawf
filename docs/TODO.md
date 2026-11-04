@@ -181,6 +181,12 @@ Event-driven peer waits, closed-cycle prevention and stable agent labels are als
 implemented and locally validated. Messages and visible artifacts can release an
 active wait without restarting agents or adding budgets. See
 [peer waits and identity](peer-waits-and-identity.md). Live usefulness remains open.
+Verifier waits now ignore preliminary notes until reviewer termination and return
+formal candidate status. Lead guidance keeps final selection tied to the exact
+reviewed artifact, while new revisions still need fresh review. Event-gated free
+tests detect the original timing race; GUI/report review history is clearer.
+The 77 targeted checks pass; an intermittent Windows HTTP rejection-test connection
+abort also reproduced on the unchanged baseline is tracked separately in section 5.
 Restricted C4 shared-tool isolation and successful real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and

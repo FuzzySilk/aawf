@@ -60,6 +60,8 @@ class ExecutionAdmission:
                 'available_candidate_review_slots': max(0, remaining - reserved),
                 'instruction': 'Final-review slots are reserved for a lead-authored synthesis after every worker completes, '
                     'with every submitted attempt in its evidence graph. Workers should submit their own candidates to the lead. '
+                    'Unless the task requests intermediate review, save reviewers for the completed synthesis. '
+                    'A placeholder saying work is still awaited is not a finished candidate. '
                     'Earlier candidate reviews use only unreserved slots. Slots are lifetime totals, including failed reviews; '
                     'the reserve guarantees neither correct answers nor enough budget. Evidence references are provenance, not proof of use.'}
 

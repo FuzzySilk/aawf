@@ -16,8 +16,13 @@ class PeerWaits:
         self.observed[agent.id] = self.generation
 
     def message_arrived(self, recipient_id):
-        if recipient_id in self.waiters:
+        if recipient_id in self.waiters and self.progress_targets(self.waiters[recipient_id]['targets']):
             self.waiters[recipient_id]['event'].set()
+
+    def progress_targets(self, targets):
+        # Reviewer notes are evidence, not a verdict. A review-only wait must
+        # not turn unrelated mailbox traffic into paid review polling either.
+        return {id_ for id_ in targets if self.c.agents[id_].role != 'verifier'}
 
     def visible(self, agent, artifact):
         if self.c.communication.config:
@@ -28,11 +33,12 @@ class PeerWaits:
         self.generation += 1
         self.publications[artifact['id']] = (self.generation, {'id': artifact['id'], 'author': artifact['author']})
         for id_, waiter in self.waiters.items():
-            if artifact['author'] in waiter['targets'] and self.visible(self.c.agents[id_], artifact):
+            if artifact['author'] in self.progress_targets(waiter['targets']) and self.visible(self.c.agents[id_], artifact):
                 waiter['event'].set()
 
     def ready(self, agent, targets):
-        if self.c.mailboxes.get(agent.id):
+        targets = self.progress_targets(targets)
+        if targets and self.c.mailboxes.get(agent.id):
             return {'wake_reason': 'message_received'}
         refs = [ref for ref, (generation, artifact) in self.publications.items()
                 if generation > self.observed.get(agent.id, 0) and artifact['author'] in targets
@@ -74,7 +80,8 @@ class PeerWaits:
                 raise PolicyDenied(f'{names[agent.id]} cannot wait for {peers}: this would leave agents waiting '
                                    'on one another. Read available findings, produce your own bounded contribution '
                                    'and complete_agent, or report a concrete blocker. Do not wait for the final synthesis as a worker.')
-            self.c.emit('WAIT_STARTED', {'agent_ids': sorted(targets)}, agent)
+            self.c.emit('WAIT_STARTED', {'agent_ids': sorted(targets),
+                'wait_kind': 'peer_progress' if self.progress_targets(targets) else 'verification_completion'}, agent)
             async with self.c.admission.suspended(agent):
                 try:
                     # Registration, readiness check and event subscription occur
@@ -82,7 +89,9 @@ class PeerWaits:
                     notify = asyncio.create_task(waiter['event'].wait())
                     await asyncio.wait([self.c.runners[id_] for id_ in targets] + [notify],
                                        return_when=asyncio.FIRST_COMPLETED)
-                    ready = self.ready(agent, targets) or {'wake_reason': 'agent_finished'}
+                    finished = sorted(id_ for id_ in targets if self.c.runners[id_].done())
+                    ready = ({'wake_reason': 'verification_finished' if all(self.c.agents[id_].role == 'verifier' for id_ in finished)
+                              else 'agent_finished', 'finished_agent_ids': finished} if finished else self.ready(agent, targets))
                 finally:
                     self.waiters.pop(agent.id, None)
                     if notify is not None:

@@ -44,6 +44,11 @@ def report_markdown(data):
            "**Independent verification:** " + ("Reported as passed" if result.get("verified") else "Not recorded as passed")]
     if status != "completed":
         out.append("**Partial results:** This run has not completed. The material below is saved work, not a finished deliverable.")
+    recorded_reviews = data.get('verification') or result.get('verification_summary') or []
+    if recorded_reviews:
+        counts = {verdict: sum(r.get('verdict') == verdict for r in recorded_reviews) for verdict in ('passed', 'failed', 'unresolved')}
+        out.append('**Candidate review history:** ' + ', '.join(f'{count} {verdict}' for verdict, count in counts.items())
+                   + '. Each verdict applies only to its exact artifact ID; a passing candidate does not mean the run completed or a newer revision passed.')
     out += [f"**Agents:** {len(agents)} · **Accounted API / tool cost:** ${cost.get('external_cost', 0):.6f} · **Tokens:** {cost.get('total_tokens', 0):,}",
             f"**Active elapsed time:** {result.get('elapsed_time', 0):.1f} seconds · **Recorded tool calls:** {cost.get('tool_calls', 0)} · **Calls with uncertain usage:** {cost.get('uncertain_calls', 0)}",
             "**Audit chain:** " + ("Intact" if data.get("integrity") else "Not confirmed intact"),
@@ -165,6 +170,8 @@ def report_markdown(data):
     for review in reviews:
         target = review.get('artifact_id', 'Not recorded')
         out.append(f"### Checklist for {target}" + (' — final deliverable' if status == 'completed' and target in final_ids else ' — reviewed candidate'))
+        target_artifact = next((a for a in artifacts if a.get('id') == target), {})
+        out.append('**Candidate:** ' + str(target_artifact.get('title', target)) + ' · **Recorded verdict:** ' + str(review.get('verdict', 'unverified')).upper())
         checks = review.get('criterion_checks') or []
         if not checks:
             out.append('**Unverified:** No requirement checklist was recorded in this review. A historical passing verdict is not a criterion-by-criterion assessment.')

@@ -39,6 +39,8 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    accepted completion. Focused artifact-only context and an opt-in V5 final-review
    reserve are now implemented and locally tested. Event-driven peer waits,
    closed-cycle prevention and stable agent names are also locally validated.
+   Review waits now distinguish preliminary notes from reviewer completion;
+   final-selection guidance preserves exact-artifact approval boundaries.
    Next: stronger publication and
    attribution guidance, with free controls before another paid trial.
    Restricted programming/research workspace visibility and successful live swarm
@@ -416,6 +418,17 @@ belongs in this track and is not blocked by the comparison prerequisite.
   independent review and host acceptance pass; full suite: 476 tests, 460 passed
   and 16 skipped. No paid continuation; successful live S1 remains open.
   [Behavior and limits](peer-waits-and-identity.md).
+- [x] **November 4, 2026 — Verification timing correction:** verifier-only waits
+  ignore preliminary notes and unrelated mailbox traffic; mixed waits preserve
+  solver progress. Wait results expose authorized formal status, not inferred
+  approval. Leads see exact reviewed candidates; revisions still require review.
+  Event-gated tests cover delayed passing/failed/unresolved verdicts, interruptions,
+  cancellation, privacy and unchanged completion gates. Restoring early wakes
+  makes the regression fail. GUI/report review history is clearer. No API calls;
+  77 targeted tests pass. Full-suite recheck: 467 passed, 16 skipped, one Windows
+  HTTP connection-abort error also reproduced on the unchanged baseline.
+  real-model effectiveness and broader publication/attribution work remain open.
+  [Timing behavior and validation](peer-waits-and-identity.md).
 - [x] **November 4, 2026 — S1 trial preparation:** added an artifact-only two-worker
   release-planning control with deterministic final-plan checks, recorded peer
   delivery/read/citation lineage, separate correctness/collaboration outcomes and
@@ -488,6 +501,11 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   custom provider factories already exist. Specific additional adapters are not yet selected.
 
 ## 5. Recovery, GUI and day-to-day use
+
+- [ ] Stabilize Windows local HTTP rejection tests/response handling: intermittent
+  connection abort 10053 occurs on unauthorized POST requests, including on the
+  unchanged published baseline. Preserve session/origin checks and bounded input
+  handling; do not hide failures with automatic retries of side-effecting requests.
 
 - [ ] Harden cleanup when Docker container creation finishes after a timeout.
 - [ ] Recover from crashes with unknown action outcomes through reconciliation;
