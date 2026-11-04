@@ -78,8 +78,16 @@ artifact without a lead relay. Restricted isolated/coordinator policies are
 artifact-only and reject shared tools/custom context. C2 implementation is
 complete; C4 workspace isolation and live swarm quality remain open. Explicit
 claim-review scopes preserve independent conflict resolution. No API calls.
-Next C3 intentional same-problem exploration, then C5 presets. See
+At that stage, next came C3 intentional same-problem exploration, then C5 presets. See
 [communication policies and limits](communication-policies.md).
+
+V4 exploration follow-up: fixed workers now investigate the full objective with
+host-declared approaches. Independent attempts use artifact-only isolation;
+collaborative exploration uses bounded peer/coordinator policies. Worker submissions,
+final evidence coverage, typed program/research provenance and clean continuation
+are audited. Thirteen new offline controls pass without API calls. C3 implementation
+is complete; live effectiveness, adaptive exploration and workspace isolation remain
+open. Next: C5 usable CLI/GUI presets. See [intentional exploration](intentional-exploration.md).
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -113,7 +121,7 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 423 tests
+failure, not proof of general reliability. The offline suite covers 436 tests
 (16 opt-in skips in the latest run; the worker-regression Docker control passed
 separately).
 Claim-local reviewer evidence and reusable synthetic citation controls are now

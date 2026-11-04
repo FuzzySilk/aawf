@@ -9,8 +9,9 @@ class FileOwnership:
         self.c, self.workspace = controller, workspace
         assignments = controller.task.context.get('fixed_file_assignments')
         if assignments is not None:
-            if not isinstance(assignments, list) or len(assignments) != len(controller.task.fixed_subtasks):
-                raise ValueError('fixed_file_assignments must align with fixed_subtasks')
+            count = controller.exploration.config.workers if controller.exploration.config else len(controller.task.fixed_subtasks)
+            if not isinstance(assignments, list) or len(assignments) != count:
+                raise ValueError('fixed_file_assignments must align with the fixed worker population')
             paths = [p for group in assignments for p in self.paths(group)]
             self.check_collisions(paths)
 

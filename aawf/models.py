@@ -2,7 +2,7 @@
 from dataclasses import asdict, dataclass, field
 import math
 from typing import Any
-from .organization import Organization, validate_execution
+from .organization import Organization, OrganizationV4, validate_execution
 
 
 def positive(value: float, name: str, zero: bool = False) -> None:
@@ -68,7 +68,7 @@ class Task:
                 raise ValueError("Acceptance criteria and constraints need at most 50 nonempty strings each")
         if self.require_verification and (not self.features.verification or self.features.mode == "single"):
             raise ValueError("Independent verification requires a verifier slot and verification enabled")
-        if self.features.mode == "fixed" and not self.fixed_subtasks:
+        if self.features.mode == "fixed" and not self.fixed_subtasks and not isinstance(self.organization, OrganizationV4):
             raise ValueError("Fixed mode requires explicit fixed_subtasks for a reproducible baseline")
         validate_execution(self)
 

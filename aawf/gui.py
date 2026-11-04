@@ -91,7 +91,7 @@ def validate_request(data):
         raise ValueError("A dashboard limit is too large; use the CLI for larger workloads")
     from .organization import Organization
     organization = Organization.from_dict(data['organization']) if data.get('organization') is not None else None
-    if organization and organization.version == 3 and organization.communication != 'direct_peer':
+    if organization and organization.version >= 3 and organization.communication != 'direct_peer':
         raise RunSettingsError('Restricted communication currently requires the artifact-only embedding API; dashboard runs expose shared file tools')
     mode = data.get("mode", organization.population if organization else "adaptive")
     if mode not in ("adaptive", "single", "fixed"):
@@ -100,7 +100,8 @@ def validate_request(data):
     if not isinstance(subtasks, list) or any(not isinstance(s, str) or not s.strip() or len(s) > 8000 for s in subtasks):
         raise RunSettingsError('Each worker assignment must be nonempty text, up to 8,000 characters')
     if mode == 'fixed':
-        if not subtasks or len(subtasks) + 2 > budget.max_agents or budget.max_agent_depth < 1:
+        worker_count = organization.workers if organization and organization.version == 4 else len(subtasks)
+        if not worker_count or worker_count + 2 > budget.max_agents or budget.max_agent_depth < 1:
             raise RunSettingsError('Fixed teams need at least one worker assignment, depth of at least one, and slots for every worker plus the lead and a final verifier')
     elif subtasks:
         raise RunSettingsError('Worker assignments require fixed-team mode')
@@ -135,7 +136,7 @@ def validate_request(data):
     if assignments is not None:
         if mode != 'fixed' or not python_sandbox:
             raise RunSettingsError('Explicit worker files require fixed-team Python build mode')
-        if not isinstance(assignments, list) or len(assignments) != len(subtasks):
+        if not isinstance(assignments, list) or len(assignments) != worker_count:
             raise RunSettingsError('Provide one file list per worker; an empty list means investigation only')
         groups = [validate_required_files(group) for group in assignments]
         validate_required_files([path for group in groups for path in group])

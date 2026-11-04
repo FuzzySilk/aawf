@@ -64,11 +64,13 @@ class ProgramDelivery:
         content.update(host_assembled=True, test_execution={
             'tool_event_id': event['event_id'], 'agent_id': event['agent_id'],
             'success': True, 'test_selection': {'start_directory': '.', 'pattern': 'test*.py'}})
+        inputs = self.c.exploration.publication_inputs(agent, 'program')
         # Identical repeated requests return the existing immutable artifact. This
         # also survives continuation; a new result cannot inherit another ID's review.
         for artifact in reversed(self.c.store.records(self.c.id, 'artifact')):
             if (artifact['author'] == agent.id and artifact['type'] == 'program'
-                    and artifact['title'] == title and artifact['content'] == content):
+                    and artifact['title'] == title and artifact['content'] == content
+                    and artifact.get('exploration_inputs', []) == inputs):
                 return {**artifact, 'reused': True}
         return {**self.c._publish(agent, 'program', title, content), 'reused': False}
 

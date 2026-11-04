@@ -1,0 +1,15 @@
+{
+  "version": 4,
+  "strategy": "collaborative_exploration",
+  "population": "fixed",
+  "workers": 2,
+  "max_active_solvers": 2,
+  "communication": "direct_peer",
+  "verification": "required",
+  "coordinator_slots": 1,
+  "worker_slots": 2,
+  "verifier_slots": 2,
+  "max_messages": 100,
+  "max_message_bytes": 128000,
+  "approaches": ["Construct a minimal solution", "Seek counterexamples and alternatives"]
+}

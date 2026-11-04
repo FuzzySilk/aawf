@@ -109,8 +109,8 @@ this configuration-only change.
 ## Next
 
 C2's [capacity and concurrency portion](execution-admission.md) is implemented.
-C3 adds intentional same-problem exploration; C4 enforces topology
+C3's [fixed same-problem exploration](intentional-exploration.md) is implemented in V4; C4 enforces topology
 across all result-bearing channels; C5 adds usable presets and GUI controls.
-C2's communicating-population implementation is complete through V3. C3, C5 and
+C2's communicating-population implementation is complete through V3. C5 and
 C4's restricted shared-tool workspace visibility remain open. Broader languages, research tools, providers, recovery,
 modularization and other earlier roadmap commitments are retained.

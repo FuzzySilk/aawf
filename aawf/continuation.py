@@ -72,7 +72,8 @@ def load_checkpoint(store, task_id):
 def restore_controller(controller, state, budget, *, python_sandbox=None, note=''):
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
-    if state['task'].get('organization') != (asdict(controller.task.organization) if controller.task.organization else None):
+    from .store import canonical
+    if canonical(state['task'].get('organization')) != canonical(asdict(controller.task.organization) if controller.task.organization else None):
         raise ValueError('Continuation requires the same saved organization; start a new run to change it')
     saved_env = state['task']['context'].get('execution_environment')
     if state['task']['context'].get('web_research') != controller.task.context.get('web_research'):
@@ -149,6 +150,7 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
         controller.agents[agent.id] = agent
     controller.admission.check_roster(controller.agents.values())
     controller.communication.restore_check()
+    controller.exploration.restore_check()
     root = controller.agents[controller.root_id]
     if root.turns_used >= budget.max_steps_per_agent:
         raise ValueError('Increase the total turns per agent before continuing')

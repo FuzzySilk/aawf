@@ -124,5 +124,5 @@ behavior. A paid model trial remains separate and requires a chosen cap.
 
 Restricted topology with programming/research tools still needs per-agent
 workspace/source visibility and is rejected today. C4 therefore remains open for
-that extension. C3 intentional same-problem exploration and C5 presets/UI also
-remain open; ordinary decomposition is still the only executable team strategy.
+that extension. The subsequent [V4 exploration implementation](intentional-exploration.md)
+adds fixed same-problem strategies using these policies. C5 presets/UI remain open.

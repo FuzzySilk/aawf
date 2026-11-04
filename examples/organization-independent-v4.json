@@ -1,0 +1,15 @@
+{
+  "version": 4,
+  "strategy": "independent_attempts",
+  "population": "fixed",
+  "workers": 2,
+  "max_active_solvers": 2,
+  "communication": "isolated",
+  "verification": "required",
+  "coordinator_slots": 1,
+  "worker_slots": 2,
+  "verifier_slots": 2,
+  "max_messages": 0,
+  "max_message_bytes": 0,
+  "approaches": ["Construct a solution from first principles", "Test alternative explanations and counterexamples"]
+}

@@ -31,8 +31,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    versioned strategy, population, concurrency, topology and verification settings.
    C2 population/role-capacity admission and solver concurrency are implemented
    and locally tested. V3 now enables bounded direct-peer fixed teams; C4 restricted
-   policies work for artifact-only runs and reject shared tools. Next implement
-   C3 intentional same-problem exploration, then C5 usable presets. Restricted
+   policies work for artifact-only runs and reject shared tools. V4 adds C3 fixed
+   same-problem exploration with declared approaches and audited attempt coverage.
+   Next: C5 usable presets. Restricted
    programming/research workspace visibility and live swarm validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
 3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
@@ -219,10 +220,19 @@ from persuasive solver messages; solver-to-solver critique is a different role.
   full suite 407 tests (391 passed, 16 opt-in skips), no API calls.
   V1 and historical runs retain their meaning. C2 stays open for
   peer-policy integration. [Behavior and limits](execution-admission.md).
-- [ ] **C3 — Intentional exploration:** permit authorized agents to investigate
+- [x] **C3 — Intentional exploration (November 3, 2026):** permit authorized agents to investigate
   the same problem, with declared approaches/diversity settings, without treating
   that overlap as accidental duplicate work. Retain duplicate-work safeguards for
   ordinary delegation; independent validation is not a substitute for this mode.
+  V4 implements fixed full-objective populations with distinct declared approaches,
+  isolated independent attempts or collaborative peer/coordinator exploration.
+  Every worker submits its own result; final provenance includes all attempts,
+  including rejected alternatives. Typed delivery, reporting and clean continuation
+  preserve these records. Thirteen local controls pass; full suite 436 tests
+  (420 passed, 16 opt-in skips), no API spending. Declared
+  diversity is not measured reasoning diversity, and live effectiveness remains
+  unproven. Adaptive exploration/automatic approach selection remain future work.
+  [Implementation, controls and limits](intentional-exploration.md).
 - [ ] **C4 — Communication policies across channels:** implement isolated,
   coordinator-mediated and direct-peer conditions with consistent message,
   broadcast, artifact and inherited-context visibility. Preserve shared public
@@ -245,8 +255,9 @@ from persuasive solver messages; solver-to-solver critique is a different role.
   Keep strict verification as an identifiable existing profile; any more flexible
   review policy is explicit, host-authorized and versioned under section 8.
 
-Current implementation allows explicit V3 fixed-team peer messaging; legacy fixed
-mode still disallows it. V2/V3 role pools sit within the global lifetime cap.
+Current implementation allows explicit V3 fixed-team peer messaging and V4 fixed
+same-problem exploration; legacy fixed mode still disallows peer messaging.
+V2/V3/V4 role pools sit within the global lifetime cap.
 These milestones change
 available choices without pretending older runs exercised the new configuration.
 Only the interfaces needed for these capabilities should be extracted initially;

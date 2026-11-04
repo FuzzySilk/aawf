@@ -1,7 +1,8 @@
 """Versioned host-owned organization contract, separate from models/tools/budgets.
 
 V1 retains legacy-equivalent admission. V2 adds role pools and solver concurrency;
-V3 adds explicit communication policies. Unsupported dimensions fail before work starts.
+V3 adds explicit communication policies; V4 adds fixed same-problem exploration.
+Unsupported dimensions fail before work starts.
 """
 from dataclasses import asdict, dataclass, fields
 from typing import ClassVar
@@ -45,6 +46,8 @@ class Organization:
 
     @classmethod
     def from_dict(cls, value):
+        if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 4:
+            return OrganizationV4.from_dict(value)
         if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 3:
             return OrganizationV3.from_dict(value)
         if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 2:
@@ -57,7 +60,7 @@ class Organization:
 
     def runtime_limitations(self):
         reasons = []
-        if self.strategy not in ('direct', 'decomposition'):
+        if self.version < 4 and self.strategy not in ('direct', 'decomposition'):
             reasons.append('Independent/collaborative same-problem execution is not implemented yet (C3)')
         if self.version == 1 and self.max_active_solvers is not None:
             reasons.append('Version 1 preserves legacy concurrency; use OrganizationV2 for an enforced solver limit')
@@ -119,11 +122,39 @@ class OrganizationV3(OrganizationV2):
         return reasons
 
 
+@dataclass(frozen=True)
+class OrganizationV4(OrganizationV3):
+    """Host-declared fixed same-problem approaches; no adaptive spawn bypass."""
+    SCHEMA_VERSION: ClassVar[int] = 4
+    version: int = 4
+    strategy: str = 'collaborative_exploration'
+    population: str = 'fixed'
+    workers: int | None = 2
+    approaches: tuple[str, ...] = ('Construct a solution', 'Seek counterexamples and alternatives')
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.population != 'fixed' or self.workers < 2:
+            raise ValueError('Exploration requires a fixed population of at least two workers')
+        if self.strategy not in ('independent_attempts', 'collaborative_exploration'):
+            raise ValueError('V4 requires a same-problem exploration strategy; use V3 for decomposition')
+        if (not isinstance(self.approaches, (list, tuple)) or len(self.approaches) != self.workers
+                or any(not isinstance(a, str) or not a.strip() or len(a) > 4000 for a in self.approaches)):
+            raise ValueError('Provide one nonempty approach per worker, at most 4000 characters each')
+        approaches = tuple(a.strip() for a in self.approaches)
+        if len({' '.join(a.casefold().split()) for a in approaches}) != self.workers:
+            raise ValueError('Declare distinct approaches for intentional exploration')
+        object.__setattr__(self, 'approaches', approaches)
+        if (self.strategy == 'independent_attempts') != (self.communication == 'isolated'):
+            raise ValueError('Independent attempts require isolated communication; collaborative exploration requires peer or coordinator communication')
+
+
 def legacy_organization(task):
     """Describe legacy choices without changing or backfilling saved tasks."""
     mode = task.features.mode
+    workers = task.organization.workers if isinstance(task.organization, OrganizationV4) else len(task.fixed_subtasks)
     return Organization(strategy='direct' if mode == 'single' else 'decomposition',
-        population=mode, workers=0 if mode == 'single' else len(task.fixed_subtasks) if mode == 'fixed' else None,
+        population=mode, workers=0 if mode == 'single' else workers if mode == 'fixed' else None,
         verification='required' if task.require_verification else
                      'optional' if task.features.verification and mode != 'single' else 'disabled')
 
@@ -138,7 +169,15 @@ def validate_execution(task):
     if reasons:
         raise ValueError('Organization cannot execute: ' + '; '.join(reasons))
     expected = legacy_organization(task)
-    names = ('strategy', 'population', 'workers', 'verification') if isinstance(organization, OrganizationV3) else ('strategy', 'population', 'workers', 'communication', 'verification')
+    if isinstance(organization, OrganizationV4):
+        if task.fixed_subtasks:
+            raise ValueError('Exploration uses the full objective and declared approaches, not fixed_subtasks')
+        assignments = task.context.get('fixed_file_assignments')
+        if assignments is not None and (not isinstance(assignments, list) or len(assignments) != organization.workers):
+            raise ValueError('fixed_file_assignments must contain one file list per exploration worker')
+        names = ('population', 'verification')
+    else:
+        names = ('strategy', 'population', 'workers', 'verification') if isinstance(organization, OrganizationV3) else ('strategy', 'population', 'workers', 'communication', 'verification')
     different = [name for name in names
                  if getattr(organization, name) != getattr(expected, name)]
     if different:
@@ -167,6 +206,6 @@ def describe(organization):
             'limitations': reasons,
             'note': 'Schema validation only. Task features, fixed assignments and lifetime budgets are checked at execution admission. '
                     'Workers exclude the lead and verifiers. Solver concurrency includes lead/workers/synthesizers, not verifiers. '
-                    'V2/V3 role pools are lifetime limits reserved within the global agent budget; V1 does not add role pools. '
+                    'V2/V3/V4 role pools are lifetime limits reserved within the global agent budget; V1 does not add role pools. '
                     'Null concurrency retains legacy scheduling within hard budgets. Legacy communication retains existing per-channel rules; '
                     'it does not claim isolated or direct-peer swarm enforcement.'}

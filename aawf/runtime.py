@@ -101,6 +101,8 @@ class Controller:
         from .communication import CommunicationPolicy
         self.communication = CommunicationPolicy(self)
         self.communication.validate_host()
+        from .exploration import ExplorationPolicy
+        self.exploration = ExplorationPolicy(self)
 
     def request_pause(self):
         if self.final or self._pause_requested:
@@ -230,6 +232,8 @@ class Controller:
             context['organization_admission'] = self.admission.context()
         if self.communication.config:
             context['communication_policy'] = self.communication.context()
+        if self.exploration.config:
+            context['exploration'] = self.exploration.context(agent)
         context['recovery_state'] = {}
         if agent.id in self._resumed_agents:
             context['recovery_state'] = {
@@ -423,9 +427,16 @@ class Controller:
         try:
             if not self._resuming and self.task.features.mode == "fixed":
                 assignments = self.task.context.get('fixed_file_assignments')
-                for index, objective in enumerate(self.task.fixed_subtasks):
-                    self._new_agent(objective, root, snapshot={"task": self.task.objective},
-                                    files=assignments[index] if assignments is not None else None)
+                objectives = ([self.task.objective] * self.exploration.config.workers
+                              if self.exploration.config else self.task.fixed_subtasks)
+                for index, objective in enumerate(objectives):
+                    snapshot = {"task": self.task.objective}
+                    if self.exploration.config:
+                        snapshot['exploration'] = self.exploration.assignment(index)
+                    worker = self._new_agent(objective, root, snapshot=snapshot,
+                                             files=assignments[index] if assignments is not None else None)
+                    if self.exploration.config:
+                        self.emit('EXPLORATION_ASSIGNED', {'agent_id': worker.id, **snapshot['exploration']}, worker)
             await asyncio.wait_for(asyncio.shield(self.runners[root.id]), timeout=max(0, self.task.budget.max_wall_time - self._elapsed_before))
             if root.status == 'budget_exhausted':
                 self._pause_requested = True
@@ -621,9 +632,15 @@ class Controller:
         content = prepare_artifact(self, agent, type, content)
         if len(canonical(content).encode()) > 64_000:
             raise ValueError("Artifact content exceeds 64 KB")
+        evidence = self._evidence(evidence or [], agent)
+        exploration_inputs = self.exploration.publication_inputs(agent, type)
+        if exploration_inputs:
+            evidence = list(dict.fromkeys([*evidence, *exploration_inputs]))
         artifact = {"id": identifier("artifact"), "author": agent.id, "type": text(type, "type", 80),
                     "title": text(title, "title", 300), "content": content, "confidence": confidence,
-                    "evidence": self._evidence(evidence or [], agent), "objective": text(objective or agent.objective, "objective")}
+                    "evidence": self._evidence(evidence, agent), "objective": text(objective or agent.objective, "objective")}
+        if exploration_inputs:
+            artifact['exploration_inputs'] = exploration_inputs  # Provenance only, never a claim of inspection.
         return self.store.put(self.id, "artifact", artifact, "ARTIFACT_CREATED", agent.id)
 
     def _spawn(self, agent, objective, metadata, context_mode="fork", role="worker", tools=None,
@@ -828,6 +845,7 @@ class Controller:
 
     def _completion_preflight(self, agent, artifact_ids, unresolved):
         self.admission.completion_check()
+        self.exploration.check_completion(agent, artifact_ids, unresolved)
         active = [a.id for a in self.agents.values() if a.id != agent.id and a.status not in TERMINAL]
         if active:
             raise PolicyDenied("Wait for or cancel active agents before completing")
@@ -855,6 +873,8 @@ class Controller:
         validate_confidence(confidence)
         if agent.role == "verifier":
             raise PolicyDenied("Verifier must submit verification_report")
+        if agent.id != self.root_id:
+            self.exploration.check_completion(agent, artifact_ids, unresolved)
         if agent.id == self.root_id:
             self._completion_preflight(agent, artifact_ids, unresolved)
             if self.acceptance:
@@ -869,6 +889,7 @@ class Controller:
         agent.status = "completed"
         agent.summary = summary
         self._save_agent(agent, "AGENT_COMPLETED")
+        self.exploration.completed(agent, artifact_ids)
         return {"status": agent.status, "artifacts": artifact_ids}
 
     def _block(self, agent, reason):

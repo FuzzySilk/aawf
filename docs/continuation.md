@@ -121,3 +121,8 @@ Regression coverage includes preserved IDs/history/accounting across restart,
 no automatic duplicate tool calls, inherited review results, uncertain API usage,
 legacy ledger reconstruction, audit failures, incomplete checkpoints, ambiguous
 external actions, cumulative limits and role-specific verifier feedback.
+
+V4 exploration also preserves each worker's full objective and declared approach.
+Completed attempt submissions remain in the audit store; completed workers do not
+run again. Changing approaches or strategy requires a new run. Restoration rejects
+missing, duplicate or inconsistent exploration assignments.
