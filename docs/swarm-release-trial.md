@@ -85,3 +85,7 @@ should record its reasoning separately without modifying the original trace.
 
 These manifests are specific to this example. General experiment manifests,
 population-over-time measurements and cross-condition comparisons remain on S2–S6.
+
+The [first live trial assessment](swarm-release-live-2026-11-04.md) records an
+incomplete outcome, including context duplication and exhausted review capacity.
+Direct messages alone did not meet the useful peer-collaboration milestone.

@@ -34,9 +34,12 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    policies work for artifact-only runs and reject shared tools. V4 adds C3 fixed
    same-problem exploration with declared approaches and audited attempt coverage.
    C5 CLI/GUI presets and artifacts-only experiment entry points are now implemented.
-   Next: one bounded live swarm task with independent assessment of actual peer use.
-   Restricted
-   programming/research workspace visibility and live swarm validation remain open.
+   The first bounded live swarm trial was assessed but did not pass: invalid
+   worker plans, duplicated context and exhausted final-review capacity prevented
+   accepted completion. Next: focused artifact-only context and review-capacity
+   planning, with free controls before another paid trial.
+   Restricted programming/research workspace visibility and successful live swarm
+   validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
 3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
    work, then run small controlled comparisons; expand from 1 and 2 reasoning
@@ -383,6 +386,16 @@ belongs in this track and is not blocked by the comparison prerequisite.
   solver to another and trace its incorporation into saved work, a changed approach
   or a diagnostic test. Do not count greetings, message volume or self-reported
   usefulness alone as success. Preserve disagreement and evidence references.
+- [x] **November 4, 2026 — First live S1 trial assessed (not passed):** direct
+  worker exchange occurred, but invalid worker plans and unsupported attribution
+  did not establish successful peer use. Both reviewers rejected their candidates;
+  a later host-valid lead draft lacked final verification and worker coverage.
+  The retry paused on tokens with no accounting overrun. S1 stays open.
+  [Findings, preserved evidence and next fixes](swarm-release-live-2026-11-04.md).
+- [ ] **S1 follow-up — Context and review efficiency:** focus artifact-only context,
+  clarify/reserve final-review capacity without changing old configurations, and
+  strengthen publication/attribution guidance. Exercise recorded failure paths
+  offline before spending on another live validation.
 - [x] **November 4, 2026 — S1 trial preparation:** added an artifact-only two-worker
   release-planning control with deterministic final-plan checks, recorded peer
   delivery/read/citation lineage, separate correctness/collaboration outcomes and

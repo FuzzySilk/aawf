@@ -168,7 +168,11 @@ are complete. C1 configuration and C2 admission/concurrency are implemented;
 V3 direct-peer teams, C3 strategies and C5 presets are implemented. A bounded
 peer-use control now supplies independent plan checks and delivery/read/citation
 evidence, with free scripted and false-positive tests. See [the swarm trial](swarm-release-trial.md).
-Restricted C4 shared-tool isolation and real-model swarm validation remain open.
+The first live swarm trial did not pass: workers exchanged messages but produced
+invalid plans, and repeated context plus exhausted review capacity prevented
+accepted completion. Next: focused artifact-only context and review-capacity
+planning, with free controls before another paid trial. See [the assessment](swarm-release-live-2026-11-04.md).
+Restricted C4 shared-tool isolation and successful real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all
