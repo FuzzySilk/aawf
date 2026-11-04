@@ -16,6 +16,7 @@ from .tools import Permission, PolicyDenied, Registry
 from .validation import requirements, contract_hash, validate_checks, report_covers_contract
 from .context import CONTEXT_SECTIONS, focus_worker_context, focus_verifier_context, focus_research_context, focus_artifact_context
 from .research import workflow as research_workflow
+from .identity import agent_names, role_label
 
 TERMINAL = {"completed", "blocked", "failed", "cancelled", "budget_exhausted", "paused"}
 VERIFICATION_TYPES = {"independent_review", "reproduction", "source_check", "test_execution", "counterexample_search"}
@@ -103,6 +104,8 @@ class Controller:
         self.communication.validate_host()
         from .exploration import ExplorationPolicy
         self.exploration = ExplorationPolicy(self)
+        from .waiting import PeerWaits
+        self.peer_waits = PeerWaits(self)
 
     def request_pause(self):
         if self.final or self._pause_requested:
@@ -129,6 +132,8 @@ class Controller:
         return self.store.event(self.id, kind, payload, agent.id if agent else None, **cost)
 
     def _save_agent(self, agent, event):
+        if not agent.display_name:
+            agent.display_name = self.agent_names()[agent.id]
         record = {k: v for k, v in asdict(agent).items() if k not in {"history", "last_result"}}
         self.store.put(self.id, "agent", record, event, agent.id)
 
@@ -158,6 +163,7 @@ class Controller:
         agent = Agent(identifier("agent"), self.id, parent.id if parent else None,
                       text(objective, "objective"), role, depth, selected, copy.deepcopy(snapshot or {}),
                       verification_target=verification_target)
+        agent.display_name = role_label(role, 1 + sum(a.role == role for a in self.agents.values()))
         self.ledger.add(agent.id, agent.parent_id, budget.get("max_tokens"), budget.get("max_external_cost"))
         self.agents[agent.id] = agent
         self.mailboxes[agent.id] = []
@@ -167,10 +173,14 @@ class Controller:
         self.runners[agent.id] = asyncio.create_task(self._run_agent(agent), name=agent.id)
         return agent
 
+    def agent_names(self):
+        return agent_names({'id': a.id, 'role': a.role, 'display_name': a.display_name} for a in self.agents.values())
+
     def _visible_agents(self, agent):
         if not self.task.features.agent_visibility:
             return []
-        rows = [{"id": a.id, "parent_id": a.parent_id, "objective": a.objective,
+        names = self.agent_names()
+        rows = [{"id": a.id, "display_name": names[a.id], "parent_id": a.parent_id, "objective": a.objective,
                  "role": a.role, "status": a.status, "tools": list(a.tools), "summary": a.summary}
                 for a in self.agents.values()]
         return [visible for row in rows if (visible := self.communication.roster_row(agent, row)) is not None]
@@ -197,14 +207,22 @@ class Controller:
         recent_messages = [{**m, 'message': m['message'][:1000], 'artifact_refs': m['artifact_refs'][:10],
                             'truncated': len(m['message']) > 1000 or len(m['artifact_refs']) > 10}
                            for m in retained[-10:]] if agent.role != 'verifier' else []
+        names = self.agent_names()
+        def named_message(message):
+            return {**message, **{key + '_display_name': names.get(message[key], message[key])
+                                  for key in ('from', 'to') if key in message}}
         context = {"task": {"id": self.id, "objective": self.task.objective,
                          "acceptance_criteria": list(self.task.acceptance_criteria), "constraints": list(self.task.constraints),
                          "context": copy.deepcopy(self.task.context), "require_verification": self.task.require_verification},
                 "features": asdict(self.task.features),
-                "agent": {"id": agent.id, "parent_id": agent.parent_id, "objective": agent.objective,
+                "agent": {"id": agent.id, "display_name": names[agent.id], "parent_id": agent.parent_id, "objective": agent.objective,
                           "role": agent.role, "step": agent.steps, "verification_target": agent.verification_target},
-                "snapshot": copy.deepcopy(agent.snapshot), "messages": messages,
-                "recent_messages": recent_messages,
+                "snapshot": copy.deepcopy(agent.snapshot), "messages": [named_message(m) for m in messages],
+                "recent_messages": [named_message(m) for m in recent_messages],
+                "identity_note": f"You are {names[agent.id]} ({agent.id}). Use exact display_name labels when referring to yourself or other agents in prose, "
+                    "not relative phrases such as 'the second worker'. Use the corresponding opaque IDs in action arguments. "
+                    "Workers submit their own contributions; the Lead combines the completed submissions. A wait can return on a message, "
+                    "visible artifact or agent completion; inspect wake_reason and current state before choosing your next action.",
                 "older_message_count": max(0, len(retained) - 10) if agent.role != 'verifier' else 0,
                 "host_workflow": self.context_provider(agent) if self.context_provider else {},
                 "research_workflow": research_workflow(self, agent),
@@ -251,6 +269,8 @@ class Controller:
                     'exhaustion. A model-authored blocker is not a host capacity check. Use current limits to reassess '
                     'the next action; positive slots do not guarantee affordability, permissions or review readiness. '
                     'Prior failed reviews remain binding for their artifacts. Do not replay completed actions.'}
+        if deliver_messages:
+            self.peer_waits.observed_context(agent)
         return focus_artifact_context(focus_research_context(focus_worker_context(focus_verifier_context(context)))) if focused else context
 
     def _read_context(self, agent, sections):
@@ -556,6 +576,7 @@ class Controller:
             self.mailboxes[recipient_id].insert(0, record)
         else:
             self.mailboxes[recipient_id].append(record)
+        self.peer_waits.message_arrived(recipient_id)
         return record
 
     def _send(self, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None):
@@ -641,7 +662,9 @@ class Controller:
                     "evidence": self._evidence(evidence, agent), "objective": text(objective or agent.objective, "objective")}
         if exploration_inputs:
             artifact['exploration_inputs'] = exploration_inputs  # Provenance only, never a claim of inspection.
-        return self.store.put(self.id, "artifact", artifact, "ARTIFACT_CREATED", agent.id)
+        saved = self.store.put(self.id, "artifact", artifact, "ARTIFACT_CREATED", agent.id)
+        self.peer_waits.artifact_published(saved)
+        return saved
 
     def _spawn(self, agent, objective, metadata, context_mode="fork", role="worker", tools=None,
                budget=None, snapshot=None, duplication_mode="prohibited", files=None):
@@ -921,17 +944,10 @@ class Controller:
                 ids = [id_ for id_ in ids if id_ in visible]
             elif any(id_ not in visible for id_ in ids):
                 raise PolicyDenied('Wait cannot inspect agents hidden by the communication policy')
-        pending = [self.runners[id_] for id_ in ids if not self.runners[id_].done()]
-        async with self.admission.suspended(agent):
-            if pending:
-                # The task-level deadline/cancellation bounds this await. Returning
-                # after one second caused repeated paid model polling while workers
-                # were still generating an answer, contrary to the wait contract.
-                await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-            else:
-                await asyncio.sleep(0.01)
-        rows = [{"id": id_, "status": self.agents[id_].status, "summary": self.agents[id_].summary} for id_ in ids]
-        return {"agents": [row for r in rows if (row := self.communication.roster_row(agent, r)) is not None]}
+        wake = await self.peer_waits.wait(agent, ids)
+        names = self.agent_names()
+        rows = [{"id": id_, "display_name": names[id_], "status": self.agents[id_].status, "summary": self.agents[id_].summary} for id_ in ids]
+        return {"agents": [row for r in rows if (row := self.communication.roster_row(agent, r)) is not None], **wake}
 
     async def _cancel(self, agent, agent_id, reason):
         text(reason, "reason")

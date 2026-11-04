@@ -177,6 +177,10 @@ implemented, with CLI/GUI controls and immutable saved-run settings. These reduc
 redundant input and protect configured review capacity without expanding budgets.
 Next: publication/attribution guidance and separately budgeted live validation.
 See [swarm efficiency](swarm-efficiency.md). No paid rerun was made for this implementation.
+Event-driven peer waits, closed-cycle prevention and stable agent labels are also
+implemented and locally validated. Messages and visible artifacts can release an
+active wait without restarting agents or adding budgets. See
+[peer waits and identity](peer-waits-and-identity.md). Live usefulness remains open.
 Restricted C4 shared-tool isolation and successful real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and

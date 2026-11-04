@@ -365,7 +365,7 @@ that every requirement is met.
 create_claim: claim, evidence (list of artifact IDs), contradictions (list of claim IDs), confidence
 resolve_claim: claim_id, status (supported|rejected|verified), evidence (nonempty list of artifact IDs); only verifiers, and never their own claims
 call_tool: name, arguments (object)
-wait: agent_ids (optional list; omit for all other active agents). Waits until one finishes; do not repeatedly poll.
+wait: agent_ids (optional list; omit for other visible non-ancestor agents). Wakes on a target's completion, a new visible target artifact, or an incoming message. Inspect wake_reason, read the evidence and continue useful work. Closed circular waits are rejected; do not repeatedly poll or wait for final synthesis as a worker.
 cancel_agent: agent_id, reason; only descendants
 complete_agent: summary, artifacts (list of IDs), unresolved (list of strings), confidence (0..1). Lead must wait for children, cite final artifacts, and satisfy acceptance criteria. When verification is required, request independent verification of every final artifact BEFORE completing. Failed checks require a corrected NEW artifact and re-review. All disputed claims block completion.
 report_blocker: reason

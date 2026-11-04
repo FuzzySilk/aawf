@@ -32,7 +32,7 @@ details{border:1px solid var(--edge);background:var(--panel);border-radius:8px;m
 const data=JSON.parse(document.getElementById('trace-data').textContent);
 const $=id=>document.getElementById(id), result=data.results[0], start=Date.parse(data.events[0].timestamp);
 let selected=null, tab='report';
-const names=new Map(data.agents.map((a,i)=>[a.id,`${a.role} ${i+1}`]));
+const roleCounts={};const names=new Map(data.agents.map(a=>{const n=roleCounts[a.role]=(roleCounts[a.role]||0)+1;return [a.id,a.display_name||(a.role==='lead'?'Lead':`${a.role.replace(/^./,c=>c.toUpperCase())} ${n}`)];}));
 const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
 $('objective').textContent=data.events.find(e=>e.event_type==='TASK_STARTED')?.payload.objective||data.task_id;
 $('integrity').textContent=data.integrity?'Audit chain intact':'Audit integrity failed';

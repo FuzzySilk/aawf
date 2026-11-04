@@ -90,6 +90,7 @@ class Agent:
     summary: str = ""
     verification_target: str | None = None
     turns_used: int = 0
+    display_name: str = ''  # Host-only label; empty in historical checkpoints.
 
 
 @dataclass(frozen=True)

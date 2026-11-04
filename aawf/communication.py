@@ -118,5 +118,5 @@ class CommunicationPolicy:
                     'For claim conflicts, publish a claim_review artifact with content {"claim_ids": [...]} and declare its '
                     'producer evidence, then request verification of that artifact. The host supplies the claim snapshots. '
                     'The assigned verifier may resolve only those unchanged claims using its own published evidence. '
-                    'Broadcast spends one delivery per recipient. Message arrival never starts or restarts an agent; existing turns, '
+                    'Broadcast spends one delivery per recipient. Messages can wake an active peer wait but never start or restart an agent; existing turns, '
                     'tokens, dollars and deadline still bound every action.'}

@@ -150,6 +150,8 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
                                  'host_note': note,
                                  'instruction': 'Continue from saved files and artifacts. Previous results, stop reasons and messages are historical, not current agent status. Consult agents, verification_status and budget for current state. Prior actions already executed; do not replay them. Use the currently listed tools. Inspect current source before revising.'}
         controller.agents[agent.id] = agent
+    for id_, name in controller.agent_names().items():
+        controller.agents[id_].display_name = name
     controller.admission.check_roster(controller.agents.values())
     controller.communication.restore_check()
     controller.exploration.restore_check()

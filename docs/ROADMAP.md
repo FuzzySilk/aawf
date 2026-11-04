@@ -37,7 +37,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    The first bounded live swarm trial was assessed but did not pass: invalid
    worker plans, duplicated context and exhausted final-review capacity prevented
    accepted completion. Focused artifact-only context and an opt-in V5 final-review
-   reserve are now implemented and locally tested. Next: stronger publication and
+   reserve are now implemented and locally tested. Event-driven peer waits,
+   closed-cycle prevention and stable agent names are also locally validated.
+   Next: stronger publication and
    attribution guidance, with free controls before another paid trial.
    Restricted programming/research workspace visibility and successful live swarm
    validation remain open.
@@ -406,6 +408,14 @@ belongs in this track and is not blocked by the comparison prerequisite.
   effectiveness and publication/attribution improvements remain open.
   Full suite: 467 tests, 451 passed and 16 opt-in skips; form checks pass.
   [Behavior, validation and limits](swarm-efficiency.md).
+- [x] **November 4, 2026 — Peer waits and stable identities:** messages and visible
+  artifacts wake active waits; closed dependency cycles are rejected without
+  timer-based model polling or automatic agent restarts. Host-assigned labels
+  identify agents consistently in context, messages, dashboard and reports.
+  Historical checkpoints remain compatible. Free end-to-end peer handoff,
+  independent review and host acceptance pass; full suite: 476 tests, 460 passed
+  and 16 skipped. No paid continuation; successful live S1 remains open.
+  [Behavior and limits](peer-waits-and-identity.md).
 - [x] **November 4, 2026 — S1 trial preparation:** added an artifact-only two-worker
   release-planning control with deterministic final-plan checks, recorded peer
   delivery/read/citation lineage, separate correctness/collaboration outcomes and

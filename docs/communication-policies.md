@@ -61,6 +61,9 @@ reconstructs usage from audited records and preserves the policy and limits.
 Agent turns, tokens, dollars, tools and the deadline independently bound work.
 Message arrival never creates or restarts an agent, and stopped recipients reject
 new deliveries. These limits prevent an endless exchange from acquiring new turns.
+An active peer wait can wake on an incoming message or newly visible target
+artifact as well as completion. Closed circular waits receive corrective guidance.
+See [peer waits and stable labels](peer-waits-and-identity.md).
 Artifact publication retains its existing size and turn limits; it is not charged
 against the separate message-byte cap.
 

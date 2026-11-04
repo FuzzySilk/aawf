@@ -105,6 +105,7 @@ const labels = {
   BUDGET_EXHAUSTED: 'Budget boundary reached', BROADCAST_NO_RECIPIENTS: 'Broadcast had no recipients'
 };
 Object.assign(labels, {EXPLORATION_ASSIGNED: 'Exploration approach assigned', EXPLORATION_ATTEMPT_COMPLETED: 'Exploration result submitted',
+  WAIT_STARTED: 'Waiting for peer progress', WAIT_RESUMED: 'Resuming after peer progress', WAIT_CYCLE_PREVENTED: 'Circular wait prevented',
   SOLVER_SLOT_WAIT: 'Waiting for solver capacity', NOTIFICATION_SUPPRESSED: 'Notification withheld by communication policy'});
 function el(tag, value, className) {
   const node = document.createElement(tag);
@@ -204,8 +205,9 @@ function nameOf(id) {
   if (!id) return 'Controller';
   const agent = current?.agents.find(a => a.id === id);
   if (!agent) return 'Agent';
+  if (agent.display_name) return agent.display_name;
   const sameRole = current.agents.filter(a => a.role === agent.role);
-  return human(agent.role).replace(/^./, c => c.toUpperCase()) + (sameRole.length > 1 ? ' ' + (sameRole.findIndex(a => a.id === id) + 1) : '');
+  return human(agent.role).replace(/^./, c => c.toUpperCase()) + (agent.role === 'lead' ? '' : ' ' + (sameRole.findIndex(a => a.id === id) + 1));
 }
 function renderAgents() {
   $('agents').replaceChildren();
@@ -267,6 +269,7 @@ function detailsPayload(parent, payload, id) {
 }
 function eventDescription(event) {
   const p = event.payload;
+  if (event.event_type.startsWith('WAIT_')) return `${nameOf(event.agent_id)} · ${(p.agent_ids || []).map(nameOf).join(', ')} · ${human(p.wake_reason || p.reason || 'waiting for new information or completion')}`;
   if (p.message) return p.message;
   if (p.error) return p.error;
   if (p.action) return human(p.action);

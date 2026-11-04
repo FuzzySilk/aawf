@@ -5,6 +5,7 @@ active links. Model-authored text is evidence to display, never executable UI.
 """
 from html import escape
 import re
+from .identity import agent_names
 
 
 def readable(value):
@@ -25,7 +26,7 @@ def report_markdown(data):
     result = results[-1] if results else {}
     agents = data.get("agents", [])
     artifacts = data.get("artifacts", [])
-    names = {a["id"]: f"{a.get('role', 'agent').replace('_', ' ').title()} {i + 1}" for i, a in enumerate(agents)}
+    names = agent_names(agents)
     answer = result.get("answer_or_artifact") or {}
     summary = answer.get("summary", "No final summary was recorded.") if isinstance(answer, dict) else readable(answer)
     final = answer.get("artifacts", []) if isinstance(answer, dict) else []
@@ -100,6 +101,15 @@ def report_markdown(data):
             out.append('**Final-review reserve:** ' + str(organization['final_review_slots']) + ' lifetime slots within the existing verifier pool; '
                        + str(used) + ' used. Reserved reviews require a lead-authored synthesis covering all completed worker attempts. '
                        'A reservation does not guarantee acceptance or sufficient API budget.')
+    waits = [e for e in data.get('events', []) if e.get('event_type') in ('WAIT_STARTED', 'WAIT_RESUMED', 'WAIT_CYCLE_PREVENTED')]
+    if waits:
+        out += ['## Coordination waits', 'Recent wait transitions; full history remains in the trace.']
+        for event in waits[-20:]:
+            payload = event['payload']
+            targets = ', '.join(names.get(id_, id_) for id_ in payload.get('agent_ids', []))
+            state = {'WAIT_STARTED': 'waiting for', 'WAIT_RESUMED': 'resumed after waiting for', 'WAIT_CYCLE_PREVENTED': 'prevented from circular waiting for'}[event['event_type']]
+            reason = payload.get('wake_reason') or payload.get('reason') or 'new information or completion'
+            out.append('- ' + names.get(event['agent_id'], event['agent_id']) + ' ' + state + ' ' + targets + ': ' + reason.replace('_', ' ') + '.')
     runtime = saved_task.get('context', {}).get('execution_environment')
     if runtime:
         out += ['## Python execution environment',
