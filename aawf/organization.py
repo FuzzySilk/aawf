@@ -1,7 +1,7 @@
 """Versioned host-owned organization contract, separate from models/tools/budgets.
 
 V1 retains legacy-equivalent admission. V2 adds role pools and solver concurrency;
-unsupported strategy/topology dimensions fail before work starts.
+V3 adds explicit communication policies. Unsupported dimensions fail before work starts.
 """
 from dataclasses import asdict, dataclass, fields
 from typing import ClassVar
@@ -45,6 +45,8 @@ class Organization:
 
     @classmethod
     def from_dict(cls, value):
+        if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 3:
+            return OrganizationV3.from_dict(value)
         if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 2:
             return OrganizationV2.from_dict(value)
         # JSON requires every field: omission is not permission to choose policy.
@@ -59,7 +61,7 @@ class Organization:
             reasons.append('Independent/collaborative same-problem execution is not implemented yet (C3)')
         if self.version == 1 and self.max_active_solvers is not None:
             reasons.append('Version 1 preserves legacy concurrency; use OrganizationV2 for an enforced solver limit')
-        if self.communication != 'legacy':
+        if self.version < 3 and self.communication != 'legacy':
             reasons.append('Cross-channel communication topology enforcement is not implemented yet (C4); use legacy')
         if self.population == 'single' and self.verification != 'disabled':
             reasons.append('Legacy single mode cannot create independent verifiers')
@@ -93,6 +95,30 @@ class OrganizationV2(Organization):
             raise ValueError('Enabled verification requires at least one verifier slot')
 
 
+@dataclass(frozen=True)
+class OrganizationV3(OrganizationV2):
+    """Explicit communication policies and cumulative message delivery limits."""
+    SCHEMA_VERSION: ClassVar[int] = 3
+    version: int = 3
+    communication: str = 'direct_peer'
+    max_messages: int = 100
+    max_message_bytes: int = 128_000
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.communication == 'legacy':
+            raise ValueError('Version 3 requires an explicit communication policy; use V1/V2 for legacy')
+        for name in ('max_messages', 'max_message_bytes'):
+            if type(getattr(self, name)) is not int or getattr(self, name) < 0:
+                raise ValueError(name + ' must be a nonnegative integer')
+
+    def runtime_limitations(self):
+        reasons = super().runtime_limitations()
+        if self.communication in ('isolated', 'coordinator_mediated') and self.population != 'fixed':
+            reasons.append('Restricted communication currently requires fixed assignments and artifact-only execution')
+        return reasons
+
+
 def legacy_organization(task):
     """Describe legacy choices without changing or backfilling saved tasks."""
     mode = task.features.mode
@@ -112,10 +138,18 @@ def validate_execution(task):
     if reasons:
         raise ValueError('Organization cannot execute: ' + '; '.join(reasons))
     expected = legacy_organization(task)
-    different = [name for name in ('strategy', 'population', 'workers', 'communication', 'verification')
+    names = ('strategy', 'population', 'workers', 'verification') if isinstance(organization, OrganizationV3) else ('strategy', 'population', 'workers', 'communication', 'verification')
+    different = [name for name in names
                  if getattr(organization, name) != getattr(expected, name)]
     if different:
         raise ValueError('Organization conflicts with legacy task settings: ' + ', '.join(different))
+    if isinstance(organization, OrganizationV3):
+        if not task.features.shared_workspace:
+            raise ValueError('V3 artifact visibility is controlled by communication policy; shared_workspace must be enabled')
+        if organization.communication == 'direct_peer' and not task.features.peer_messaging:
+            raise ValueError('Direct-peer communication requires peer_messaging enabled')
+        if organization.communication != 'direct_peer' and (task.context.get('python_sandbox') or task.context.get('web_research') or task.context.get('research_contract')):
+            raise ValueError('Restricted communication currently supports artifact-only runs, not shared programming/research tools')
     minimum = 1 + (organization.workers or 0) + int(organization.verification == 'required')
     if isinstance(organization, OrganizationV2):
         minimum = organization.coordinator_slots + organization.worker_slots + organization.verifier_slots
@@ -128,10 +162,11 @@ def validate_execution(task):
 def describe(organization):
     """Inspect a declaration without suggesting that planned settings can execute."""
     reasons = organization.runtime_limitations()
-    return {'organization': asdict(organization), 'runtime_dimensions_supported': not reasons,
+    scope = ('artifact_only_no_tools_or_context_hooks' if organization.communication != 'direct_peer' else 'shared_solver_tools') if isinstance(organization, OrganizationV3) else 'legacy_tools'
+    return {'organization': asdict(organization), 'runtime_dimensions_supported': not reasons, 'execution_scope': scope,
             'limitations': reasons,
             'note': 'Schema validation only. Task features, fixed assignments and lifetime budgets are checked at execution admission. '
                     'Workers exclude the lead and verifiers. Solver concurrency includes lead/workers/synthesizers, not verifiers. '
-                    'V2 role pools are lifetime limits reserved within the global agent budget; V1 does not add role pools. '
+                    'V2/V3 role pools are lifetime limits reserved within the global agent budget; V1 does not add role pools. '
                     'Null concurrency retains legacy scheduling within hard budgets. Legacy communication retains existing per-channel rules; '
                     'it does not claim isolated or direct-peer swarm enforcement.'}

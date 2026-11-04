@@ -91,6 +91,8 @@ def validate_request(data):
         raise ValueError("A dashboard limit is too large; use the CLI for larger workloads")
     from .organization import Organization
     organization = Organization.from_dict(data['organization']) if data.get('organization') is not None else None
+    if organization and organization.version == 3 and organization.communication != 'direct_peer':
+        raise RunSettingsError('Restricted communication currently requires the artifact-only embedding API; dashboard runs expose shared file tools')
     mode = data.get("mode", organization.population if organization else "adaptive")
     if mode not in ("adaptive", "single", "fixed"):
         raise ValueError("Choose adaptive, fixed-team or single-agent mode")

@@ -86,6 +86,9 @@ invented retroactively. See [validation and limits](repair-admission-2026-11-03.
 
 ## Recovery limits
 
+- V3 communication policy and limits are immutable across continuation. Delivery
+  and canonical-byte usage are reconstructed from audited message records; reading
+  messages or restarting does not refund them. See [communication policies](communication-policies.md).
 - V2 role usage counts all saved agents, including completed/cancelled ones.
   Solver permits/queues are reconstructed empty after a clean pause; no model
   or tool action is replayed merely to restore concurrency. Role pools remain

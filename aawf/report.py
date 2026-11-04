@@ -58,8 +58,10 @@ def report_markdown(data):
     if organization:
         out += ['## Team configuration', readable(organization),
                 'Host-owned versioned settings. Workers exclude lead/verifiers; null concurrency retains legacy scheduling within hard budgets. '
-                'Legacy communication preserves existing channel rules and does not imply swarm topology enforcement.']
-        if organization.get('version') == 2:
+                'Legacy communication preserves existing channel rules and does not imply swarm topology enforcement.'
+                if organization.get('communication') == 'legacy' else
+                'Explicit communication policy applies to host-managed channels; restricted topologies currently require artifact-only execution.']
+        if organization.get('version') in (2, 3):
             workers = [a for a in agents if a.get('role') in ('worker', 'synthesizer')]
             out += ['**Worker participation:** requested ' + (str(organization['workers']) if organization.get('workers') is not None else 'adaptive')
                     + '; created ' + str(len(workers)) + '; completed ' + str(sum(a.get('status') == 'completed' for a in workers)) + '.',
@@ -69,6 +71,13 @@ def report_markdown(data):
                             if e.get('event_type') == 'SOLVER_SLOT_ACQUIRED'), default=0)
                 out.append('**Recorded peak concurrent solver turns:** ' + str(peak)
                            + ' / ' + str(organization['max_active_solvers']) + '. Verifiers are excluded from this solver limit.')
+        if organization.get('version') == 3:
+            from .store import canonical
+            messages = [e.get('payload', {}).get('record', {}) for e in data.get('events', []) if e.get('event_type') == 'MESSAGE_SENT']
+            out += ['**Message deliveries:** ' + str(len(messages)) + ' / ' + str(organization['max_messages'])
+                    + '; canonical UTF-8 bytes ' + str(sum(len(canonical(m).encode('utf-8')) for m in messages))
+                    + ' / ' + str(organization['max_message_bytes']) + '.',
+                    'Delivery limits are cumulative across continuation. A broadcast counts once per recipient; message arrival does not restart agents.']
     runtime = saved_task.get('context', {}).get('execution_environment')
     if runtime:
         out += ['## Python execution environment',

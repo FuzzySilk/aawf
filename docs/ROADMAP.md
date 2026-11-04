@@ -30,8 +30,10 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
 2. **Configurable organization — in progress:** C1 now defines and validates
    versioned strategy, population, concurrency, topology and verification settings.
    C2 population/role-capacity admission and solver concurrency are implemented
-   and locally tested. Next implement C4 communication/visibility policies before
-   enabling peer-communicating presets; C3 same-problem exploration remains open.
+   and locally tested. V3 now enables bounded direct-peer fixed teams; C4 restricted
+   policies work for artifact-only runs and reject shared tools. Next implement
+   C3 intentional same-problem exploration, then C5 usable presets. Restricted
+   programming/research workspace visibility and live swarm validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
 3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
    work, then run small controlled comparisons; expand from 1 and 2 reasoning
@@ -198,12 +200,16 @@ from persuasive solver messages; solver-to-solver critique is a different role.
   Paired scripted runs preserve existing modes and peer restrictions; full suite
   393 tests (377 passed, 16 opt-in skips), with no API calls.
   [Contract, compatibility and validation](organization.md).
-- [ ] **C2 — Fixed-size communicating populations:** allow host-selected reasoning
+- [x] **C2 — Fixed-size communicating populations (November 3, 2026):** allow host-selected reasoning
   populations with direct peer messaging, separately counted coordinator and
   verifier capacity, a concurrent reasoning-agent limit and a lifetime limit.
   The adaptive benefit heuristic must not silently shrink a fixed experiment.
   Hard budgets, permissions and capacity limits still apply; reject infeasible
   settings or report an incomplete experiment rather than mislabel its population.
+  V3 completes direct-peer fixed-team routing over V2 capacity/concurrency controls.
+  A scripted end-to-end control incorporates a peer finding into an independently
+  verified final artifact with one solver slot. This checks implementation, not
+  live-model collaboration quality. [Policies and evidence](communication-policies.md).
 - [x] **November 3, 2026 — C2 role admission and solver scheduling:** version 2
   adds separate lifetime lead/worker/verifier pools and a solver-turn semaphore.
   Waits release permits; cancellation, retries and clean continuation preserve
@@ -223,6 +229,15 @@ from persuasive solver messages; solver-to-solver critique is a different role.
   inputs while preventing solver-result leakage in isolated conditions.
   Bound communication volume and work lifetime; message arrival alone must not
   keep a swarm alive indefinitely. Preserve stopping, cancellation and resume.
+- [x] **November 3, 2026 — C4 bounded channels and artifact-only isolation:** V3
+  enforces message/broadcast routes, artifact/claim/evidence visibility, summaries,
+  waits and context recall. Cumulative delivery/byte limits survive continuation;
+  notification exhaustion does not discard a program handoff. Direct peers may use
+  shared tools; restricted policies reject tools/custom context until per-agent
+  workspace visibility exists. Explicit claim-review scopes allow independent
+  conflict resolution. Full suite 423 tests (407 passed, 16 opt-in skips),
+  no API calls. C4 remains open for restricted programming/research profiles.
+  [Scope, controls and remaining work](communication-policies.md).
 - [ ] **C5 — Usable presets and compatibility:** add clear CLI/GUI presets for Solo,
   Coordinated Team, Collaborative Swarm and Controlled Experiment over the same
   underlying configuration. Preserve legacy single/fixed/adaptive behavior and
@@ -230,8 +245,9 @@ from persuasive solver messages; solver-to-solver critique is a different role.
   Keep strict verification as an identifiable existing profile; any more flexible
   review policy is explicit, host-authorized and versioned under section 8.
 
-Current implementation has peer messaging, but legacy fixed mode disallows it;
-the five-agent default counts lifetime roles together. These milestones change
+Current implementation allows explicit V3 fixed-team peer messaging; legacy fixed
+mode still disallows it. V2/V3 role pools sit within the global lifetime cap.
+These milestones change
 available choices without pretending older runs exercised the new configuration.
 Only the interfaces needed for these capabilities should be extracted initially;
 the broader modularization commitment remains in section 6.

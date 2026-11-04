@@ -1,0 +1,326 @@
+import asyncio
+import json
+import tempfile
+import time
+import unittest
+from dataclasses import asdict, replace
+from pathlib import Path
+from types import SimpleNamespace
+
+from aawf import Budget, Controller, Decision, Features, Organization, OrganizationV2, OrganizationV3, Task, Usage
+from aawf.continuation import load_checkpoint, restore_controller, save_checkpoint
+from aawf.gui import validate_request
+from aawf.report import report_markdown
+from aawf.sandbox import enable_program_workflow
+from aawf.store import Store, canonical
+from aawf.tools import FileWorkspace, PolicyDenied, Registry, Tool
+from tests.test_runtime import IdleProvider
+from tests.validation_fixtures import inspection_checks
+
+
+def team(policy='direct_peer', **options):
+    return Task('Combine independent worker contributions', fixed_subtasks=('A', 'B'), features=Features(mode='fixed'),
+                organization=OrganizationV3(population='fixed', workers=2, **{'communication': policy, **options}))
+
+
+class CommunicationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_dashboard_and_readable_report_expose_direct_peer_policy(self):
+        config = team(max_active_solvers=1).organization
+        request = {'request_id': 'direct-peer-team', 'objective': 'Work', 'fixed_subtasks': ['A', 'B'], 'organization': asdict(config)}
+        task = validate_request(request)[2]
+        self.assertEqual(task.organization, config)
+        with self.assertRaisesRegex(ValueError, 'artifact-only'):
+            validate_request({**request, 'organization': asdict(replace(config, communication='isolated'))})
+        c, root, a, b = await self.actors(max_active_solvers=1)
+        c.emit('TASK_STARTED', asdict(task))
+        c._message(a, b.id, 'Peer finding')
+        report = report_markdown({'events': self.store.events(c.id)})
+        self.assertIn('Message deliveries:** 1 / 100', report)
+        self.assertIn('worker', report.lower())
+        self.assertNotIn('Legacy communication preserves', report)
+
+    async def asyncSetUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name) / 'trace.sqlite')
+        self.controllers = []
+
+    def controller(self, task, provider=None, tools=None, **kwargs):
+        c = Controller(task, provider or IdleProvider(), self.store, tools, **kwargs)
+        self.controllers.append(c)
+        c.started = time.monotonic()
+        return c
+
+    async def actors(self, policy='direct_peer', workspace=None, **options):
+        c = self.controller(team(policy, **options), tools=Registry(workspace.tools()) if workspace else None)
+        if workspace:
+            enable_program_workflow(c, workspace)
+        root = c._new_agent('Lead', role='lead'); c.root_id = root.id
+        a = c._new_agent('A', root, files=['app.py'] if workspace else None)
+        b = c._new_agent('B', root)
+        for runner in c.runners.values(): runner.cancel()
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        for agent in c.agents.values(): agent.status = 'running'
+        return c, root, a, b
+
+    async def asyncTearDown(self):
+        for c in self.controllers:
+            for runner in c.runners.values(): runner.cancel()
+            await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        self.store.close()
+        self.tmp.cleanup()
+
+    async def test_version_bounds_and_legacy_fixed_behavior(self):
+        config = team().organization
+        self.assertEqual(Organization.from_dict(asdict(config)), config)
+        for change in ({'max_messages': True}, {'max_message_bytes': -1}, {'communication': 'legacy'}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                replace(config, **change)
+        with self.assertRaisesRegex(ValueError, 'cannot execute'):
+            replace(team(), organization=OrganizationV2(population='fixed', workers=2, communication='direct_peer'))
+        with self.assertRaisesRegex(ValueError, 'peer_messaging'):
+            replace(team(), features=Features(mode='fixed', peer_messaging=False))
+        old = replace(team(), organization=None)
+        c = self.controller(old)
+        a = SimpleNamespace(id='a', parent_id='root', role='worker')
+        b = SimpleNamespace(id='b', parent_id='root', role='worker')
+        self.assertFalse(c._peer_allowed(a, b))
+
+    async def test_fixed_direct_peers_share_messages_and_artifacts_without_relay(self):
+        c, root, a, b = await self.actors()
+        artifact = c._publish(a, 'finding', 'Parser contract', {'level': 'ERROR'})
+        message = c._message(a, b.id, 'Use my contract', artifact_refs=[artifact['id']])
+        context = c._context(b)
+        self.assertEqual(context['messages'][0]['from'], a.id)
+        self.assertEqual(c._read_message(b, message['id']), message)
+        self.assertEqual(c._read(b, artifact['id'])['artifacts'][0]['content'], {'level': 'ERROR'})
+        self.assertFalse(c.mailboxes[root.id])
+        self.assertEqual(len(c._broadcast(a, 'Contract ready')), 2)
+
+    async def test_coordinator_filters_all_recall_paths_until_explicit_handoff(self):
+        c, root, a, b = await self.actors('coordinator_mediated')
+        a.summary = 'SIBLING_SECRET_RESULT'
+        artifact = c._publish(a, 'finding', 'SIBLING_SECRET_TITLE', 'SIBLING_SECRET_CONTENT')
+        c._claim(a, 'SIBLING_SECRET_CLAIM')
+        for view in (c._context(b), c._read(b), c._read_context(b, ['agents', 'artifact_index', 'verification_status']), c._query(b)):
+            self.assertNotIn('SIBLING_SECRET', json.dumps(view))
+        with self.assertRaises(PolicyDenied):
+            await c._wait(b, [a.id])
+        self.assertEqual((await c._wait(b))['agents'], [])
+        with self.assertRaises(PolicyDenied): c._message(a, b.id, 'Forbidden')
+        root_artifact = c._publish(root, 'finding', 'LEAD_RESULT', 'LEAD_SECRET')
+        self.assertFalse(c._read(b, root_artifact['id'])['artifacts'])
+        c._message(a, root.id, 'Ready', artifact_refs=[artifact['id']])
+        c._message(root, b.id, 'Explicit relay', artifact_refs=[artifact['id']])
+        self.assertEqual(c._read(b, artifact['id'])['artifacts'][0]['content'], 'SIBLING_SECRET_CONTENT')
+        self.assertTrue(c._read(root, root_artifact['id'])['artifacts'])
+
+    async def test_isolated_workers_and_lead_aggregation_barrier(self):
+        c, root, a, b = await self.actors('isolated')
+        artifact = c._publish(a, 'finding', 'A result', 'ISOLATED_SECRET')
+        a.summary = 'ISOLATED_SECRET'
+        self.assertFalse(c._read(root, artifact['id'])['artifacts'])
+        self.assertNotIn('ISOLATED_SECRET', json.dumps(c._context(root)))
+        for sender, recipient in [(a, b), (a, root), (root, a)]:
+            with self.assertRaises(PolicyDenied): c._message(sender, recipient.id, 'Not allowed')
+        self.assertEqual(c._broadcast(root, 'No relay')['recipient_count'], 0)
+        a.turns_used = 1
+        await c._complete(a, 'ISOLATED_SECRET', [artifact['id']])
+        self.assertTrue(c._read(root, artifact['id'])['artifacts'])
+        self.assertNotIn('ISOLATED_SECRET', json.dumps(c._context(b)))
+        self.assertFalse(c._read(b, artifact['id'])['artifacts'])
+        with self.assertRaises(PolicyDenied): await c._wait(b, [a.id])
+
+    async def test_hidden_ids_cannot_launder_evidence_claims_or_review_targets(self):
+        c, root, a, b = await self.actors('coordinator_mediated')
+        artifact = c._publish(a, 'finding', 'Hidden', 'Secret')
+        claim = c._claim(a, 'Hidden claim')
+        for operation in [lambda: c._publish(b, 'finding', 'Mine', 'copy', evidence=[artifact['id']]),
+                          lambda: c._message(b, root.id, 'Guess', artifact_refs=[artifact['id']]),
+                          lambda: c._verify(b, artifact['id']),
+                          lambda: c._claim(b, 'Contradiction', contradictions=[claim['id']])]:
+            with self.assertRaises(PolicyDenied): operation()
+        self.assertEqual(len(self.store.records(c.id, 'artifact')), 1)
+        self.assertEqual(len(self.store.records(c.id, 'claim')), 1)
+        self.assertEqual(c.communication.usage()['messages'], 0)
+
+    async def test_verifiers_cannot_receive_messages_or_other_review_conclusions(self):
+        c, root, a, b = await self.actors()
+        target = c._publish(root, 'finding', 'Candidate', 'Public candidate')
+        reviewer = c._new_agent('Review', root, role='verifier', verification_target=target['id'])
+        prior = c._new_agent('Other review', root, role='verifier', verification_target=target['id'])
+        conclusion = c._publish(prior, 'review', 'PRIOR_REVIEW_SECRET', 'PRIOR_REVIEW_SECRET')
+        claim = c._claim(a, 'SOLVER_CLAIM_SECRET')
+        for sender, recipient in [(root, reviewer), (a, reviewer), (reviewer, a)]:
+            with self.assertRaises(PolicyDenied): c._message(sender, recipient.id, 'Persuasion')
+        with self.assertRaises(PolicyDenied): c._broadcast(reviewer, 'Persuasion')
+        for view in (c._context(reviewer), c._read(reviewer), c._read_context(reviewer, ['artifact_index', 'agents', 'verification_status'])):
+            self.assertNotIn('PRIOR_REVIEW_SECRET', json.dumps(view))
+            self.assertNotIn('SOLVER_CLAIM_SECRET', json.dumps(view))
+        with self.assertRaises(PolicyDenied): c._publish(reviewer, 'review', 'Mine', 'copy', evidence=[conclusion['id']])
+        with self.assertRaises(PolicyDenied): c._resolve(reviewer, claim['id'], 'supported', [target['id']])
+        self.assertTrue(c._read(reviewer, target['id'])['artifacts'])
+
+    async def test_restricted_hosts_reject_shared_tools_and_late_context_hooks(self):
+        registry = Registry([Tool('read', 'Shared state', lambda: 'secret')])
+        for policy in ('isolated', 'coordinator_mediated'):
+            with self.assertRaisesRegex(ValueError, 'artifact-only'):
+                self.controller(team(policy), tools=registry)
+            with self.assertRaisesRegex(ValueError, 'artifact-only'):
+                self.controller(team(policy), context_provider=lambda a: {'secret': 'hidden'})
+            with self.assertRaisesRegex(ValueError, 'artifact-only'):
+                replace(team(policy), context={'python_sandbox': True})
+        c, root, _, _ = await self.actors('isolated')
+        c.context_provider = lambda a: {'secret': 'hidden'}
+        with self.assertRaises(ValueError): c._context(root)
+        with self.assertRaises(ValueError): await c.run()
+        self.assertFalse(any(e['event_type'] == 'MODEL_REQUESTED' for e in self.store.events(c.id)))
+
+    async def test_explicit_claim_scope_allows_resolution_without_global_claim_access(self):
+        c, root, a, b = await self.actors()
+        first = c._claim(a, 'The value is 7')
+        second = c._claim(b, 'The value is 8', contradictions=[first['id']])
+        hidden = c._claim(a, 'Unrelated claim')
+        target = c._publish(root, 'claim_review', 'Resolve value conflict', {'claim_ids': [first['id'], second['id']]})
+        reviewer = c._new_agent('Review claims', root, role='verifier', verification_target=target['id'])
+        self.assertEqual({r['id'] for r in c._read(reviewer)['claims']}, {first['id'], second['id']})
+        evidence = c._publish(reviewer, 'review', 'Independent check', 'The fixture input is 7')
+        c._resolve(reviewer, first['id'], 'supported', [evidence['id']])
+        c._resolve(reviewer, second['id'], 'rejected', [evidence['id']])
+        with self.assertRaises(PolicyDenied): c._resolve(reviewer, hidden['id'], 'rejected', [evidence['id']])
+        view = c._read(reviewer)['claims']
+        self.assertTrue(all('resolved_by' not in row and 'status' not in row for row in view))
+        self.assertEqual(self.store.get(c.id, 'claim', second['id'])['status'], 'rejected')
+        c._claim(b, 'New disagreement', contradictions=[first['id']])
+        with self.assertRaises(PolicyDenied): c._resolve(reviewer, first['id'], 'supported', [evidence['id']])
+
+    async def test_claim_review_cannot_expand_hidden_scope_or_supply_forged_claim_text(self):
+        c, root, a, b = await self.actors('coordinator_mediated')
+        claim = c._claim(a, 'Hidden value')
+        with self.assertRaises(PolicyDenied):
+            c._publish(b, 'claim_review', 'Leak', {'claim_ids': [claim['id']]})
+        with self.assertRaises(ValueError):
+            c._publish(root, 'claim_review', 'Forged', {'claim_ids': [claim['id']], 'claims': []})
+
+    async def test_broadcast_admission_is_atomic_and_delivery_limits_are_cumulative(self):
+        c, root, a, b = await self.actors(max_messages=1)
+        with self.assertRaisesRegex(PolicyDenied, 'delivery limit'):
+            c._broadcast(root, 'Two recipients')
+        self.assertEqual(c.communication.usage()['messages'], 0)
+        message = c._message(a, b.id, 'Only one')
+        c._context(b)  # Consuming a mailbox does not refund a lifetime delivery.
+        self.assertEqual(c._read_message(b, message['id']), message)
+        with self.assertRaises(PolicyDenied): c._message(b, root.id, 'Second')
+        self.assertEqual(c.communication.usage()['messages'], 1)
+
+    async def test_byte_budget_and_full_mailbox_reject_before_partial_broadcast(self):
+        c, root, a, b = await self.actors(max_message_bytes=1)
+        with self.assertRaisesRegex(PolicyDenied, 'byte limit'):
+            c._message(a, b.id, 'Unicode: \u03bb')
+        self.assertEqual(c.communication.usage(), {'messages': 0, 'bytes': 0})
+        c, root, a, b = await self.actors()
+        c.mailboxes[b.id] = [{}] * 100
+        with self.assertRaisesRegex(PolicyDenied, 'mailbox'):
+            c._broadcast(root, 'Atomic fan-out')
+        self.assertFalse(c.mailboxes[a.id])
+        self.assertEqual(c.communication.usage()['messages'], 0)
+        c.mailboxes[b.id] = []
+        message = c._message(a, b.id, '\u03bb')
+        self.assertEqual(c.communication.usage()['bytes'], len(canonical(message).encode('utf-8')))
+
+    async def test_program_handoff_survives_exhausted_notification_budget(self):
+        workspace = FileWorkspace(Path(self.tmp.name) / 'files')
+        c, root, a, _ = await self.actors(workspace=workspace, max_messages=0)
+        await c._tool(a, 'write_file', {'path': 'app.py', 'content': 'value = 7\n'})
+        artifact = c._publish(a, 'handoff', 'Saved source', 'Implemented app.py')
+        await c._complete(a, 'Complete', [artifact['id']])
+        self.assertEqual(a.status, 'completed')
+        self.assertEqual(c.file_ownership.state()['owners']['app.py'], root.id)
+        self.assertEqual(c.communication.usage()['messages'], 0)
+        self.assertTrue(any(e['event_type'] == 'NOTIFICATION_SUPPRESSED' for e in self.store.events(c.id)))
+
+    async def test_resume_preserves_message_spend_and_does_not_reopen_stopped_agents(self):
+        c, root, a, b = await self.actors(max_messages=1)
+        c._message(a, b.id, 'Saved before pause')
+        save_checkpoint(c, SimpleNamespace(elapsed_time=.01, status='paused'))
+        state = load_checkpoint(self.store, c.id)
+        resumed = self.controller(c.task)
+        restore_controller(resumed, state, c.task.budget)
+        self.assertEqual(resumed.communication.usage(), c.communication.usage())
+        with self.assertRaises(PolicyDenied): resumed._message(resumed.agents[b.id], root.id, 'Extra')
+        resumed.agents[a.id].status = 'completed'
+        before = resumed.agents[a.id].turns_used
+        with self.assertRaisesRegex(PolicyDenied, 'stopped'):
+            resumed._message(resumed.agents[root.id], a.id, 'Wake up')
+        self.assertEqual(resumed.agents[a.id].turns_used, before)
+        self.assertFalse(resumed.runners)
+
+    async def test_ping_pong_cannot_extend_turns_or_create_more_agents(self):
+        class PingPong(IdleProvider):
+            async def next(self, context, limit):
+                if context['agent']['role'] == 'lead':
+                    return Decision('wait', {}, Usage(1, 1, .001))
+                peer = next(a for a in context['agents'] if a['role'] == 'worker' and a['id'] != context['agent']['id'])
+                return Decision('message_agent', {'agent_id': peer['id'], 'message': 'Reply?'}, Usage(1, 1, .001))
+        task = replace(team(), budget=Budget(max_steps_per_agent=3, max_wall_time=3))
+        c = self.controller(task, PingPong())
+        result = await asyncio.wait_for(c.run(), 4)
+        self.assertEqual(result.status, 'paused')
+        self.assertEqual(len(c.agents), 3)
+        self.assertTrue(all(a.turns_used <= 3 for a in c.agents.values()))
+        self.assertLessEqual(sum(e['event_type'] == 'MODEL_REQUESTED' for e in self.store.events(c.id)), 9)
+
+    async def test_peer_finding_is_read_and_used_in_final_verified_artifact(self):
+        class PeerTask(IdleProvider):
+            async def next(self, context, limit):
+                role, objective, step = context['agent']['role'], context['agent']['objective'], context['agent']['step']
+                last = context['last_result']
+                if role == 'worker' and objective == 'A':
+                    if step == 0:
+                        action, args = 'publish_artifact', {'type': 'finding', 'title': 'Counts', 'content': {'errors': 7}}
+                    elif step == 1:
+                        peer = next(a['id'] for a in context['agents'] if a['objective'] == 'B')
+                        action, args = 'message_agent', {'agent_id': peer, 'message': 'Use the saved error count', 'artifact_refs': [last['id']]}
+                    else:
+                        action, args = 'complete_agent', {'summary': 'Finding handed directly to B'}
+                elif role == 'worker':
+                    if step == 0:
+                        action, args = 'wait', {'agent_ids': [a['id'] for a in context['agents'] if a['objective'] == 'A']}
+                    elif step == 1:
+                        message = next(m for m in context['messages'] + context['recent_messages'] if m['artifact_refs'])
+                        action, args = 'read_workspace', {'query': message['artifact_refs'][0]}
+                    elif step == 2:
+                        finding = last['artifacts'][0]
+                        action, args = 'publish_artifact', {'type': 'answer', 'title': 'Double count', 'content': finding['content']['errors'] * 2, 'evidence': [finding['id']]}
+                    else:
+                        action, args = 'complete_agent', {'summary': 'Used peer result', 'artifacts': [last['id']]}
+                elif role == 'verifier':
+                    if step == 0:
+                        assert context['snapshot']['artifact']['content'] == 14
+                        assert not context['messages'] and not context['agents']
+                        action, args = 'publish_artifact', {'type': 'review', 'title': 'Checked', 'content': 'Independent arithmetic inspection: 7 * 2 = 14'}
+                    else:
+                        evidence = [last['id']]
+                        action, args = 'verification_report', {'verdict': 'passed', 'findings': ['Correct arithmetic'], 'evidence': evidence,
+                            'criterion_checks': inspection_checks(context['validation_requirements'], evidence)}
+                elif step == 0:
+                    action, args = 'wait', {}
+                elif any(a['role'] == 'worker' and a['status'] != 'completed' for a in context['agents']):
+                    action, args = 'wait', {}
+                else:
+                    target = next(a['id'] for a in context['artifact_index'] if a['type'] == 'answer')
+                    status = next(r['status'] for r in context['verification_status'] if r['artifact_id'] == target)
+                    if status == 'unreviewed': action, args = 'request_verification', {'artifact_id': target}
+                    elif status == 'passed': action, args = 'complete_agent', {'summary': 'Peer finding incorporated', 'artifacts': [target]}
+                    else: action, args = 'wait', {}
+                return Decision(action, args, Usage(1, 1, .001))
+        task = replace(team(max_active_solvers=1), objective='Worker A finds 7 errors; B uses A finding to double the count to 14, with independent final review.')
+        c = self.controller(task, PeerTask())
+        result = await asyncio.wait_for(c.run(), 5)
+        self.assertEqual(result.status, 'completed')
+        self.assertTrue(result.verified)
+        self.assertEqual(result.answer_or_artifact['artifacts'][0]['content'], 14)
+        messages = self.store.records(c.id, 'message')
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(c.agents[messages[0]['from']].role, 'worker')
+        self.assertEqual(c.agents[messages[0]['to']].role, 'worker')
+        self.assertTrue(self.store.verify_integrity())

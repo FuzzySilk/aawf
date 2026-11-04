@@ -67,9 +67,19 @@ role pools and solver-turn concurrency. Queued/waiting agents do not consume pai
 turns just to wait; cancellation and clean continuation preserve accounting.
 Fixed populations require actual worker execution/completion, and reports show
 participation and peak concurrency. Fourteen focused local controls pass with
-no API calls. V1 and older runs retain their behavior. Full communicating C2
-remains open until C4 peer/visibility policy integration; C3 same-problem
+no API calls. V1 and older runs retain their behavior. At that stage, full communicating C2
+remained open until C4 peer/visibility policy integration; C3 same-problem
 exploration is still planned. See [execution admission](execution-admission.md).
+
+V3 communication follow-up: direct-peer fixed teams now work with cumulative
+delivery/byte limits and visibility checks for artifacts, claims, summaries, waits
+and context recall. A scripted peer finding is read and used in a verified final
+artifact without a lead relay. Restricted isolated/coordinator policies are
+artifact-only and reject shared tools/custom context. C2 implementation is
+complete; C4 workspace isolation and live swarm quality remain open. Explicit
+claim-review scopes preserve independent conflict resolution. No API calls.
+Next C3 intentional same-problem exploration, then C5 presets. See
+[communication policies and limits](communication-policies.md).
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -103,7 +113,7 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 407 tests
+failure, not proof of general reliability. The offline suite covers 423 tests
 (16 opt-in skips in the latest run; the worker-regression Docker control passed
 separately).
 Claim-local reviewer evidence and reusable synthetic citation controls are now
@@ -139,7 +149,8 @@ approved continuation completed both review and host acceptance, as recorded abo
 The new team trial passed functional checks but exposed test-coverage loss during
 integration. The local preservation guard and subsequent clean live team baseline
 are complete. C1 configuration and C2 admission/concurrency are implemented;
-C4 communication policies precede direct-peer swarm execution.
+V3 direct-peer teams are implemented. C3 strategies, C5 presets, restricted
+C4 shared-tool isolation and real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all

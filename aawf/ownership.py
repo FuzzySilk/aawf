@@ -131,7 +131,7 @@ class FileOwnership:
         # interleave between this handoff and marking the producer completed.
         parent = self.c.agents[agent.parent_id]
         if parent.status not in TERMINAL and len(self.c.mailboxes[parent.id]) < 100:
-            self.c._send(agent, parent.id, 'Completed subtask: ' + summary[:1500]
+            self.c._notify_parent(agent, 'Completed subtask: ' + summary[:1500]
                          + '\nFiles returned for integration: ' + ', '.join(paths)[:3500],
                          type='HANDOFF', artifact_refs=own)
         for path in paths:

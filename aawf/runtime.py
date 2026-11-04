@@ -98,6 +98,9 @@ class Controller:
         self._pending_messages = {}
         from .scheduling import ExecutionAdmission
         self.admission = ExecutionAdmission(self)
+        from .communication import CommunicationPolicy
+        self.communication = CommunicationPolicy(self)
+        self.communication.validate_host()
 
     def request_pause(self):
         if self.final or self._pause_requested:
@@ -165,11 +168,13 @@ class Controller:
     def _visible_agents(self, agent):
         if not self.task.features.agent_visibility:
             return []
-        return [{"id": a.id, "parent_id": a.parent_id, "objective": a.objective,
+        rows = [{"id": a.id, "parent_id": a.parent_id, "objective": a.objective,
                  "role": a.role, "status": a.status, "tools": list(a.tools), "summary": a.summary}
                 for a in self.agents.values()]
+        return [visible for row in rows if (visible := self.communication.roster_row(agent, row)) is not None]
 
     def _context(self, agent, *, deliver_messages=True, focused=True):
+        self.communication.validate_host()
         messages = self.mailboxes[agent.id][:50]
         if deliver_messages:
             del self.mailboxes[agent.id][:50]
@@ -178,7 +183,9 @@ class Controller:
         artifacts = self.store.records(self.id, "artifact")
         # Fresh verifier contexts do not automatically include producer history,
         # other reviews, producer messages, or unrelated workspace records.
-        if agent.role == "verifier":
+        if self.communication.config:
+            artifacts = [a for a in artifacts if self.communication.record_visible(agent, a, artifact=True)]
+        elif agent.role == "verifier":
             artifacts = [a for a in artifacts if a["author"] == agent.id or a["id"] == agent.verification_target]
         elif not self.task.features.shared_workspace:
             artifacts = [a for a in artifacts if a["author"] == agent.id]
@@ -221,6 +228,8 @@ class Controller:
                 "tools": self.tools.describe(agent.tools)}
         if self.admission.config:
             context['organization_admission'] = self.admission.context()
+        if self.communication.config:
+            context['communication_policy'] = self.communication.context()
         context['recovery_state'] = {}
         if agent.id in self._resumed_agents:
             context['recovery_state'] = {
@@ -370,7 +379,7 @@ class Controller:
                             if agent.id == self.root_id:
                                 self._pause_requested = True
                             elif agent.role != 'verifier' and self.agents[agent.parent_id].status not in TERMINAL:
-                                self._send(agent, agent.parent_id, reason, type='BLOCKER', priority='high')
+                                self._notify_parent(agent, reason, type='BLOCKER', priority='high')
                     if agent.status in TERMINAL:
                         return
                     await asyncio.sleep(0)  # Fairness for providers that return synchronously.
@@ -392,6 +401,7 @@ class Controller:
     async def run(self):
         if self._used:
             raise RuntimeError("Controllers are single-use")
+        self.communication.validate_host()
         self._used = True
         self.started = time.monotonic() - self._elapsed_before
         if self._resuming:
@@ -462,9 +472,11 @@ class Controller:
     def _artifact(self, artifact_id):
         return self.store.get(self.id, "artifact", artifact_id)
 
-    def _evidence(self, values):
+    def _evidence(self, values, agent=None):
         for id_ in strings(values, "evidence"):
-            self._artifact(id_)
+            artifact = self._artifact(id_)
+            if agent is not None:
+                self.communication.require_artifact(agent, artifact)
         return values
 
     def _verified(self, artifact_id):
@@ -503,9 +515,11 @@ class Controller:
                              "evidence": r["evidence"], "criterion_checks": r.get('criterion_checks', [])} for r in reports], "next_action": next_action}
 
     def _peer_allowed(self, sender, recipient):
+        if self.communication.config:
+            return self.communication.message_allowed(sender, recipient)
         return (self.task.features.peer_messaging and self.task.features.mode != "fixed") or sender.parent_id == recipient.id or recipient.parent_id == sender.id
 
-    def _send(self, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None):
+    def _prepare_message(self, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None):
         if recipient_id not in self.agents:
             raise ValueError("Unknown recipient")
         recipient = self.agents[recipient_id]
@@ -514,22 +528,42 @@ class Controller:
         if recipient.role == "verifier" or agent.role == "verifier":
             raise PolicyDenied("Verifier evidence is isolated from persuasive peer messages")
         if not self._peer_allowed(agent, recipient):
-            raise PolicyDenied("Peer messaging is disabled; parent/child messages remain available")
+            raise PolicyDenied("Message route is denied by the communication policy" if self.communication.config else "Peer messaging is disabled; parent/child messages remain available")
         if type not in {"FYI", "QUESTION", "REQUEST", "CONTRADICTION", "BLOCKER", "HANDOFF"} or priority not in {"normal", "high"}:
             raise ValueError("Invalid message type or priority")
         if len(self.mailboxes[recipient_id]) >= 100:
             raise PolicyDenied("Recipient mailbox is full")
         record = {"id": identifier("message"), "from": agent.id, "to": recipient_id,
                   "message": text(message, "message", 8000), "type": type, "priority": priority,
-                  "artifact_refs": self._evidence(artifact_refs or [])}
+                  "artifact_refs": self._evidence(artifact_refs or [], agent)}
+        return record
+
+    def _deliver_message(self, agent, record):
+        recipient_id = record['to']
         self.store.put(self.id, "message", record, "MESSAGE_SENT", agent.id)
-        if priority == "high":
+        if record['priority'] == "high":
             self.mailboxes[recipient_id].insert(0, record)
         else:
             self.mailboxes[recipient_id].append(record)
         return record
 
+    def _send(self, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None):
+        record = self._prepare_message(agent, recipient_id, message, type, priority, artifact_refs)
+        self.communication.admit_messages([record])
+        return self._deliver_message(agent, record)
+
+    def _notify_parent(self, agent, message, **kwargs):
+        try:
+            return self._send(agent, agent.parent_id, message, **kwargs)
+        except PolicyDenied as exc:
+            if not self.communication.config:
+                raise
+            # The authoritative handoff/status is recorded even if delivery is capped.
+            self.emit('NOTIFICATION_SUPPRESSED', {'reason': str(exc)}, agent)
+            return None
+
     async def dispatch(self, agent, action, args):
+        self.communication.validate_host()
         if not isinstance(args, dict) or len(canonical(args).encode()) > 100_000:
             raise ValueError("Action arguments must be an object under 100 KB")
         handlers = {"publish_artifact": self._publish, "spawn_agent": self._spawn,
@@ -581,13 +615,15 @@ class Controller:
 
     def _publish(self, agent, type, title, content, evidence=None, confidence=None, objective=None):
         validate_confidence(confidence)
+        if self.communication.config and type == 'claim_review':
+            content = self.communication.prepare_claim_review(agent, content)
         from .research import prepare_artifact
         content = prepare_artifact(self, agent, type, content)
         if len(canonical(content).encode()) > 64_000:
             raise ValueError("Artifact content exceeds 64 KB")
         artifact = {"id": identifier("artifact"), "author": agent.id, "type": text(type, "type", 80),
                     "title": text(title, "title", 300), "content": content, "confidence": confidence,
-                    "evidence": self._evidence(evidence or []), "objective": text(objective or agent.objective, "objective")}
+                    "evidence": self._evidence(evidence or [], agent), "objective": text(objective or agent.objective, "objective")}
         return self.store.put(self.id, "artifact", artifact, "ARTIFACT_CREATED", agent.id)
 
     def _spawn(self, agent, objective, metadata, context_mode="fork", role="worker", tools=None,
@@ -625,7 +661,7 @@ class Controller:
             snapshot = snapshot or {}
             if not isinstance(snapshot, dict) or set(snapshot) - {"known_facts", "assumptions", "relevant_artifacts", "unresolved_questions", "recent_parent_state"}:
                 raise ValueError("Invalid fork snapshot fields")
-            self._evidence(snapshot.get("relevant_artifacts", []))
+            self._evidence(snapshot.get("relevant_artifacts", []), agent)
             if len(canonical(snapshot).encode()) > 16_000:
                 raise ValueError("Fork snapshot exceeds 16 KB")
             inherited = {"task": self.task.objective, "subtask": objective, **snapshot}
@@ -640,6 +676,9 @@ class Controller:
         if verification_type not in VERIFICATION_TYPES:
             raise ValueError("Unknown verification type")
         artifact = self._artifact(artifact_id)
+        self.communication.require_artifact(agent, artifact)
+        if self.communication.restricted and agent.id != self.root_id:
+            raise PolicyDenied('Restricted topology reviews are requested by the lead after it can inspect the candidate')
         if self.review_gate:
             allowed = self.review_gate(agent, artifact)
             if allowed is not True:
@@ -667,7 +706,7 @@ class Controller:
         strings(findings, "findings")
         own = [a['id'] for a in self.store.records(self.id, 'artifact') if a['author'] == agent.id]
         try:
-            if not findings or not self._evidence(evidence):
+            if not findings or not self._evidence(evidence, agent):
                 raise ValueError('Verification requires nonempty findings and evidence')
         except ValueError as exc:
             raise ValueError(f'{exc}. evidence must cite your published artifact IDs: {own[-20:]}. '
@@ -704,7 +743,9 @@ class Controller:
         if artifact_types is not None:
             strings(artifact_types, "artifact_types")
         artifacts = self.store.records(self.id, "artifact")
-        if agent.role == "verifier":
+        if self.communication.config:
+            artifacts = [a for a in artifacts if self.communication.record_visible(agent, a, artifact=True)]
+        elif agent.role == "verifier":
             target = self._artifact(agent.verification_target)
             allowed = {target["id"], *target["evidence"]}
             artifacts = [a for a in artifacts if a["author"] == agent.id or a["id"] in allowed]
@@ -713,10 +754,17 @@ class Controller:
             refs = {id_ for m in self.store.records(self.id, "message") if m["to"] == agent.id for id_ in m["artifact_refs"]}
             artifacts = [a for a in artifacts if a["author"] == agent.id or a["id"] in refs]
         matches = [a for a in artifacts if (not artifact_types or a["type"] in artifact_types) and query.casefold() in canonical(a).casefold()]
+        claims = self.store.records(self.id, "claim") if self.task.features.shared_workspace else []
+        reviews = self.store.records(self.id, "verification") if agent.role != "verifier" and self.task.features.shared_workspace else []
+        if self.communication.config:
+            claims = [r for r in claims if self.communication.record_visible(agent, r)]
+            if agent.role == 'verifier':
+                claims = [self.communication.claim_view(r) for r in claims]
+            visible_ids = {a['id'] for a in artifacts}
+            reviews = [r for r in reviews if r['artifact_id'] in visible_ids]
         return {"artifacts": matches[:20], "truncated": len(matches) > 20,
                 "scope": "Published artifacts only, not source files. Use call_tool read_file with a saved path to inspect actual code/tests/README; list_files lists paths.",
-                "claims": self.store.records(self.id, "claim") if self.task.features.shared_workspace else [],
-                "verification": self.store.records(self.id, "verification") if agent.role != "verifier" and self.task.features.shared_workspace else []}
+                "claims": claims, "verification": reviews}
 
     def _query(self, agent, status=None, topic=None, capability=None):
         if not self.task.features.agent_visibility or agent.role == "verifier":
@@ -738,18 +786,26 @@ class Controller:
     def _broadcast(self, agent, message, category="finding"):
         if category not in {"finding", "warning", "blocker", "decision", "question"}:
             raise ValueError("Unknown broadcast category")
+        if self.communication.config and agent.role == 'verifier':
+            raise PolicyDenied('Verifier evidence is isolated from messages and broadcasts')
         recipients = [a for a in self.agents.values() if a.id != agent.id and a.status not in TERMINAL and a.role != "verifier" and self._peer_allowed(agent, a)]
         if not recipients:
             self.emit("BROADCAST_NO_RECIPIENTS", {"recipient_count": 0}, agent)
             return {"recipient_count": 0, "message": "No active eligible recipients. Broadcast does not reach the human. Choose a useful task action."}
+        if self.communication.config:
+            records = [self._prepare_message(agent, a.id, f"[{category}] {message}", "BLOCKER" if category == "blocker" else "FYI") for a in recipients]
+            self.communication.admit_messages(records)  # No partial fan-out on a policy/limit failure.
+            return [self._deliver_message(agent, record) for record in records]
         return [self._send(agent, a.id, f"[{category}] {message}", "BLOCKER" if category == "blocker" else "FYI") for a in recipients]
 
     def _claim(self, agent, claim, evidence=None, contradictions=None, confidence=None):
         contradictions = strings(contradictions or [], "contradictions")
         others = [self.store.get(self.id, "claim", id_) for id_ in contradictions]
+        if self.communication.config and any(not self.communication.record_visible(agent, r) for r in others):
+            raise PolicyDenied('Contradiction refers to a claim outside your communication-policy visibility')
         record = {"id": identifier("claim"), "claim": text(claim, "claim"), "author": agent.id,
                   "confidence": validate_confidence(confidence), "status": "disputed" if others else "proposed",
-                  "evidence": self._evidence(evidence or []), "contradictions": contradictions}
+                  "evidence": self._evidence(evidence or [], agent), "contradictions": contradictions}
         self.store.put(self.id, "claim", record, "CLAIM_CREATED", agent.id)
         for other in others:
             other["status"] = "disputed"
@@ -759,9 +815,11 @@ class Controller:
 
     def _resolve(self, agent, claim_id, status, evidence):
         record = self.store.get(self.id, "claim", claim_id)
+        if self.communication.config and not self.communication.record_visible(agent, record):
+            raise PolicyDenied('Claim is outside your communication-policy visibility')
         if agent.role != "verifier" or record["author"] == agent.id:
             raise PolicyDenied("Claims require resolution by an independent verifier")
-        if status not in {"supported", "rejected", "verified"} or not self._evidence(evidence):
+        if status not in {"supported", "rejected", "verified"} or not self._evidence(evidence, agent):
             raise ValueError("Resolution needs a supported/rejected/verified status and evidence")
         if not any(self._artifact(id_)["author"] == agent.id for id_ in evidence):
             raise PolicyDenied("Resolution requires independently produced evidence")
@@ -788,7 +846,7 @@ class Controller:
     async def _complete(self, agent, summary, artifacts=None, unresolved=None, confidence=None):
         text(summary, "summary")
         try:
-            artifact_ids = self._evidence(artifacts or [])
+            artifact_ids = self._evidence(artifacts or [], agent)
         except ValueError as exc:
             own = [a['id'] for a in self.store.records(self.id, 'artifact') if a['author'] == agent.id]
             raise ValueError(f'{exc}. Your actual published artifact IDs: {own[-20:]}. '
@@ -831,6 +889,12 @@ class Controller:
             raise PolicyDenied("Do not wait for an ancestor agent; report findings or a blocker to it instead")
         if any(id_ not in self.agents or id_ == agent.id for id_ in ids):
             raise ValueError("wait needs known other agent IDs")
+        if self.communication.config:
+            visible = {r['id'] for r in self._visible_agents(agent)}
+            if agent_ids is None:
+                ids = [id_ for id_ in ids if id_ in visible]
+            elif any(id_ not in visible for id_ in ids):
+                raise PolicyDenied('Wait cannot inspect agents hidden by the communication policy')
         pending = [self.runners[id_] for id_ in ids if not self.runners[id_].done()]
         async with self.admission.suspended(agent):
             if pending:
@@ -840,7 +904,8 @@ class Controller:
                 await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
             else:
                 await asyncio.sleep(0.01)
-        return {"agents": [{"id": id_, "status": self.agents[id_].status, "summary": self.agents[id_].summary} for id_ in ids]}
+        rows = [{"id": id_, "status": self.agents[id_].status, "summary": self.agents[id_].summary} for id_ in ids]
+        return {"agents": [row for r in rows if (row := self.communication.roster_row(agent, r)) is not None]}
 
     async def _cancel(self, agent, agent_id, reason):
         text(reason, "reason")
@@ -868,6 +933,7 @@ class Controller:
         return {"cancelled": sorted(targets)}
 
     async def _tool(self, agent, name, arguments):
+        self.communication.validate_host()
         if name not in agent.tools:
             raise PolicyDenied("Tool not granted to this agent")
         if not isinstance(arguments, dict):

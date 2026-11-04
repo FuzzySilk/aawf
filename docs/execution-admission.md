@@ -99,4 +99,7 @@ These checks use scripted providers and explicit tool doubles, with **zero API
 calls**. They do not measure real-model scheduling efficiency or distributed
 execution. Direct-peer communication and consistent artifact/context visibility
 still require C4; same-problem exploration remains C3. C2's full communicating
-population milestone stays open until its peer-policy integration is delivered.
+population milestone was open at this stage. The subsequent
+[V3 communication implementation](communication-policies.md) completes the direct-peer
+integration with scripted validation. Live collaboration quality and restricted
+shared-tool workspace visibility remain unproven or pending.

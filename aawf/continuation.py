@@ -148,6 +148,7 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
                                  'instruction': 'Continue from saved files and artifacts. Previous results, stop reasons and messages are historical, not current agent status. Consult agents, verification_status and budget for current state. Prior actions already executed; do not replay them. Use the currently listed tools. Inspect current source before revising.'}
         controller.agents[agent.id] = agent
     controller.admission.check_roster(controller.agents.values())
+    controller.communication.restore_check()
     root = controller.agents[controller.root_id]
     if root.turns_used >= budget.max_steps_per_agent:
         raise ValueError('Increase the total turns per agent before continuing')

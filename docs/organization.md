@@ -12,7 +12,11 @@ enable new swarm communication, change scheduling or weaken verification.
 **Version 2 follow-up:** [role capacity and solver concurrency](execution-admission.md)
 are now enforced through `OrganizationV2`. It adds `coordinator_slots`,
 `worker_slots` and `verifier_slots`, and enables `max_active_solvers`. V1's schema
-and execution meaning remain unchanged. Direct-peer topology is still pending.
+and execution meaning remain unchanged. V2 retains legacy communication rules.
+
+**Version 3 follow-up:** [bounded communication policies](communication-policies.md)
+now enable direct-peer fixed teams and restricted artifact-only conditions, with
+cumulative delivery and byte limits. V1/V2 retain their legacy communication rules.
 
 ## Version 1 fields
 
@@ -107,5 +111,6 @@ this configuration-only change.
 C2's [capacity and concurrency portion](execution-admission.md) is implemented.
 C3 adds intentional same-problem exploration; C4 enforces topology
 across all result-bearing channels; C5 adds usable presets and GUI controls.
-The full peer-communicating C2 milestone and C3–C5 remain open. Broader languages, research tools, providers, recovery,
+C2's communicating-population implementation is complete through V3. C3, C5 and
+C4's restricted shared-tool workspace visibility remain open. Broader languages, research tools, providers, recovery,
 modularization and other earlier roadmap commitments are retained.
