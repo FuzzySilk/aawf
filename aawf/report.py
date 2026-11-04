@@ -54,6 +54,11 @@ def report_markdown(data):
     if saved_task is None:
         saved_task = next((e.get('payload', {}) for e in data.get('events', [])
                            if e.get('event_type') == 'TASK_STARTED'), {})
+    organization = saved_task.get('organization')
+    if organization:
+        out += ['## Team configuration', readable(organization),
+                'Host-owned versioned settings. Workers exclude lead/verifiers; null concurrency retains legacy scheduling within hard budgets. '
+                'Legacy communication preserves existing channel rules and does not imply swarm topology enforcement.']
     runtime = saved_task.get('context', {}).get('execution_environment')
     if runtime:
         out += ['## Python execution environment',

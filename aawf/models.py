@@ -2,6 +2,7 @@
 from dataclasses import asdict, dataclass, field
 import math
 from typing import Any
+from .organization import Organization, validate_execution
 
 
 def positive(value: float, name: str, zero: bool = False) -> None:
@@ -55,6 +56,7 @@ class Task:
     require_verification: bool = True
     fixed_subtasks: tuple[str, ...] = ()
     validation_version: int = 1  # 0 only for historical tasks / explicit legacy fixtures.
+    organization: Organization | None = None  # None preserves the original mode/feature contract.
 
     def __post_init__(self):
         if not self.objective.strip():
@@ -68,6 +70,7 @@ class Task:
             raise ValueError("Independent verification requires a verifier slot and verification enabled")
         if self.features.mode == "fixed" and not self.fixed_subtasks:
             raise ValueError("Fixed mode requires explicit fixed_subtasks for a reproducible baseline")
+        validate_execution(self)
 
 
 @dataclass

@@ -63,6 +63,12 @@ def budget_from(args):
 
 
 async def execute(args):
+    if args.command == 'organization-check':
+        from .organization import Organization, describe
+        organization = Organization.from_dict(json.loads(args.file.read_text(encoding='utf-8')))
+        description = describe(organization)
+        print(json.dumps(description, indent=2))
+        return 0 if description['runtime_dimensions_supported'] else 1
     if args.command == 'sandbox-prepare':
         print('Preparing the host-approved package image; setup may use the network. No model calls.')
         state = await prepare_profile(args.profile)
@@ -248,6 +254,8 @@ async def execute(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="aawf", description="Bounded, observable adaptive agent collaboration")
     sub = parser.add_subparsers(dest="command", required=True)
+    organization = sub.add_parser('organization-check', help='Validate versioned team settings and show unsupported dimensions; no API calls')
+    organization.add_argument('file', type=Path, help='Organization JSON declaration')
     check = sub.add_parser("sandbox-check", help="Check the local Docker Python sandbox without running generated code")
     check.add_argument('--profile', choices=PROFILES, default='stdlib')
     prepare = sub.add_parser('sandbox-prepare', help='Prepare a host-approved package image; uses network, no API credits')

@@ -18,6 +18,9 @@ def task_from_dict(value):
     value.setdefault('validation_version', 0)  # Do not silently reinterpret historical reviews.
     value['budget'] = Budget(**value['budget'])
     value['features'] = Features(**value['features'])
+    if value.get('organization') is not None:
+        from .organization import Organization
+        value['organization'] = Organization.from_dict(value['organization'])
     return Task(**value)
 
 
@@ -69,6 +72,8 @@ def load_checkpoint(store, task_id):
 def restore_controller(controller, state, budget, *, python_sandbox=None, note=''):
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
+    if state['task'].get('organization') != (asdict(controller.task.organization) if controller.task.organization else None):
+        raise ValueError('Continuation requires the same saved organization; start a new run to change it')
     saved_env = state['task']['context'].get('execution_environment')
     if state['task']['context'].get('web_research') != controller.task.context.get('web_research'):
         raise ValueError('Continuation requires the same web research hosts, seed URLs and request limit')

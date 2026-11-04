@@ -86,6 +86,9 @@ invented retroactively. See [validation and limits](repair-admission-2026-11-03.
 
 ## Recovery limits
 
+- Explicit [versioned organization settings](organization.md) are immutable for
+  a saved run. Continuing may increase ordinary budgets but cannot change or
+  remove that contract. Older runs without it retain legacy interpretation.
 - Newly captured [worker regression baselines](worker-regressions.md) and their
   actor/source/environment-bound results survive clean continuation. Unchanged
   completed checks can be reused; interrupted checks need another execution.

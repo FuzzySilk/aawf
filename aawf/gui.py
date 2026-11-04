@@ -60,7 +60,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile"}:
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -69,6 +69,8 @@ def validate_request(data):
     if kind not in ("live", "demo"):
         raise ValueError("Choose a live run or the scripted demo")
     if kind == "demo":
+        if data.get('organization') is not None:
+            raise RunSettingsError('Scripted demo uses its own fixed settings; organization is for live run requests')
         if data.get('project_files'):
             raise ProjectInputError('Project inputs require a Python build run, not the scripted demo.')
         return request_id, kind, None, None
@@ -87,7 +89,9 @@ def validate_request(data):
                 "max_steps_per_agent": 200, "max_output_tokens": 32768}
     if any(getattr(budget, key) > cap for key, cap in ceilings.items()):
         raise ValueError("A dashboard limit is too large; use the CLI for larger workloads")
-    mode = data.get("mode", "adaptive")
+    from .organization import Organization
+    organization = Organization.from_dict(data['organization']) if data.get('organization') is not None else None
+    mode = data.get("mode", organization.population if organization else "adaptive")
     if mode not in ("adaptive", "single", "fixed"):
         raise ValueError("Choose adaptive, fixed-team or single-agent mode")
     subtasks = data.get('fixed_subtasks', [])
@@ -137,7 +141,7 @@ def validate_request(data):
     task = Task(goal.strip(), tuple(x.strip() for x in acceptance), budget=budget,
                 context=context,
                 features=Features(mode=mode, verification=mode != "single"), require_verification=mode != "single",
-                fixed_subtasks=tuple(s.strip() for s in subtasks))
+                fixed_subtasks=tuple(s.strip() for s in subtasks), organization=organization)
     return request_id, kind, task, effort
 
 
@@ -285,6 +289,7 @@ class Dashboard:
                 request = {'request_id': key, 'objective': state['task']['objective'],
                            'acceptance': state['task']['acceptance_criteria'],
                            'mode': state['task']['features']['mode'],
+                           'organization': state['task'].get('organization'),
                            'fixed_subtasks': state['task'].get('fixed_subtasks', []),
                            'fixed_file_assignments': state['task']['context'].get('fixed_file_assignments'),
                            'required_files': state['task']['context'].get('required_files', []),

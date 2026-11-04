@@ -27,9 +27,11 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    under the approved $1 cap. Earlier failures remain recorded. Broader reliability,
    typed repair submission and failing-preserved-suite recovery still need live
    coverage, but do not block this finite baseline.
-2. **Configurable organization — next implementation:** start C1; separate work strategy, population, concurrency,
-   topology and verification. Support a fixed-size peer-communicating team without
-   changing legacy fixed-mode behavior (section 1A).
+2. **Configurable organization — in progress:** C1 now defines and validates
+   versioned strategy, population, concurrency, topology and verification settings.
+   Next C2 adds population/role-capacity admission and solver concurrency; C4
+   communication policies must precede enabling the peer-communicating presets.
+   Legacy fixed-mode behavior remains unchanged (section 1A).
 3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
    work, then run small controlled comparisons; expand from 1 and 2 reasoning
    agents toward 3, 5 and 8 only as evidence and budgets justify (section 2A).
@@ -184,10 +186,17 @@ exchange. The host controller still routes and audits messages, enforces policy
 and budgets, and bounds execution. Independent final verifiers remain isolated
 from persuasive solver messages; solver-to-solver critique is a different role.
 
-- [ ] **C1 — Independent configuration dimensions:** define versioned work-strategy,
+- [x] **C1 — Independent configuration dimensions (November 3, 2026):** define versioned work-strategy,
   population, concurrency, communication-topology and verification settings.
   Represent decomposition, independent same-problem attempts and collaborative
   same-problem exploration explicitly. Keep model/tool/resource settings separate.
+  Implemented immutable host configuration, strict JSON parsing, task admission,
+  dashboard request support, free CLI inspection, report display and continuation
+  binding. Only legacy-equivalent combinations execute today; planned strategy,
+  concurrency and topology choices are rejected rather than silently ignored.
+  Paired scripted runs preserve existing modes and peer restrictions; full suite
+  393 tests (377 passed, 16 opt-in skips), with no API calls.
+  [Contract, compatibility and validation](organization.md).
 - [ ] **C2 — Fixed-size communicating populations:** allow host-selected reasoning
   populations with direct peer messaging, separately counted coordinator and
   verifier capacity, a concurrent reasoning-agent limit and a lifetime limit.
