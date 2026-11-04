@@ -29,8 +29,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    coverage, but do not block this finite baseline.
 2. **Configurable organization — in progress:** C1 now defines and validates
    versioned strategy, population, concurrency, topology and verification settings.
-   Next C2 adds population/role-capacity admission and solver concurrency; C4
-   communication policies must precede enabling the peer-communicating presets.
+   C2 population/role-capacity admission and solver concurrency are implemented
+   and locally tested. Next implement C4 communication/visibility policies before
+   enabling peer-communicating presets; C3 same-problem exploration remains open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
 3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
    work, then run small controlled comparisons; expand from 1 and 2 reasoning
@@ -203,6 +204,15 @@ from persuasive solver messages; solver-to-solver critique is a different role.
   The adaptive benefit heuristic must not silently shrink a fixed experiment.
   Hard budgets, permissions and capacity limits still apply; reject infeasible
   settings or report an incomplete experiment rather than mislabel its population.
+- [x] **November 3, 2026 — C2 role admission and solver scheduling:** version 2
+  adds separate lifetime lead/worker/verifier pools and a solver-turn semaphore.
+  Waits release permits; cancellation, retries and clean continuation preserve
+  accounting without replay. Fixed workers bypass adaptive benefit scoring, and
+  incomplete fixed populations cannot claim completed acceptance. Reports show
+  actual participation and concurrency. Fourteen focused local controls pass;
+  full suite 407 tests (391 passed, 16 opt-in skips), no API calls.
+  V1 and historical runs retain their meaning. C2 stays open for
+  peer-policy integration. [Behavior and limits](execution-admission.md).
 - [ ] **C3 — Intentional exploration:** permit authorized agents to investigate
   the same problem, with declared approaches/diversity settings, without treating
   that overlap as accidental duplicate work. Retain duplicate-work safeguards for

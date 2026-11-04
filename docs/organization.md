@@ -4,10 +4,15 @@ Implemented November 3, 2026: roadmap **C1**, the configuration foundation for
 teams and swarms. Organization is a host-owned contract, separate from model
 selection, tools, permissions and resource budgets. Agents cannot change it.
 
-This release admits explicit settings equivalent to existing single, fixed-team
+Version 1 admits explicit settings equivalent to existing single, fixed-team
 and adaptive execution. It also defines the vocabulary for future organizations,
 but **rejects unsupported execution choices before a run starts**. It does not
 enable new swarm communication, change scheduling or weaken verification.
+
+**Version 2 follow-up:** [role capacity and solver concurrency](execution-admission.md)
+are now enforced through `OrganizationV2`. It adds `coordinator_slots`,
+`worker_slots` and `verifier_slots`, and enables `max_active_solvers`. V1's schema
+and execution meaning remain unchanged. Direct-peer topology is still pending.
 
 ## Version 1 fields
 
@@ -17,7 +22,7 @@ enable new swarm communication, change scheduling or weaken verification.
 | `strategy` | `direct`, `decomposition`, `independent_attempts`, `collaborative_exploration`. The latter two describe planned same-problem approaches and cannot execute yet. |
 | `population` | `single`, `fixed`, `adaptive`. Fixed describes a requested population, not a maximum agent budget. |
 | `workers` | `0` for single; a positive fixed worker count; `null` for adaptive selection. Excludes the lead/coordinator and independent verifiers. |
-| `max_active_solvers` | Positive concurrent solver limit, including lead/workers/synthesizers and excluding verifiers. Separate enforcement is pending C2, so execution currently requires `null` (legacy scheduling within hard budgets). |
+| `max_active_solvers` | Positive concurrent solver limit, including lead/workers/synthesizers and excluding verifiers. V1 requires `null` (legacy scheduling within hard budgets); V2 enforces positive limits. |
 | `communication` | `legacy`, `isolated`, `coordinator_mediated`, `direct_peer`. Only `legacy` executes today. Other choices require consistent visibility policies across messages, artifacts and context, not just a message switch. |
 | `verification` | `required`, `optional`, `disabled`. Required needs independent final verification; optional permits it without requiring it; disabled prevents verifier creation. Must match the existing task's verification settings. Legacy single mode supports only disabled. |
 
@@ -28,9 +33,9 @@ unknown enum values and inconsistent populations are rejected. Python's immutabl
 `Budget.max_agents` remains the lifetime cap for **all** roles, including the lead
 and every verifier. An explicit fixed contract needs enough slots for its workers,
 lead and required final verifier, plus depth to create children. Extra repair
-verifier capacity remains the host's responsibility. Dedicated coordinator/verifier
-capacity and scheduling enforcement belong to C2; this contract does not reserve
-new role slots automatically.
+verifier capacity remains the host's responsibility. Explicit role pools and
+scheduling enforcement are provided by V2; the V1 contract does not reserve new
+role slots automatically.
 
 ## Inspect settings without spending
 
@@ -99,8 +104,8 @@ this configuration-only change.
 
 ## Next
 
-C2 implements fixed population admission, separate role capacities and solver
-concurrency. C3 adds intentional same-problem exploration; C4 enforces topology
+C2's [capacity and concurrency portion](execution-admission.md) is implemented.
+C3 adds intentional same-problem exploration; C4 enforces topology
 across all result-bearing channels; C5 adds usable presets and GUI controls.
-These remain open. Broader languages, research tools, providers, recovery,
+The full peer-communicating C2 milestone and C3–C5 remain open. Broader languages, research tools, providers, recovery,
 modularization and other earlier roadmap commitments are retained.

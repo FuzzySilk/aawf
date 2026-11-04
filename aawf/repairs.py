@@ -133,7 +133,7 @@ class RepairWorkflow:
         observed_cost = max((r['external_cost'] for r in reviews), default=None)
         required = self.c.task.require_verification
         reserve = min(slots, 2) if required else 0
-        return {'remaining_lifetime_slots': slots, 'suggested_review_slots': reserve,
+        plan = {'remaining_lifetime_slots': slots, 'suggested_review_slots': reserve,
                 'suggested_new_worker_slots': max(0, slots - reserve),
                 'observed_review_tokens': observed_tokens, 'observed_review_cost': observed_cost,
                 'tokens_after_one_observed_review': None if observed_tokens is None else tokens - observed_tokens,
@@ -143,6 +143,17 @@ class RepairWorkflow:
                             'active workers when slots are tight. Observed review costs are planning hints, '
                             'not guarantees or reserved funds. No history means review cost is unknown. '
                             'Stop or pause for increased limits if remaining resources cannot finish the work.'}
+        if self.c.admission.config:
+            used = self.c.admission.counts()
+            remaining = {role: max(0, cap - used[role]) for role, cap in self.c.admission.caps().items()}
+            plan.update(remaining_role_slots=remaining,
+                        suggested_review_slots=min(slots, remaining['verifier'], 2) if required else 0,
+                        suggested_new_worker_slots=min(slots, remaining['worker']) if self.c.task.features.mode == 'adaptive' else 0,
+                        guidance='Version 2 role pools reserve lifetime capacity separately; they cannot be borrowed or recycled. '
+                                 'Use existing workers or work directly when worker capacity is exhausted. '
+                                 'Review cost estimates do not reserve money or guarantee completion. '
+                                 'Budget continuation preserves these role limits; changing the organization requires a new run.')
+        return plan
 
     def record(self, agent, artifact_id, verification_id, repairs):
         if agent.id != self.c.root_id or agent.role == 'verifier':

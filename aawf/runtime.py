@@ -96,6 +96,8 @@ class Controller:
         self._resuming = False
         self._elapsed_before = 0.0
         self._pending_messages = {}
+        from .scheduling import ExecutionAdmission
+        self.admission = ExecutionAdmission(self)
 
     def request_pause(self):
         if self.final or self._pause_requested:
@@ -127,6 +129,7 @@ class Controller:
 
     def _new_agent(self, objective, parent=None, role="worker", snapshot=None,
                    tools=None, budget=None, verification_target=None, files=None):
+        self.admission.check_spawn(role, parent)
         if len(self.agents) >= self.task.budget.max_agents:
             raise PolicyDenied("Lifetime agent cap reached (includes verifiers); reuse existing workers or stop")
         depth = parent.depth + 1 if parent else 0
@@ -216,6 +219,8 @@ class Controller:
                            "remaining_agent_turns": self.task.budget.max_steps_per_agent - agent.turns_used,
                            "remaining_seconds": max(0, self.task.budget.max_wall_time - (time.monotonic() - self.started))},
                 "tools": self.tools.describe(agent.tools)}
+        if self.admission.config:
+            context['organization_admission'] = self.admission.context()
         context['recovery_state'] = {}
         if agent.id in self._resumed_agents:
             context['recovery_state'] = {
@@ -280,7 +285,8 @@ class Controller:
             self.emit('MODEL_BUDGET_WAIT', {'reason': 'Waiting for in-flight usage to settle',
                                           'requested_tokens': estimate.tokens,
                                           'requested_cost': estimate.cost}, agent)
-            await self._budget_changed.wait()
+            async with self.admission.suspended(agent):
+                await self._budget_changed.wait()
             # Rebuild context and estimate before trying again: workers/reviewers
             # may have finished or sent messages while this agent was waiting.
 
@@ -292,81 +298,82 @@ class Controller:
         recovery_messages = self._pending_messages.get(agent.id, [])
         try:
             for step in range(agent.turns_used, self.task.budget.max_steps_per_agent):
-                if self._halt.is_set() or self.ledger.overrun:
-                    raise BudgetExceeded("Task halted at a budget boundary")
-                agent.steps = step
-                output_limit = self.task.budget.max_output_tokens
-                context, estimate, reservation = await self._prepare_model_call(agent, recovery_feedback, recovery_messages)
-                self.emit("MODEL_REQUESTED", {"reserved_tokens": estimate.tokens, "reserved_cost": estimate.cost,
-                                               "recovery_attempt": recovery_attempt,
-                                               "context_profile": context.get('context_profile', {})}, agent)
-                agent.turns_used += 1
-                try:
-                    decision = await self.provider.next(copy.deepcopy(context), output_limit)
-                except BaseException as exc:
-                    usage = exc.usage if isinstance(exc, ProviderError) else None
-                    self.emit("MODEL_FAILED", {"error_type": type(exc).__name__, "usage_uncertain": usage is None,
-                                               "message": exc.safe_message if isinstance(exc, ProviderError) else "Provider request interrupted or failed",
-                                               "diagnostics": exc.diagnostics if isinstance(exc, ProviderError) else {},
-                                               "recovery_attempt": recovery_attempt}, agent,
-                              token_cost=usage.tokens if usage else estimate.tokens, tool_cost=usage.cost if usage else estimate.cost)
-                    self._settle(reservation, usage.tokens if usage else estimate.tokens,
-                                       usage.cost if usage else estimate.cost, uncertain=usage is None)
-                    if (isinstance(exc, ProviderError) and exc.retryable and usage is not None
-                            and recovery_attempt < self.task.budget.max_action_retries
-                            and step + 1 < self.task.budget.max_steps_per_agent):
-                        recovery_attempt += 1
-                        recovery_messages = context["messages"]
-                        recovery_feedback = {
-                            "instruction": "The previous response was rejected before any action executed. Return one concise valid action envelope. Do not repeat already completed actions in recent_history.",
-                            "attempt": recovery_attempt, "diagnostics": exc.diagnostics,
-                        }
-                        self.emit("MODEL_RECOVERY_SCHEDULED", {"attempt": recovery_attempt}, agent)
-                        continue  # Next iteration must reserve again; no dispatch on failure.
-                    raise
-                if not isinstance(decision, Decision) or not isinstance(decision.usage, Usage):
-                    self._settle(reservation, estimate.tokens, estimate.cost, uncertain=True)
-                    raise ProviderError("Provider must return Decision with validated Usage")
-                self.emit("MODEL_COMPLETED", {"action": decision.action, "cost": decision.usage.cost,
-                                              "usage": asdict(decision.usage), "diagnostics": decision.diagnostics,
-                                              "recovery_attempt": recovery_attempt}, agent,
-                          token_cost=decision.usage.tokens)
-                self._settle(reservation, decision.usage.tokens, decision.usage.cost)
-                recovery_attempt = 0
-                recovery_feedback = None
-                recovery_messages = []
-                try:
-                    result = await self.dispatch(agent, decision.action, copy.deepcopy(decision.arguments))
-                except (ValueError, TypeError, KeyError, PolicyDenied) as exc:
-                    result = {"error": str(exc), "error_type": type(exc).__name__}
-                    if isinstance(exc, VerificationRequired):
-                        result["verification_required"] = exc.targets
-                    self.emit("POLICY_BLOCKED" if isinstance(exc, PolicyDenied) else "ACTION_REJECTED", result, agent)
-                agent.last_result = result
-                # Keep exact arguments only for the most recent call so adapters
-                # can present a real call/output pair without duplicating old code.
-                for previous in agent.history:
-                    previous.pop("arguments", None)
-                entry = {"action": decision.action, "arguments": copy.deepcopy(decision.arguments), "result": result}
-                if decision.action == "call_tool":
-                    entry["tool"] = decision.arguments.get("name")
-                    tool_arguments = decision.arguments.get("arguments")
-                    entry["path"] = tool_arguments.get("path") if isinstance(tool_arguments, dict) else None
-                agent.history.append(entry)
-                agent.history = agent.history[-8:]
-                self._pending_messages[agent.id] = []
-                if self.action_observer and agent.status not in TERMINAL:
-                    reason = self.action_observer(agent, decision.action, decision.arguments, result)
-                    if reason:
-                        agent.status, agent.summary = 'blocked', reason
-                        self._save_agent(agent, 'AGENT_STALLED')
-                        if agent.id == self.root_id:
-                            self._pause_requested = True
-                        elif agent.role != 'verifier' and self.agents[agent.parent_id].status not in TERMINAL:
-                            self._send(agent, agent.parent_id, reason, type='BLOCKER', priority='high')
-                if agent.status in TERMINAL:
-                    return
-                await asyncio.sleep(0)  # Fairness for providers that return synchronously.
+                async with self.admission.turn(agent):
+                    if self._halt.is_set() or self.ledger.overrun:
+                        raise BudgetExceeded("Task halted at a budget boundary")
+                    agent.steps = step
+                    output_limit = self.task.budget.max_output_tokens
+                    context, estimate, reservation = await self._prepare_model_call(agent, recovery_feedback, recovery_messages)
+                    self.emit("MODEL_REQUESTED", {"reserved_tokens": estimate.tokens, "reserved_cost": estimate.cost,
+                                                   "recovery_attempt": recovery_attempt,
+                                                   "context_profile": context.get('context_profile', {})}, agent)
+                    agent.turns_used += 1
+                    try:
+                        decision = await self.provider.next(copy.deepcopy(context), output_limit)
+                    except BaseException as exc:
+                        usage = exc.usage if isinstance(exc, ProviderError) else None
+                        self.emit("MODEL_FAILED", {"error_type": type(exc).__name__, "usage_uncertain": usage is None,
+                                                   "message": exc.safe_message if isinstance(exc, ProviderError) else "Provider request interrupted or failed",
+                                                   "diagnostics": exc.diagnostics if isinstance(exc, ProviderError) else {},
+                                                   "recovery_attempt": recovery_attempt}, agent,
+                                  token_cost=usage.tokens if usage else estimate.tokens, tool_cost=usage.cost if usage else estimate.cost)
+                        self._settle(reservation, usage.tokens if usage else estimate.tokens,
+                                           usage.cost if usage else estimate.cost, uncertain=usage is None)
+                        if (isinstance(exc, ProviderError) and exc.retryable and usage is not None
+                                and recovery_attempt < self.task.budget.max_action_retries
+                                and step + 1 < self.task.budget.max_steps_per_agent):
+                            recovery_attempt += 1
+                            recovery_messages = context["messages"]
+                            recovery_feedback = {
+                                "instruction": "The previous response was rejected before any action executed. Return one concise valid action envelope. Do not repeat already completed actions in recent_history.",
+                                "attempt": recovery_attempt, "diagnostics": exc.diagnostics,
+                            }
+                            self.emit("MODEL_RECOVERY_SCHEDULED", {"attempt": recovery_attempt}, agent)
+                            continue  # Next iteration must reserve again; no dispatch on failure.
+                        raise
+                    if not isinstance(decision, Decision) or not isinstance(decision.usage, Usage):
+                        self._settle(reservation, estimate.tokens, estimate.cost, uncertain=True)
+                        raise ProviderError("Provider must return Decision with validated Usage")
+                    self.emit("MODEL_COMPLETED", {"action": decision.action, "cost": decision.usage.cost,
+                                                  "usage": asdict(decision.usage), "diagnostics": decision.diagnostics,
+                                                  "recovery_attempt": recovery_attempt}, agent,
+                              token_cost=decision.usage.tokens)
+                    self._settle(reservation, decision.usage.tokens, decision.usage.cost)
+                    recovery_attempt = 0
+                    recovery_feedback = None
+                    recovery_messages = []
+                    try:
+                        result = await self.dispatch(agent, decision.action, copy.deepcopy(decision.arguments))
+                    except (ValueError, TypeError, KeyError, PolicyDenied) as exc:
+                        result = {"error": str(exc), "error_type": type(exc).__name__}
+                        if isinstance(exc, VerificationRequired):
+                            result["verification_required"] = exc.targets
+                        self.emit("POLICY_BLOCKED" if isinstance(exc, PolicyDenied) else "ACTION_REJECTED", result, agent)
+                    agent.last_result = result
+                    # Keep exact arguments only for the most recent call so adapters
+                    # can present a real call/output pair without duplicating old code.
+                    for previous in agent.history:
+                        previous.pop("arguments", None)
+                    entry = {"action": decision.action, "arguments": copy.deepcopy(decision.arguments), "result": result}
+                    if decision.action == "call_tool":
+                        entry["tool"] = decision.arguments.get("name")
+                        tool_arguments = decision.arguments.get("arguments")
+                        entry["path"] = tool_arguments.get("path") if isinstance(tool_arguments, dict) else None
+                    agent.history.append(entry)
+                    agent.history = agent.history[-8:]
+                    self._pending_messages[agent.id] = []
+                    if self.action_observer and agent.status not in TERMINAL:
+                        reason = self.action_observer(agent, decision.action, decision.arguments, result)
+                        if reason:
+                            agent.status, agent.summary = 'blocked', reason
+                            self._save_agent(agent, 'AGENT_STALLED')
+                            if agent.id == self.root_id:
+                                self._pause_requested = True
+                            elif agent.role != 'verifier' and self.agents[agent.parent_id].status not in TERMINAL:
+                                self._send(agent, agent.parent_id, reason, type='BLOCKER', priority='high')
+                    if agent.status in TERMINAL:
+                        return
+                    await asyncio.sleep(0)  # Fairness for providers that return synchronously.
             raise BudgetExceeded("Agent step limit reached; no unbounded polling/retries")
         except asyncio.CancelledError:
             agent.status = "paused" if self._pause_requested else "cancelled"
@@ -588,7 +595,7 @@ class Controller:
         text(objective, "objective")
         if self.task.features.mode != "adaptive" or agent.role == "verifier":
             raise PolicyDenied("Spawning is unavailable in this mode/role")
-        if (self.repair_workflow and self.task.require_verification
+        if (not self.admission.config and self.repair_workflow and self.task.require_verification
                 and self.task.budget.max_agents - len(self.agents) <= 1):
             raise PolicyDenied('The last lifetime slot is reserved for independent verification. '
                                'Finish directly or use active workers; increasing limits requires host continuation.')
@@ -762,6 +769,7 @@ class Controller:
         return self.store.put(self.id, "claim", record, "CLAIM_REJECTED" if status == "rejected" else "CLAIM_RESOLVED", agent.id)
 
     def _completion_preflight(self, agent, artifact_ids, unresolved):
+        self.admission.completion_check()
         active = [a.id for a in self.agents.values() if a.id != agent.id and a.status not in TERMINAL]
         if active:
             raise PolicyDenied("Wait for or cancel active agents before completing")
@@ -824,13 +832,14 @@ class Controller:
         if any(id_ not in self.agents or id_ == agent.id for id_ in ids):
             raise ValueError("wait needs known other agent IDs")
         pending = [self.runners[id_] for id_ in ids if not self.runners[id_].done()]
-        if pending:
-            # The task-level deadline/cancellation bounds this await. Returning
-            # after one second caused repeated paid model polling while workers
-            # were still generating an answer, contrary to the wait contract.
-            await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-        else:
-            await asyncio.sleep(0.01)
+        async with self.admission.suspended(agent):
+            if pending:
+                # The task-level deadline/cancellation bounds this await. Returning
+                # after one second caused repeated paid model polling while workers
+                # were still generating an answer, contrary to the wait contract.
+                await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            else:
+                await asyncio.sleep(0.01)
         return {"agents": [{"id": id_, "status": self.agents[id_].status, "summary": self.agents[id_].summary} for id_ in ids]}
 
     async def _cancel(self, agent, agent_id, reason):

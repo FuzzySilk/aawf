@@ -62,6 +62,15 @@ capacity admission and solver concurrency, with C4 channel policies required
 before enabling peer-communicating presets. No API calls for this step. See
 [the contract and compatibility notes](organization.md).
 
+C2 capacity/scheduling follow-up: OrganizationV2 now enforces separate lifetime
+role pools and solver-turn concurrency. Queued/waiting agents do not consume paid
+turns just to wait; cancellation and clean continuation preserve accounting.
+Fixed populations require actual worker execution/completion, and reports show
+participation and peak concurrency. Fourteen focused local controls pass with
+no API calls. V1 and older runs retain their behavior. Full communicating C2
+remains open until C4 peer/visibility policy integration; C3 same-problem
+exploration is still planned. See [execution admission](execution-admission.md).
+
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
 dashboard and source export, disposable Python execution, independent review,
@@ -94,7 +103,7 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 393 tests
+failure, not proof of general reliability. The offline suite covers 407 tests
 (16 opt-in skips in the latest run; the worker-regression Docker control passed
 separately).
 Claim-local reviewer evidence and reusable synthetic citation controls are now
@@ -129,8 +138,8 @@ reservation headroom before the formal verdict and final completion. A later
 approved continuation completed both review and host acceptance, as recorded above.
 The new team trial passed functional checks but exposed test-coverage loss during
 integration. The local preservation guard and subsequent clean live team baseline
-are complete. C1 configuration is implemented; C2 admission/concurrency and C4
-communication policies precede direct-peer swarm execution.
+are complete. C1 configuration and C2 admission/concurrency are implemented;
+C4 communication policies precede direct-peer swarm execution.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all

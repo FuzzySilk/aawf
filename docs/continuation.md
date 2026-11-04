@@ -86,6 +86,10 @@ invented retroactively. See [validation and limits](repair-admission-2026-11-03.
 
 ## Recovery limits
 
+- V2 role usage counts all saved agents, including completed/cancelled ones.
+  Solver permits/queues are reconstructed empty after a clean pause; no model
+  or tool action is replayed merely to restore concurrency. Role pools remain
+  immutable even when the global budget increases. See [execution admission](execution-admission.md).
 - Explicit [versioned organization settings](organization.md) are immutable for
   a saved run. Continuing may increase ordinary budgets but cannot change or
   remove that contract. Older runs without it retain legacy interpretation.

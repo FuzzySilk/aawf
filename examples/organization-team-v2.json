@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "strategy": "decomposition",
+  "population": "fixed",
+  "workers": 2,
+  "max_active_solvers": 2,
+  "communication": "legacy",
+  "verification": "required",
+  "coordinator_slots": 1,
+  "worker_slots": 2,
+  "verifier_slots": 2
+}

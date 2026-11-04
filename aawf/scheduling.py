@@ -1,0 +1,99 @@
+"""Host role admission and cancellation-safe solver turn scheduling (organization v2)."""
+import asyncio
+from contextlib import asynccontextmanager
+
+from .budgets import BudgetExceeded
+from .organization import OrganizationV2
+from .tools import PolicyDenied
+
+
+class ExecutionAdmission:
+    def __init__(self, controller):
+        self.c = controller
+        config = controller.task.organization
+        self.config = config if isinstance(config, OrganizationV2) else None
+        self.limit = self.config.max_active_solvers if self.config else None
+        self.semaphore = asyncio.Semaphore(self.limit) if self.limit is not None else None
+        self.active = set()
+        self.waiting = set()
+
+    def counts(self, agents=None):
+        agents = self.c.agents.values() if agents is None else agents
+        counts = {'coordinator': 0, 'worker': 0, 'verifier': 0}
+        for agent in agents:
+            role = {'lead': 'coordinator', 'worker': 'worker', 'synthesizer': 'worker', 'verifier': 'verifier'}.get(agent.role)
+            if role is None:
+                raise PolicyDenied('Unknown role in versioned organization')
+            counts[role] += 1
+        return counts
+
+    def caps(self):
+        return {role: getattr(self.config, role + '_slots') for role in ('coordinator', 'worker', 'verifier')}
+
+    def check_spawn(self, role, parent):
+        if not self.config:
+            return
+        group = {'lead': 'coordinator', 'worker': 'worker', 'synthesizer': 'worker', 'verifier': 'verifier'}.get(role)
+        if group is None or (role == 'lead') != (parent is None):
+            raise PolicyDenied('Only the root may occupy the lead/coordinator slot')
+        if self.counts()[group] >= self.caps()[group]:
+            raise PolicyDenied(group.capitalize() + ' lifetime slot limit reached; role pools cannot borrow reserved slots')
+
+    def check_roster(self, agents):
+        if self.config and any(count > self.caps()[role] for role, count in self.counts(agents).items()):
+            raise ValueError('Saved roster exceeds its immutable organization role capacity')
+
+    def completion_check(self):
+        if not self.config or self.config.population != 'fixed':
+            return
+        workers = [a for a in self.c.agents.values() if a.role in ('worker', 'synthesizer')]
+        if len(workers) != self.config.workers or any(a.status != 'completed' or a.turns_used == 0 for a in workers):
+            raise PolicyDenied('Fixed population incomplete: every requested worker must execute and complete; cancelled or missing workers cannot count as a completed experiment')
+
+    async def acquire(self, agent):
+        if self.semaphore is None or agent.role == 'verifier' or agent.id in self.active:
+            return
+        if self.c._halt.is_set():
+            raise BudgetExceeded('Task halted while waiting for solver capacity')
+        self.waiting.add(agent.id)
+        try:
+            if self.semaphore.locked():
+                self.c.emit('SOLVER_SLOT_WAIT', {'limit': self.limit}, agent)
+            await self.semaphore.acquire()
+        finally:
+            self.waiting.discard(agent.id)
+        self.active.add(agent.id)
+        self.c.emit('SOLVER_SLOT_ACQUIRED', {'active': len(self.active), 'limit': self.limit}, agent)
+
+    def release(self, agent):
+        if agent.id in self.active:
+            self.active.remove(agent.id)
+            self.semaphore.release()
+            self.c.emit('SOLVER_SLOT_RELEASED', {'active': len(self.active), 'limit': self.limit}, agent)
+
+    @asynccontextmanager
+    async def turn(self, agent):
+        await self.acquire(agent)
+        try:
+            yield
+        finally:
+            self.release(agent)
+
+    @asynccontextmanager
+    async def suspended(self, agent):
+        held = agent.id in self.active
+        self.release(agent)
+        # Cancellation/errors propagate without reacquiring a slot during teardown.
+        yield
+        if held:
+            await self.acquire(agent)
+
+    def context(self):
+        if not self.config:
+            return {}
+        return {'lifetime_role_limits': self.caps(), 'lifetime_roles_used': self.counts(),
+                'max_active_solvers': self.limit, 'active_solver_turns': len(self.active),
+                'queued_solvers': len(self.waiting),
+                'note': 'Role slots are lifetime totals, not recycled. Solver turns include model and tool execution; '
+                        'waiting for peers or usage settlement releases a slot. Independent verifiers use their own role pool '
+                        'and do not consume solver concurrency. All share the global budget.'}

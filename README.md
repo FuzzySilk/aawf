@@ -484,6 +484,7 @@ execution. Use a fresh controller per task and a single writer per database.
 
 ## Project map
 
+- `aawf/scheduling.py`: [V2 role capacity and concurrent solver execution](docs/execution-admission.md), with cancellation and continuation checks.
 - [Versioned team configuration](docs/organization.md): C1 contract, compatibility and planned swarm settings. Inspect the example without API calls using `python -m aawf organization-check examples/organization-team-v1.json`.
 - `aawf/runtime.py`: scheduling, action dispatch, coordination, completion gates
 - `aawf/budgets.py`, `aawf/tools.py`: budgets, tool policies, contained text IO

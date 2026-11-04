@@ -59,6 +59,16 @@ def report_markdown(data):
         out += ['## Team configuration', readable(organization),
                 'Host-owned versioned settings. Workers exclude lead/verifiers; null concurrency retains legacy scheduling within hard budgets. '
                 'Legacy communication preserves existing channel rules and does not imply swarm topology enforcement.']
+        if organization.get('version') == 2:
+            workers = [a for a in agents if a.get('role') in ('worker', 'synthesizer')]
+            out += ['**Worker participation:** requested ' + (str(organization['workers']) if organization.get('workers') is not None else 'adaptive')
+                    + '; created ' + str(len(workers)) + '; completed ' + str(sum(a.get('status') == 'completed' for a in workers)) + '.',
+                    'Coordinator, worker and verifier slots are separate lifetime pools; unused slots cannot be borrowed or recycled.']
+            if organization.get('max_active_solvers') is not None:
+                peak = max((e.get('payload', {}).get('active', 0) for e in data.get('events', [])
+                            if e.get('event_type') == 'SOLVER_SLOT_ACQUIRED'), default=0)
+                out.append('**Recorded peak concurrent solver turns:** ' + str(peak)
+                           + ' / ' + str(organization['max_active_solvers']) + '. Verifiers are excluded from this solver limit.')
     runtime = saved_task.get('context', {}).get('execution_environment')
     if runtime:
         out += ['## Python execution environment',
