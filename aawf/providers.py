@@ -444,6 +444,8 @@ class OpenAIProvider:
 
     @staticmethod
     def _input(context, output_reference=None):
+        from .context import artifact_transport_context
+        context = artifact_transport_context(context)
         history = [{k: v for k, v in entry.items() if k != "arguments"} for entry in context.get("recent_history", [])]
         context = {**context, "recent_history": history}
         if output_reference is not None and (context.get('research_workflow') or context.get('task', {}).get('context', {}).get('artifact_only')):

@@ -46,8 +46,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    Optional candidate self-checks and review-readiness contracts are now implemented
    and locally validated. Completed-submission provenance gates, capability-aware
    action choices and host coordination diagnoses are also implemented and locally
-   tested. Next: context efficiency and bounded live validation of useful peer
-   contributions and synthesis with the new checks enabled.
+   tested. Further exact-text transport deduplication is implemented and locally
+   measured without changing canonical records or budget accounting. Next: bounded
+   live validation of useful peer contributions and synthesis with these changes.
    Restricted programming/research workspace visibility and successful live swarm
    validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
@@ -416,6 +417,16 @@ belongs in this track and is not blocked by the comparison prerequisite.
   Validation: 79 focused checks pass; full suite 497 passed and 16 skipped (513 total).
   [Behavior and limitations](candidate-checks.md). Live effectiveness and broader
   semantic review reliability remain open.
+- [x] **November 4, 2026 — Artifact-only contract transport deduplication:**
+  repeated long contract text uses exact in-request references in the OpenAI
+  message. Provider-neutral contexts, native results, evidence, errors and saved
+  state remain intact. Empty unreviewed bookkeeping fields are omitted; real
+  review records and note relationships remain visible. Small requests retain
+  their original form if references would increase size. Reservations still use
+  the actual serialized payload with the existing margin. Free checks cover
+  reference resolution, evidence/isolation, continuation and accounting.
+  Validation: full offline suite 505 passed and 16 skipped (521 total); no API spend.
+  [Details and limitations](swarm-efficiency.md). Live usefulness remains open.
 - [x] **November 4, 2026 — First live S1 trial assessed (not passed):** direct
   worker exchange occurred, but invalid worker plans and unsupported attribution
   did not establish successful peer use. Both reviewers rejected their candidates;

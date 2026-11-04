@@ -8,6 +8,66 @@ CONTEXT_SECTIONS = ('task', 'agents', 'artifact_index', 'verification_status',
                     'validation_requirements', 'host_workflow', 'research_workflow', 'recovery_state')
 
 
+def artifact_transport_context(context):
+    """Lossless references for repeated contract text in the OpenAI user message.
+
+    Do not change provider-neutral context, native outputs, evidence or task data.
+    References target exact text that remains in this same request, not a summary.
+    """
+    if not context.get('task', {}).get('context', {}).get('artifact_only'):
+        return context
+    result = copy.deepcopy(context)
+    task = result['task']
+    objective = task.get('objective')
+    refs = {}
+    if isinstance(objective, str) and len(objective.encode()) > 200:
+        refs[objective] = 'task.objective'
+    for field in ('acceptance_criteria', 'constraints'):
+        for index, value in enumerate(task.get(field, [])):
+            if isinstance(value, str) and len(value.encode()) > 200:
+                refs.setdefault(value, f'task.{field}[{index}]')
+
+    def refer(row, field):
+        value = row.get(field)
+        if isinstance(value, str) and value in refs and field + '_reference' not in row:
+            row.pop(field)
+            row[field + '_reference'] = refs[value]
+            return 1
+        return 0
+
+    count = refer(result.get('agent', {}), 'objective')
+    count += refer(result.get('snapshot', {}), 'task')
+    for row in result.get('validation_requirements', []):
+        count += refer(row, 'text')
+    # Review verdicts, rationales, findings, evidence and check IDs remain intact.
+    for status in result.get('verification_status', []):
+        for report in status.get('reports', []):
+            for check in report.get('criterion_checks', []):
+                count += refer(check, 'criterion')
+    trimmed = 0
+    for status in result.get('verification_status', []):
+        if status.get('status') != 'unreviewed':
+            continue
+        for field in ('active_verifier_ids', 'paused_verifier_ids', 'reports'):
+            if status.get(field) == []:
+                status.pop(field)
+                trimmed += 1
+        if status.get('review_evidence_for', False) is None:
+            status.pop('review_evidence_for')
+            trimmed += 1
+    if count or trimmed:
+        result['transport_references'] = {
+            'count': count, 'empty_review_fields_removed': trimmed,
+            'instruction': '*_reference fields point to byte-identical text retained at the named path in this request. '
+            'Resolve them as the original field text; no requirement or evidence is waived. '
+            'Unreviewed entries omit only empty reviewer/report lists and null review_evidence_for. '
+            'Full metadata remains available through read_context.'}
+    # Small requests should not grow just to carry the reference instructions.
+    if len(canonical(result).encode()) >= len(canonical(context).encode()):
+        return context
+    return result
+
+
 def focus_artifact_context(context):
     """Reduce repeat metadata/history, never the current evidence or permissions."""
     if not context.get('task', {}).get('context', {}).get('artifact_only'):

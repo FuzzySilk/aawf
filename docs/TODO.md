@@ -198,9 +198,12 @@ Opt-in synthesis readiness additionally checks completed worker submissions and
 actual evidence lineage before review. Capability-aware action choices and host
 block diagnoses distinguish readiness, policy, budgets and wait cycles without
 adding a model agent or automatically restarting work. Existing contracts remain.
-See [candidate checks](candidate-checks.md). Next is context efficiency and bounded live validation of
+Exact in-request references now reduce repeated contract text in artifact-only
+OpenAI transport while retaining native results, evidence, canonical state and
+reservation accounting. See [context efficiency](swarm-efficiency.md).
+See [candidate checks](candidate-checks.md). Next is bounded live validation of
 useful peer contributions and synthesis; real-model effectiveness is open.
-The latest full suite exercised 513 tests: 497 passed and 16 skipped.
+The latest full suite exercised 521 tests: 505 passed and 16 skipped.
 Restricted C4 shared-tool isolation and successful real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and

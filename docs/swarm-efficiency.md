@@ -28,6 +28,43 @@ Continuation paths without a native output retain their complete result.
 Programming and research workflows retain their existing projections. Smaller
 serialized requests are not a guarantee of smaller billed usage or better reasoning.
 
+## Exact contract references in artifact-only transport
+
+A further November 4 implementation removes repeated contract text from the
+OpenAI user message only. The controller and other provider integrations retain
+their full context fields. The complete task objective, acceptance criteria and
+constraints remain in the request.
+
+When the current agent objective, forked snapshot task text, validation requirement
+text or a review's criterion text exactly matches a long task field, the adapter
+uses an explicit `*_reference` to that field in the same request. Distinct or even
+slightly changed text remains intact. An existing reference field is not overwritten.
+The adapter retains criterion IDs, verdicts, rationales, findings, evidence IDs,
+native function schemas and current readiness feedback.
+
+Unreviewed status rows omit empty reviewer/report lists and null review-note links.
+Recorded reviews and nonempty reviewer IDs or note relationships are retained.
+The request explains the reference paths and omitted empty fields. If that
+explanation would make a small request larger, the adapter keeps the original.
+
+This does not abbreviate the latest action result, native tool output, messages,
+artifact content, historical error results or the verifier's assigned evidence.
+Authorized `read_context` responses still return full metadata. No saved artifact,
+checkpoint, event, contract, model setting or spending limit is changed.
+Reservation estimates use the same serialized payload that is sent; the accounting
+margin is unchanged. This adds no model calls or persistent provider state.
+
+Regression controls resolve every reference against exact original text, check
+Unicode and near-matches, retain review failures and evidence, verify provider
+isolation and continuation, and check actual-payload reservation accounting.
+Smaller request bytes alone do not demonstrate live completion reliability or
+actual token/cost savings. Live validation remains pending.
+
+The full offline suite after this addition exercised 521 tests: 505 passed and
+16 optional integration tests skipped. Eight transport regression tests cover
+exact references, small requests, native results and accounting. No paid API call
+was made for this implementation.
+
 ## Optional final-review reserve
 
 Organization V5 extends V4 same-problem exploration with `final_review_slots`.
