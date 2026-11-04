@@ -194,9 +194,13 @@ See [artifact publication](artifact-publication.md). Optional host candidate che
 and review-readiness gates now reject invalid plans before verifier creation.
 They preserve independent review, legacy behavior and contract-bound continuation.
 A scripted two-worker repair control passes final acceptance with no external calls.
-See [candidate checks](candidate-checks.md). Next is bounded live validation of
+Opt-in synthesis readiness additionally checks completed worker submissions and
+actual evidence lineage before review. Capability-aware action choices and host
+block diagnoses distinguish readiness, policy, budgets and wait cycles without
+adding a model agent or automatically restarting work. Existing contracts remain.
+See [candidate checks](candidate-checks.md). Next is context efficiency and bounded live validation of
 useful peer contributions and synthesis; real-model effectiveness is open.
-The latest full suite exercised 504 tests: 488 passed and 16 skipped.
+The latest full suite exercised 513 tests: 497 passed and 16 skipped.
 Restricted C4 shared-tool isolation and successful real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and

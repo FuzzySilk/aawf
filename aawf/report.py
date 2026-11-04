@@ -55,6 +55,8 @@ def report_markdown(data):
             "This report presents the agents’ recorded conclusions. Verification is a review, not a guarantee. Recommendations and claimed tests are not proof that an action was executed; consult the trace and saved test evidence.",
             "## Final deliverable" if status == "completed" else "## Saved deliverable / work in progress"]
     deliverable_heading = out.pop()
+    from .diagnostics import report_diagnostics
+    out.extend(report_diagnostics(data.get('events', [])))
     candidate_checks = [e.get('payload', {}).get('record', {}) for e in data.get('events', [])
                         if e.get('event_type') == 'CANDIDATE_CHECK_COMPLETED']
     if candidate_checks:

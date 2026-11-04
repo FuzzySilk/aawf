@@ -35,7 +35,7 @@ class CandidateTests(unittest.IsolatedAsyncioTestCase):
 
     def setup_controller(self, contract=None, enabled=True):
         c = Controller(Task('Inspect a schedule'), IdleProvider(), self.store,
-                       candidate_contract=(contract or trial.candidate_contract()) if enabled else None)
+                       candidate_contract=replace(contract or trial.candidate_contract(), completed_attempts_required=False) if enabled else None)
         self.controllers.append(c)
         c.started = time.monotonic()
         root = c._new_agent(c.task.objective, role='lead')
@@ -174,7 +174,7 @@ class CandidateTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('not independent approval', report)
 
     async def test_continuation_preserves_contract_cache_and_check_limit(self):
-        contract = replace(trial.candidate_contract(), max_checks=1)
+        contract = replace(trial.candidate_contract(), max_checks=1, completed_attempts_required=False)
         provider = SequenceProvider([('publish_artifact', {**plan(), 'title': 'Candidate'}),
                                      ('report_blocker', {'reason': 'Pause for continuation test'})])
         task = Task('Resume check', budget=Budget(max_steps_per_agent=2))

@@ -21,6 +21,7 @@ class CandidateContract:
     checker: Callable
     worker_submission_required: bool = False
     max_checks: int = 100
+    completed_attempts_required: bool = False
 
     def descriptor(self):
         if (not isinstance(self.name, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,79}', self.name)
@@ -32,21 +33,28 @@ class CandidateContract:
                 or not isinstance(self.description, str) or not 0 < len(self.description) <= 4000
                 or not isinstance(self.implementation_sha256, str) or not re.fullmatch(r'[a-f0-9]{64}', self.implementation_sha256)
                 or type(self.worker_submission_required) is not bool
+                or type(self.completed_attempts_required) is not bool
                 or type(self.max_checks) is not int or not 1 <= self.max_checks <= 1000
                 or not isinstance(self.inputs, dict) or len(canonical(self.inputs).encode()) > 64000
                 or not callable(self.checker)):
             raise ValueError('Invalid host candidate contract')
-        return {'name': self.name, 'version': self.version, 'deliverable_type': self.deliverable_type,
+        descriptor = {'name': self.name, 'version': self.version, 'deliverable_type': self.deliverable_type,
                 'check_types': list(self.check_types), 'description': self.description,
                 'implementation_sha256': self.implementation_sha256,
                 'inputs_sha256': hashlib.sha256(canonical(self.inputs).encode()).hexdigest(),
                 'worker_submission_required': self.worker_submission_required, 'max_checks': self.max_checks}
+        # Preserve existing descriptor hashes for contracts that predate this option.
+        if self.completed_attempts_required:
+            descriptor['completed_attempts_required'] = True
+        return descriptor
 
 
 class CandidateChecks:
     def __init__(self, controller, contract=None):
         self.c = controller
         self.contract = copy.deepcopy(contract)
+        if self.contract and self.contract.completed_attempts_required and not self.c.exploration.config:
+            raise ValueError('Completed-attempt readiness requires a host exploration population')
         saved = self.c.task.context.get('candidate_contract')
         descriptor = self.contract.descriptor() if self.contract else None
         if saved is not None and saved != descriptor:
@@ -111,3 +119,5 @@ class CandidateChecks:
             if not result['passed']:
                 raise PolicyDenied('Candidate is not ready: ' + canonical({'artifact_id': ref, 'violations': result['violations']})
                                    + '. Publish a corrected NEW candidate and check it before requesting review.')
+        if agent.id == self.c.root_id and self.contract.completed_attempts_required:
+            self.c.exploration.require_review_ready(agent, artifact_ids)

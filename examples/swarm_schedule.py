@@ -107,7 +107,7 @@ def candidate_contract():
         'A finding check validates its structured rule/job pair, not every assertion in its explanation or peer-use claims.',
         hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         {'jobs': JOBS, 'baseline_starts': BASELINE, 'deadline': DEADLINE}, check_release_candidate,
-        worker_submission_required=True, max_checks=100)
+        worker_submission_required=True, max_checks=100, completed_attempts_required=True)
 
 
 def make_task(cap=1, candidate_checks=False):

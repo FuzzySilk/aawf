@@ -3,6 +3,12 @@ from .organization import OrganizationV4
 from .tools import PolicyDenied
 
 
+class SynthesisNotReady(PolicyDenied):
+    def __init__(self, diagnosis):
+        self.diagnosis = diagnosis
+        super().__init__(diagnosis['instruction'])
+
+
 class ExplorationPolicy:
     def __init__(self, controller):
         self.c = controller
@@ -39,6 +45,49 @@ class ExplorationPolicy:
     def attempts(self):
         return [e['payload'] for e in self.c.store.events(self.c.id)
                 if e['event_type'] == 'EXPLORATION_ATTEMPT_COMPLETED']
+
+    def review_readiness(self, artifact_ids=()):
+        """Lead-only host facts; prose titles/reviewer claims cannot create submissions."""
+        workers = [a for a in self.c.agents.values() if a.role == 'worker']
+        attempts = self.attempts()
+        by_agent = {a['agent_id']: a for a in attempts}
+        names = self.c.agent_names()
+        pending = [{'agent_id': a.id, 'display_name': names[a.id], 'status': a.status}
+                   for a in workers if a.id not in by_agent or a.status != 'completed']
+        seen, queue = set(), list(artifact_ids)
+        while queue:
+            ref = queue.pop()
+            if ref not in seen:
+                seen.add(ref)
+                queue.extend(self.c._artifact(ref).get('evidence', []))
+        required = [{'agent_id': a.id, 'display_name': names[a.id],
+                     'artifact_ids': list(by_agent[a.id]['artifacts'])} for a in workers if a.id in by_agent]
+        missing = [ref for row in required for ref in row['artifact_ids'] if ref not in seen]
+        population_ready = len(workers) == self.config.workers
+        stopped = any(row['status'] not in {'pending', 'running'} for row in pending)
+        if not population_ready or stopped:
+            category = 'workers_need_attention'
+            instruction = 'Worker submissions are incomplete and waiting alone cannot resolve the current state. Inspect the roster and stop reasons; report a blocker or request host continuation. Do not spawn replacements or change limits.'
+        elif pending:
+            category = 'waiting_on_workers'
+            instruction = 'Review is premature: wait for the unfinished workers to submit completed attempts, then inspect and synthesize their actual submissions.'
+        elif missing:
+            category = 'missing_submission_evidence'
+            instruction = 'Publish a NEW synthesis citing every actual completed worker submission listed here, including rejected alternatives. Titles, findings and reviewer claims cannot substitute for those artifact IDs.'
+        else:
+            category = 'ready'
+            instruction = 'Completed worker submissions are covered. This is provenance readiness only, not semantic approval or proof of useful peer influence.'
+        return {'category': category, 'ready': category == 'ready', 'evaluated_artifact_ids': list(artifact_ids), 'pending_workers': pending,
+                'required_submissions': required, 'missing_artifact_ids': missing,
+                'instruction': instruction}
+
+    def require_review_ready(self, agent, artifact_ids):
+        if agent.id != self.c.root_id:
+            return
+        diagnosis = self.review_readiness(artifact_ids)
+        if not diagnosis['ready']:
+            self.c.emit('SYNTHESIS_NOT_READY', diagnosis, agent)
+            raise SynthesisNotReady(diagnosis)
 
     def publication_inputs(self, agent, artifact_type):
         if self.config and agent.id == self.c.root_id and artifact_type in ('program', 'research_answer'):

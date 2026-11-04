@@ -491,7 +491,7 @@ class OpenAIProvider:
                                                   if action == 'publish_program' else
                                                   'Complete with an explicitly chosen eligible program artifact and your final summary. All host gates are rechecked.'),
                                   'parameters': program_schema(action, context)})
-        if verifier:
+        if verifier and ('artifact_index' not in context or any(a.get('author') == context['agent']['id'] for a in context['artifact_index'])):
             functions.append({'type': 'function', 'name': 'aawf_verification_report', 'strict': True,
                               'description': 'Submit your independent review after publishing evidence. Artifact references and execution references are separate. Host validation remains mandatory.',
                               'parameters': review_schema(context)})
@@ -501,6 +501,19 @@ class OpenAIProvider:
         functions.append(artifact_function())
         general_schema = json.loads(canonical(ACTION_FORMAT['schema']))
         general_schema['properties']['action']['enum'].remove('publish_artifact')
+        # Capability advertisement reduces futile choices; host dispatch remains authoritative.
+        unavailable = set()
+        if 'tools' in context and not advertised:
+            unavailable.add('call_tool')
+        if context.get('features', {}).get('mode') in {'single', 'fixed'} or verifier:
+            unavailable.add('spawn_agent')
+        if context.get('features', {}).get('mode') == 'single' or context.get('features', {}).get('verification') is False:
+            unavailable.add('request_verification')
+        if verifier or workflow.get('mode') != 'python_program':
+            unavailable.add('assign_files')
+        if verifier:
+            unavailable.update({'request_verification', 'complete_agent', 'message_agent', 'broadcast', 'wait'})
+        general_schema['properties']['action']['enum'] = [a for a in general_schema['properties']['action']['enum'] if a not in unavailable]
         if not context.get('candidate_checks'):
             general_schema['properties']['action']['enum'].remove('check_candidate')
         if not program_lead:

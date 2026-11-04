@@ -252,6 +252,10 @@ class Controller:
                 "tools": self.tools.describe(agent.tools)}
         if self.candidate_checks.contract:
             context['candidate_checks'] = self.candidate_checks.context(agent)
+            if agent.id == self.root_id and self.candidate_checks.contract.completed_attempts_required:
+                candidates = [a['id'] for a in artifacts if a['author'] == agent.id
+                              and a['type'] == self.candidate_checks.contract.deliverable_type]
+                context['candidate_checks']['synthesis_readiness'] = self.exploration.review_readiness(candidates[-1:])
         if agent.id == self.root_id and self.task.require_verification:
             own = [a for a in artifacts if a['author'] == agent.id]
             context['finalization'] = {
@@ -395,6 +399,9 @@ class Controller:
                         result = {"error": str(exc), "error_type": type(exc).__name__}
                         if isinstance(exc, VerificationRequired):
                             result["verification_required"] = exc.targets
+                        if isinstance(exc, PolicyDenied):
+                            from .diagnostics import diagnose_block
+                            result['diagnosis'] = diagnose_block(self, agent, decision.action, decision.arguments, exc)
                         self.emit("POLICY_BLOCKED" if isinstance(exc, PolicyDenied) else "ACTION_REJECTED", result, agent)
                     agent.last_result = result
                     # Keep exact arguments only for the most recent call so adapters

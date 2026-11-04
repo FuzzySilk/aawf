@@ -44,7 +44,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    Typed ordinary-artifact publication and host-derived author labels are now
    implemented, with role guidance and free recovery/privacy controls.
    Optional candidate self-checks and review-readiness contracts are now implemented
-   and locally validated. Next: bounded end-to-end live validation of useful peer
+   and locally validated. Completed-submission provenance gates, capability-aware
+   action choices and host coordination diagnoses are also implemented and locally
+   tested. Next: context efficiency and bounded live validation of useful peer
    contributions and synthesis with the new checks enabled.
    Restricted programming/research workspace visibility and successful live swarm
    validation remain open.
@@ -402,6 +404,18 @@ belongs in this track and is not blocked by the comparison prerequisite.
   reviewer overreach and self-attribution errors with free controls first.
   Candidate-check implementation is complete (dated milestone below). This broader
   item stays open for reviewer-overreach/attribution controls and live validation.
+- [x] **November 4, 2026 — Synthesis readiness and coordination diagnostics:**
+  opt-in contracts check completed worker submissions and exact evidence lineage
+  before lead review/completion. Host facts distinguish running workers from
+  stopped/paused dependencies and missing references. Misleading titles and model
+  coverage claims cannot bypass the gate. Unavailable tools/spawning/role actions
+  are omitted from provider choices; independent review reports need own evidence.
+  Blocked-action diagnoses and readable historical summaries distinguish policy,
+  readiness, budget admission and prevented wait cycles without another model call
+  or automatic restarts. Original contracts and saved-run settings remain intact.
+  Validation: 79 focused checks pass; full suite 497 passed and 16 skipped (513 total).
+  [Behavior and limitations](candidate-checks.md). Live effectiveness and broader
+  semantic review reliability remain open.
 - [x] **November 4, 2026 — First live S1 trial assessed (not passed):** direct
   worker exchange occurred, but invalid worker plans and unsupported attribution
   did not establish successful peer use. Both reviewers rejected their candidates;
