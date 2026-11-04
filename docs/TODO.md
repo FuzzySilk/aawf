@@ -165,8 +165,10 @@ approved continuation completed both review and host acceptance, as recorded abo
 The new team trial passed functional checks but exposed test-coverage loss during
 integration. The local preservation guard and subsequent clean live team baseline
 are complete. C1 configuration and C2 admission/concurrency are implemented;
-V3 direct-peer teams are implemented. C3 strategies, C5 presets, restricted
-C4 shared-tool isolation and real-model swarm validation remain open.
+V3 direct-peer teams, C3 strategies and C5 presets are implemented. A bounded
+peer-use control now supplies independent plan checks and delivery/read/citation
+evidence, with free scripted and false-positive tests. See [the swarm trial](swarm-release-trial.md).
+Restricted C4 shared-tool isolation and real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all

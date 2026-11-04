@@ -487,6 +487,7 @@ execution. Use a fresh controller per task and a single writer per database.
 - `aawf/communication.py`: [V3 peer routing, message limits and result visibility](docs/communication-policies.md); restricted policies currently require artifact-only runs.
 - `aawf/exploration.py`: [V4 intentional same-problem exploration](docs/intentional-exploration.md), declared approaches and audited attempt coverage.
 - `aawf/presets.py`: [CLI/GUI team presets](docs/team-presets.md), free configuration previews and artifacts-only experiments.
+- `examples/swarm_schedule.py`: [bounded peer-collaboration trial](docs/swarm-release-trial.md), free preflight and separate final-plan/peer-use assessments.
 - `aawf/scheduling.py`: [V2 role capacity and concurrent solver execution](docs/execution-admission.md), with cancellation and continuation checks.
 - [Versioned team configuration](docs/organization.md): C1 contract, compatibility and planned swarm settings. Inspect the example without API calls using `python -m aawf organization-check examples/organization-team-v1.json`.
 - `aawf/runtime.py`: scheduling, action dispatch, coordination, completion gates

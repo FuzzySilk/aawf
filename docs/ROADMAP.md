@@ -383,6 +383,13 @@ belongs in this track and is not blocked by the comparison prerequisite.
   solver to another and trace its incorporation into saved work, a changed approach
   or a diagnostic test. Do not count greetings, message volume or self-reported
   usefulness alone as success. Preserve disagreement and evidence references.
+- [x] **November 4, 2026 — S1 trial preparation:** added an artifact-only two-worker
+  release-planning control with deterministic final-plan checks, recorded peer
+  delivery/read/citation lineage, separate correctness/collaboration outcomes and
+  an explicit paid cap. Free scripted controller and false-positive controls pass.
+  Full offline suite: 456 tests, 440 passed and 16 opt-in skips; no API calls.
+  Live semantic assessment remains pending; S1 above stays open.
+  [Runner, interpretation and limits](swarm-release-trial.md).
 - [ ] **S2 — Reproducible experiment manifests:** record goal/inputs, work strategy,
   requested and realized population, topology, model/reasoning settings, tools,
   budgets, verification/synthesis policy and acceptance criteria. Preserve these
