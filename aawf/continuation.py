@@ -72,6 +72,8 @@ def load_checkpoint(store, task_id):
 def restore_controller(controller, state, budget, *, python_sandbox=None, note=''):
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
+    if state['task']['context'].get('candidate_contract') != controller.task.context.get('candidate_contract'):
+        raise ValueError('Continuation requires the same candidate-check contract and implementation; old runs cannot acquire a new contract')
     if bool(state['task']['context'].get('artifact_only')) != bool(controller.task.context.get('artifact_only')):
         raise ValueError('Continuation cannot change artifacts-only execution')
     from .store import canonical

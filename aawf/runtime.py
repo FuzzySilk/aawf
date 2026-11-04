@@ -65,7 +65,8 @@ class Controller:
     def __init__(self, task: Task, provider: Provider, store: Store | str | Path,
                  tools: Registry | None = None, approval: Callable | None = None,
                  acceptance: Callable | None = None, context_provider: Callable | None = None,
-                 review_gate: Callable | None = None, verification_gate: Callable | None = None):
+                 review_gate: Callable | None = None, verification_gate: Callable | None = None,
+                 candidate_contract=None):
         self.task = copy.deepcopy(task)
         self.provider = provider
         self.store = store if isinstance(store, Store) else Store(store)
@@ -106,6 +107,8 @@ class Controller:
         self.exploration = ExplorationPolicy(self)
         from .waiting import PeerWaits
         self.peer_waits = PeerWaits(self)
+        from .candidate_checks import CandidateChecks
+        self.candidate_checks = CandidateChecks(self, candidate_contract)
 
     def request_pause(self):
         if self.final or self._pause_requested:
@@ -247,6 +250,8 @@ class Controller:
                            "remaining_agent_turns": self.task.budget.max_steps_per_agent - agent.turns_used,
                            "remaining_seconds": max(0, self.task.budget.max_wall_time - (time.monotonic() - self.started))},
                 "tools": self.tools.describe(agent.tools)}
+        if self.candidate_checks.contract:
+            context['candidate_checks'] = self.candidate_checks.context(agent)
         if agent.id == self.root_id and self.task.require_verification:
             own = [a for a in artifacts if a['author'] == agent.id]
             context['finalization'] = {
@@ -611,6 +616,7 @@ class Controller:
         if not isinstance(args, dict) or len(canonical(args).encode()) > 100_000:
             raise ValueError("Action arguments must be an object under 100 KB")
         handlers = {"publish_artifact": self._publish, "spawn_agent": self._spawn,
+                    "check_candidate": self.candidate_checks.check,
                     "request_verification": self._verify, "verification_report": self._report,
                     "read_workspace": self._read, "query_agents": self._query,
                     "read_message": self._read_message, "read_context": self._read_context,
@@ -731,6 +737,7 @@ class Controller:
         self.communication.require_artifact(agent, artifact)
         if self.communication.restricted and agent.id != self.root_id:
             raise PolicyDenied('Restricted topology reviews are requested by the lead after it can inspect the candidate')
+        self.candidate_checks.require(agent, [artifact_id])
         if self.review_gate:
             allowed = self.review_gate(agent, artifact)
             if allowed is not True:
@@ -916,6 +923,7 @@ class Controller:
         if agent.id != self.root_id:
             self.exploration.check_completion(agent, artifact_ids, unresolved)
         if agent.id == self.root_id:
+            self.candidate_checks.require(agent, artifact_ids)
             self._completion_preflight(agent, artifact_ids, unresolved)
             if self.acceptance:
                 accepted = self.acceptance(self.task, [self._artifact(id_) for id_ in artifact_ids])
@@ -924,6 +932,9 @@ class Controller:
                 if accepted is not True:
                     raise PolicyDenied("Host acceptance check failed" + (": " + accepted if isinstance(accepted, str) else ""))
             self.final = {"summary": summary, "artifacts": artifact_ids, "unresolved": unresolved, "confidence": confidence}
+        if agent.id != self.root_id and self.candidate_checks.contract and self.candidate_checks.contract.worker_submission_required:
+            candidates = [ref for ref in artifact_ids if self._artifact(ref)['type'] == self.candidate_checks.contract.deliverable_type]
+            self.candidate_checks.require(agent, candidates)
         if self.file_ownership:
             self.file_ownership.complete(agent, artifact_ids, summary)
         agent.status = "completed"

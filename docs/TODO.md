@@ -190,9 +190,13 @@ abort also reproduced on the unchanged baseline is tracked separately in section
 Typed ordinary-artifact publication now supplies required fields and explicit
 text/JSON content format. Host-derived author labels and exploration guidance
 support correct attribution; host permissions and domain validation remain intact.
-See [artifact publication](artifact-publication.md). Next is bounded end-to-end
-validation of useful peer contributions and synthesis; live effectiveness is open.
-The final full suite exercised 492 tests: 476 passed and 16 skipped.
+See [artifact publication](artifact-publication.md). Optional host candidate checks
+and review-readiness gates now reject invalid plans before verifier creation.
+They preserve independent review, legacy behavior and contract-bound continuation.
+A scripted two-worker repair control passes final acceptance with no external calls.
+See [candidate checks](candidate-checks.md). Next is bounded live validation of
+useful peer contributions and synthesis; real-model effectiveness is open.
+The latest full suite exercised 504 tests: 488 passed and 16 skipped.
 Restricted C4 shared-tool isolation and successful real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and

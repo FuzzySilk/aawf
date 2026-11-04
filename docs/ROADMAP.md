@@ -43,7 +43,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    final-selection guidance preserves exact-artifact approval boundaries.
    Typed ordinary-artifact publication and host-derived author labels are now
    implemented, with role guidance and free recovery/privacy controls.
-   Next: bounded end-to-end validation of useful peer contributions and synthesis.
+   Optional candidate self-checks and review-readiness contracts are now implemented
+   and locally validated. Next: bounded end-to-end live validation of useful peer
+   contributions and synthesis with the new checks enabled.
    Restricted programming/research workspace visibility and successful live swarm
    validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
@@ -392,6 +394,14 @@ belongs in this track and is not blocked by the comparison prerequisite.
   solver to another and trace its incorporation into saved work, a changed approach
   or a diagnostic test. Do not count greetings, message volume or self-reported
   usefulness alone as success. Preserve disagreement and evidence references.
+- [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
+  declare deliverable shape and bounded deterministic candidate checks, usable
+  before spending reviewer capacity. Return violations of the submitted candidate,
+  not reference answers. Preserve independent review, final acceptance and old
+  configurations. Cover inapplicable action choices, premature review requests,
+  reviewer overreach and self-attribution errors with free controls first.
+  Candidate-check implementation is complete (dated milestone below). This broader
+  item stays open for reviewer-overreach/attribution controls and live validation.
 - [x] **November 4, 2026 — First live S1 trial assessed (not passed):** direct
   worker exchange occurred, but invalid worker plans and unsupported attribution
   did not establish successful peer use. Both reviewers rejected their candidates;
@@ -404,6 +414,16 @@ belongs in this track and is not blocked by the comparison prerequisite.
   offline before spending on another live validation.
   Implementation and free controls completed November 4; successful live swarm
   validation remains the separate unchecked S1 milestone above.
+- [x] **November 4, 2026 — Optional candidate checks and review readiness:**
+  host contracts provide concrete violations without reference answers. Invalid
+  candidates and findings cannot consume final-plan review slots. Worker submission
+  checks are opt-in; independent review, final acceptance and legacy behavior remain.
+  Audited artifact/contract hashes, per-agent caches and cumulative attempt limits
+  survive continuation only with the same host checker. Readable reports separate
+  self-checks from independent approval. A free scripted two-worker repair control
+  passes review and final acceptance; real-model effectiveness remains unproven.
+  Validation: 51 focused tests pass; full suite 488 passed and 16 skipped (504 total).
+  [Interface, limits and validation](candidate-checks.md).
 - [x] **November 4, 2026 — Typed artifact publication and attribution guidance:**
   required publication fields have a dedicated strict function; content format
   is explicit and host validation remains authoritative. Visible artifact indexes,

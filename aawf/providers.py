@@ -117,7 +117,7 @@ def http_error(exc):
 ACTION_NAMES = ("publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
                 "spawn_agent", "request_verification", "verification_report", "create_claim",
                 "resolve_claim", "call_tool", "wait", "cancel_agent", "complete_agent", "report_blocker", "record_repairs",
-                "read_worker_test", "review_test_change")
+                "read_worker_test", "review_test_change", "check_candidate")
 
 # Arbitrary tool arguments/artifact JSON cannot use an open-ended object in OpenAI's
 # strict schema subset (every object requires additionalProperties=false). Encode
@@ -295,6 +295,7 @@ verification_status and verification_required are host feedback for the artifact
 you can see, not a requirement to review every intermediate artifact in the workspace.
 Actions and arguments:
 publish_artifact: type, title, content, evidence (list of artifact IDs), confidence (0..1), objective (optional)
+check_candidate: artifact_id. Available only with host candidate_checks. Checks an immutable candidate against task-specific deterministic rules; read violations, correct in a NEW artifact, and recheck. A pass is not independent review or task completion.
 publish_program: title, summary. Program lead only; host assembles metadata after saved files and full tests are ready. Returns the artifact ID for request_verification. Identical retries reuse the same artifact.
 complete_program: artifact_id, summary. Program lead only; explicitly select a current eligible artifact. All existing completion and independent review gates still apply.
 read_workspace: query (string), artifact_types (optional list); searches published artifacts ONLY, never source file contents
@@ -500,6 +501,8 @@ class OpenAIProvider:
         functions.append(artifact_function())
         general_schema = json.loads(canonical(ACTION_FORMAT['schema']))
         general_schema['properties']['action']['enum'].remove('publish_artifact')
+        if not context.get('candidate_checks'):
+            general_schema['properties']['action']['enum'].remove('check_candidate')
         if not program_lead:
             general_schema['properties']['action']['enum'] = [name for name in general_schema['properties']['action']['enum']
                 if name not in {*PROGRAM_ACTIONS, 'record_repairs'}]

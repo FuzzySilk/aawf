@@ -10,7 +10,7 @@ import hashlib
 import json
 import socket
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -20,6 +20,7 @@ from aawf.gui import validate_request
 from aawf.providers import OpenAIProvider
 from aawf.report import markdown_html
 from aawf.runtime import Controller
+from aawf.candidate_checks import CandidateContract
 from aawf.store import Store, canonical
 from aawf.trace import export_trace
 
@@ -38,21 +39,22 @@ REFERENCE = {'backup': 0, 'schema': 3, 'copy': 5, 'index': 9, 'warm': 5, 'smoke'
 DEADLINE = 15
 
 
-def violations(starts):
-    if (not isinstance(starts, dict) or set(starts) != set(JOBS)
-            or any(type(t) is not int or not 0 <= t <= DEADLINE for t in starts.values())):
+def violations(starts, jobs=None, deadline=DEADLINE):
+    jobs = JOBS if jobs is None else jobs
+    if (not isinstance(starts, dict) or set(starts) != set(jobs)
+            or any(type(t) is not int or not 0 <= t <= deadline for t in starts.values())):
         return [{'rule': 'shape'}]
     rows = []
-    for job, spec in JOBS.items():
-        if starts[job] + spec['duration'] > DEADLINE:
+    for job, spec in jobs.items():
+        if starts[job] + spec['duration'] > deadline:
             rows.append({'rule': 'deadline', 'job': job})
         for parent in spec['after']:
-            if starts[job] < starts[parent] + JOBS[parent]['duration']:
+            if starts[job] < starts[parent] + jobs[parent]['duration']:
                 rows.append({'rule': 'dependency', 'job': job, 'related_job': parent})
-    for i, job in enumerate(JOBS):
-        for other in list(JOBS)[i+1:]:
-            if (JOBS[job]['resource'] == JOBS[other]['resource'] and
-                    max(starts[job], starts[other]) < min(starts[job] + JOBS[job]['duration'], starts[other] + JOBS[other]['duration'])):
+    for i, job in enumerate(jobs):
+        for other in list(jobs)[i+1:]:
+            if (jobs[job]['resource'] == jobs[other]['resource'] and
+                    max(starts[job], starts[other]) < min(starts[job] + jobs[job]['duration'], starts[other] + jobs[other]['duration'])):
                 rows.append({'rule': 'resource', 'job': job, 'related_job': other})
     return rows
 
@@ -78,7 +80,37 @@ def finding_witness(artifact):
     return None
 
 
-def make_task(cap=1):
+def check_release_candidate(kind, content, inputs):
+    if kind == 'deployment_plan':
+        if (not isinstance(content, dict) or set(content) != {'starts', 'summary'}
+                or not isinstance(content['summary'], str) or not content['summary'].strip()):
+            return [{'rule': 'plan_shape', 'required': 'Object with starts for every job and a nonempty summary'}]
+        issues = violations(content['starts'], inputs['jobs'], inputs['deadline'])
+        return [{**issue, 'detail': ('A job starts only at or after its predecessor finishes.' if issue['rule'] == 'dependency'
+                                    else 'Start plus duration must not exceed the deadline.' if issue['rule'] == 'deadline'
+                                    else 'Half-open intervals on the same resource must not overlap.' if issue['rule'] == 'resource'
+                                    else 'Include every job exactly once with nonnegative integer start times within the deadline.')}
+                for issue in issues]
+    if (not isinstance(content, dict) or set(content) != {'rule','job','related_job','explanation'}
+            or not isinstance(content['explanation'], str) or not content['explanation'].strip()):
+        return [{'rule': 'finding_shape', 'required': 'rule, job, related_job and nonempty explanation'}]
+    for issue in violations(inputs['baseline_starts'], inputs['jobs'], inputs['deadline']):
+        if issue['rule'] == content['rule'] and ((issue.get('job'), issue.get('related_job')) == (content['job'], content['related_job'])
+                or issue['rule'] == 'resource' and (issue['job'], issue['related_job']) == (content['related_job'], content['job'])):
+            return []
+    return [{'rule': 'unsupported_baseline_violation', 'detail': 'The declared job pair and rule do not describe a baseline violation. Recheck the public starts and durations; touching endpoints are allowed.'}]
+
+
+def candidate_contract():
+    return CandidateContract('release_plan', 1, 'deployment_plan', ('deployment_plan','schedule_finding'),
+        'Check submitted job starts against durations, dependencies, resources and deadline; or check a declared baseline finding. '
+        'A finding check validates its structured rule/job pair, not every assertion in its explanation or peer-use claims.',
+        hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        {'jobs': JOBS, 'baseline_starts': BASELINE, 'deadline': DEADLINE}, check_release_candidate,
+        worker_submission_required=True, max_checks=100)
+
+
+def make_task(cap=1, candidate_checks=False):
     objective = '''Audit and repair this fictional release rehearsal plan. Both workers investigate the full problem using their declared approaches.
 All jobs are non-preemptive. Starts are nonnegative integer minutes. A job starts only after every predecessor has finished. Jobs sharing a resource cannot overlap; intervals are [start, finish), so touching endpoints are allowed. Every job must finish by minute 15.
 The starting plan in task.context.release_case is flawed. Publish correct baseline diagnoses as type schedule_finding, content exactly {"rule":"dependency" or "resource", "job":"job ID", "related_job":"job ID", "explanation":"short concrete explanation"}.
@@ -97,6 +129,9 @@ Verifier: independently check all job IDs, durations, dependencies, resource ove
                    'max_output_tokens': 4096, 'max_action_retries': 1, 'max_wall_time': 900, 'max_tool_calls': 0}}
     task = validate_request(request)[2]
     task.context['release_case'] = {'jobs': JOBS, 'baseline_starts': BASELINE, 'deadline': DEADLINE}
+    if candidate_checks:
+        task.context['candidate_contract'] = candidate_contract().descriptor()
+        task = replace(task, objective=task.objective + '\nBefore sending a finding, use check_candidate on its published ID. Publish and check your corrected deployment_plan before submitting it. Read concrete violations and repair in a new artifact; do not ask a reviewer to replace these checks. Only completed plans are review targets. A deterministic pass is not independent verification or proof of peer benefit.')
     return task
 
 
@@ -204,7 +239,7 @@ async def run(args, provider=None):
     if not args.live: return checks
     if args.max_cost is None:
         raise ValueError('--live requires an explicitly authorized --max-cost total cap')
-    task = make_task(args.max_cost)
+    task = make_task(args.max_cost, candidate_checks=True)
     directory = args.output.absolute()
     if directory.exists() and any(directory.iterdir()):
         raise ValueError('Choose a fresh output directory; no automatic rerun or overwrite')
@@ -220,7 +255,7 @@ async def run(args, provider=None):
                 'preflight': checks, 'automatic_rerun': False}
     write(directory / 'experiment.json', manifest)
     store = Store(directory / 'trace.sqlite')
-    c = Controller(task, selected, store, acceptance=host_acceptance)
+    c = Controller(task, selected, store, acceptance=host_acceptance, candidate_contract=candidate_contract())
     c.action_observer = lambda agent, action, arguments, result: record_reads(c, agent, action, arguments, result)
     try:
         job = asyncio.create_task(c.run())

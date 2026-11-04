@@ -55,6 +55,16 @@ def report_markdown(data):
             "This report presents the agents’ recorded conclusions. Verification is a review, not a guarantee. Recommendations and claimed tests are not proof that an action was executed; consult the trace and saved test evidence.",
             "## Final deliverable" if status == "completed" else "## Saved deliverable / work in progress"]
     deliverable_heading = out.pop()
+    candidate_checks = [e.get('payload', {}).get('record', {}) for e in data.get('events', [])
+                        if e.get('event_type') == 'CANDIDATE_CHECK_COMPLETED']
+    if candidate_checks:
+        out += ['## Candidate self-checks',
+                'Deterministic task checks only. A pass is not independent approval, semantic correctness or proof of peer benefit. Each result applies to its exact artifact and host contract.']
+        for check in candidate_checks:
+            out.append('**' + names.get(check.get('author'), check.get('author', 'Agent')) + '** — '
+                       + ('Passed' if check.get('passed') else 'Needs correction') + ' — ' + str(check.get('artifact_id')))
+            if check.get('violations'):
+                out.append(readable(check['violations']))
     saved_task = next((e.get('payload', {}).get('task', {}) for e in reversed(data.get('events', []))
                        if e.get('event_type') == 'TASK_RESUMED'), None)
     if saved_task is None:
