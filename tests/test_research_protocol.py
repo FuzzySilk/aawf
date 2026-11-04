@@ -76,7 +76,7 @@ class ResearchProtocolTests(unittest.TestCase):
         workflow = {'artifact_type':'research_answer','questions':[{'id':'research_1'}]}
         context = {'agent':{'role':'lead'},'research_workflow':workflow}
         functions = self.provider._payload(context,100)['tools']
-        self.assertEqual([f['name'] for f in functions],['aawf_publish_research_answer','aawf_action'])
+        self.assertEqual([f['name'] for f in functions],['aawf_publish_research_answer','aawf_publish_artifact','aawf_action'])
         def visit(spec):
             if spec['type']=='object':
                 self.assertFalse(spec['additionalProperties'])

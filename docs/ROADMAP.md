@@ -41,8 +41,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    closed-cycle prevention and stable agent names are also locally validated.
    Review waits now distinguish preliminary notes from reviewer completion;
    final-selection guidance preserves exact-artifact approval boundaries.
-   Next: stronger publication and
-   attribution guidance, with free controls before another paid trial.
+   Typed ordinary-artifact publication and host-derived author labels are now
+   implemented, with role guidance and free recovery/privacy controls.
+   Next: bounded end-to-end validation of useful peer contributions and synthesis.
    Restricted programming/research workspace visibility and successful live swarm
    validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
@@ -397,10 +398,22 @@ belongs in this track and is not blocked by the comparison prerequisite.
   a later host-valid lead draft lacked final verification and worker coverage.
   The retry paused on tokens with no accounting overrun. S1 stays open.
   [Findings, preserved evidence and next fixes](swarm-release-live-2026-11-04.md).
-- [ ] **S1 follow-up — Context and review efficiency:** focus artifact-only context,
+- [x] **S1 follow-up — Context and review efficiency implementation:** focus artifact-only context,
   clarify/reserve final-review capacity without changing old configurations, and
   strengthen publication/attribution guidance. Exercise recorded failure paths
   offline before spending on another live validation.
+  Implementation and free controls completed November 4; successful live swarm
+  validation remains the separate unchecked S1 milestone above.
+- [x] **November 4, 2026 — Typed artifact publication and attribution guidance:**
+  required publication fields have a dedicated strict function; content format
+  is explicit and host validation remains authoritative. Visible artifact indexes,
+  exploration assignments and submitted attempts carry host-derived author labels.
+  Tests cover malformed content, usage recovery, exactly one publication across
+  retries, historical calls, hidden references and misleading titles. Existing
+  program/research publication contracts and old action envelopes remain supported.
+  Improved real-model attribution and end-to-end swarm success remain unproven.
+  Validation: 86 targeted checks pass; final full suite has 476 passed and 16 skipped.
+  [Interface, validation and limitations](artifact-publication.md).
 - [x] **November 4, 2026 — Artifact context and final-review reserve implemented:**
   repeated metadata and older reads use authorized recall; current evidence and
   independent review boundaries remain intact. Opt-in V5 reserves verifier capacity

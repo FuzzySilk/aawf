@@ -26,7 +26,8 @@ class ReviewProtocolTests(unittest.TestCase):
 
     def test_schema_uses_visible_own_evidence_and_is_verifier_only(self):
         payload = self.provider._payload(self.context, 2048)
-        review, general = payload['tools']
+        review = next(t for t in payload['tools'] if t['name'] == 'aawf_verification_report')
+        general = next(t for t in payload['tools'] if t['name'] == 'aawf_action')
         self.assertEqual(review['name'], 'aawf_verification_report')
         self.assertTrue(review['strict'])
         schema = review['parameters']
@@ -40,7 +41,7 @@ class ReviewProtocolTests(unittest.TestCase):
         self.assertNotIn('verification_report', general['parameters']['properties']['action']['enum'])
         self.assertIn('verification_report', ACTION_FORMAT['schema']['properties']['action']['enum'])
         other = self.provider._payload({**self.context, 'agent': {'role': 'lead'}}, 2048)
-        self.assertEqual([t['name'] for t in other['tools']], ['aawf_action'])
+        self.assertEqual([t['name'] for t in other['tools']], ['aawf_publish_artifact', 'aawf_action'])
 
     def test_typed_report_is_accounted_and_replayed_as_history_only(self):
         decision = self.parse(self.report)

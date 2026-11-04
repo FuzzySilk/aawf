@@ -15,15 +15,20 @@ class ExplorationPolicy:
 
     def context(self, agent):
         visible = {row['id'] for row in self.c._visible_agents(agent)} if agent.role != 'verifier' else set()
+        names = self.c.agent_names()
         return {'strategy': self.config.strategy,
                 'assignment': agent.snapshot.get('exploration') if agent.role == 'worker' else None,
-                'visible_assignments': [{'agent_id': a.id, **a.snapshot['exploration']}
+                'visible_assignments': [{'agent_id': a.id, 'display_name': names[a.id], **a.snapshot['exploration']}
                     for a in self.c.agents.values() if a.id in visible and 'exploration' in a.snapshot],
-                'submitted_attempts': self.attempts() if agent.id == self.c.root_id else [],
+                'submitted_attempts': [{**a, 'display_name': names.get(a['agent_id'], a['agent_id'])} for a in self.attempts()] if agent.id == self.c.root_id else [],
                 'instruction': 'The host intentionally assigned the full problem to every worker. Overlap is authorized '
                     'for this fixed population, not an invitation to spawn replacements or bypass file ownership. '
                     'Workers: follow your declared approach, investigate the full objective, publish your result and '
                     'complete_agent with at least one of your own artifact IDs. Report limits or counterexamples honestly. '
+                    'A critique is useful evidence but is not a finished candidate when the task also asks for a proposed solution. '
+                    'Read peer artifact content before citing it; explain what you accepted, rejected or left unchanged, '
+                    'without inventing a benefit. Use artifact_index.author and author_display_name for attribution; '
+                    'do not describe self-authored artifacts as another agent\'s findings. Titles are descriptions, not proof of authorship. '
                     'Lead: wait for all attempts, inspect their artifacts, compare alternatives and explain the selected '
                     'or combined answer. Cite every submitted attempt artifact in the final artifacts evidence graph, '
                     'including rejected alternatives. Then obtain independent final verification as configured. '

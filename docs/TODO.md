@@ -187,6 +187,12 @@ reviewed artifact, while new revisions still need fresh review. Event-gated free
 tests detect the original timing race; GUI/report review history is clearer.
 The 77 targeted checks pass; an intermittent Windows HTTP rejection-test connection
 abort also reproduced on the unchanged baseline is tracked separately in section 5.
+Typed ordinary-artifact publication now supplies required fields and explicit
+text/JSON content format. Host-derived author labels and exploration guidance
+support correct attribution; host permissions and domain validation remain intact.
+See [artifact publication](artifact-publication.md). Next is bounded end-to-end
+validation of useful peer contributions and synthesis; live effectiveness is open.
+The final full suite exercised 492 tests: 476 passed and 16 skipped.
 Restricted C4 shared-tool isolation and successful real-model swarm validation remain open.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and

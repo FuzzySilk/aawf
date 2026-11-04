@@ -36,7 +36,7 @@ class ResearchToolProtocolTests(unittest.TestCase):
     def test_only_authorized_tools_advertised_and_prior_read_is_history(self):
         context={'tools':[{'name':'web_read'}]}
         tools=self.provider._payload(context,100)['tools']
-        self.assertEqual([t['name'] for t in tools],['aawf_web_read','aawf_action'])
+        self.assertEqual([t['name'] for t in tools],['aawf_web_read','aawf_publish_artifact','aawf_action'])
         spec=tools[0]['parameters']
         self.assertFalse(spec['additionalProperties'])
         self.assertEqual(spec['properties']['max_lines']['maximum'],60)

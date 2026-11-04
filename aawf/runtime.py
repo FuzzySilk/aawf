@@ -236,7 +236,8 @@ class Controller:
                 "last_result": copy.deepcopy(agent.last_result), "recent_history": copy.deepcopy(agent.history[-8:]),
                 "coordination_note": "agents, verification_status and budget describe current state. Historical wait results, messages and stop reasons may be superseded. A review's evidence artifacts are not automatically final deliverables.",
                 "agents": self._visible_agents(agent) if agent.role != "verifier" else [],
-                "artifact_index": [{k: a[k] for k in ("id", "type", "title", "author", "objective")} for a in artifacts[-50:]],
+                "artifact_index": [{**{k: a[k] for k in ("id", "type", "title", "author", "objective")},
+                                    'author_display_name': names.get(a['author'], a['author'])} for a in artifacts[-50:]],
                 # Never expose other reviewers' findings to a fresh verifier.
                 "verification_status": [self._review_status(a["id"]) for a in artifacts[-50:]] if agent.role != "verifier" else [],
                 "budget": {"remaining_tokens": self.ledger.remaining(agent.id)[0],

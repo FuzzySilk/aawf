@@ -40,15 +40,19 @@ omitted required titles, and one general action contained malformed nested JSON.
 - [x] Make final-review capacity explicit in role guidance and investigate an
   optional host-declared final-review reserve. Preserve existing configurations;
   do not silently expand verifier pools or change old run policies.
-- [ ] Improve artifact publication schemas and role-specific workflow guidance,
+- [x] Improve artifact publication schemas and role-specific workflow guidance,
   including required fields and evidence author attribution. Keep independent
   acceptance checks and reference answers outside agent instructions.
-- [ ] Run free controls for these failure paths before requesting another paid
+- [x] Run free controls for these failure paths before requesting another paid
   trial. Do not mark messaging capability as useful swarm effectiveness.
 
 These are concrete S1 follow-ups, not replacements for the existing roadmap.
 The first two implementation items were completed later on November 4;
 [implementation and limits](swarm-efficiency.md). Their live effectiveness remains
 untested. The assessed trial itself remains incomplete.
+Typed publication and author-attribution guidance were also implemented later
+that day, with free recovery/privacy controls; [interface and limits](artifact-publication.md).
+This does not convert the original failed trial into a success or establish
+improved end-to-end model behavior.
 The original run and the subsequent approved retry are preserved separately.
 No third paid attempt or budget increase was made.

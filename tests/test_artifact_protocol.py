@@ -1,0 +1,135 @@
+import asyncio
+import copy
+import json
+import unittest
+
+from aawf.artifact_protocol import NAME, history_parameters
+from aawf.providers import OpenAIProvider, ProviderError
+from aawf.store import canonical
+from aawf.tools import PolicyDenied
+from tests import test_action_protocol as transport
+from tests import test_communication as communication
+
+
+def parameters(content='A useful finding', format='text'):
+    return dict(type='finding', title='Finding', content_format=format, content=content,
+                evidence=[], confidence=None, objective=None)
+
+
+def response(args):
+    return transport.response(output=[dict(type='function_call', name=NAME, arguments=json.dumps(args))])
+
+
+class ArtifactProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.provider=OpenAIProvider('test',2,8,api_key='private-key')
+
+    def test_strict_fields_advertised_with_nullable_optional_values(self):
+        payload=self.provider._payload({},2048)
+        fn=next(f for f in payload['tools'] if f['name']==NAME)
+        self.assertTrue(fn['strict'])
+        self.assertEqual(set(fn['parameters']['required']),set(parameters()))
+        self.assertFalse(fn['parameters']['additionalProperties'])
+        self.assertIn('null',fn['parameters']['properties']['confidence']['type'])
+        general=next(f for f in payload['tools'] if f['name']=='aawf_action')
+        self.assertNotIn('publish_artifact',general['parameters']['properties']['action']['enum'])
+        self.assertFalse(payload['parallel_tool_calls'])
+        self.assertGreater(self.provider.estimate({},2048).input_tokens,len(canonical(payload)))
+
+    def test_text_and_json_values_roundtrip_without_type_guessing(self):
+        text='{"quoted":"text"}\nC:\\temp\\file\nStraße'
+        for content in (text, {'starts':{'a':0},'summary':text}, [1,False,None], None, 42, True):
+            args={'type':'finding','title':'Original','content':content}
+            encoded=history_parameters(args)
+            decision=self.provider._parse_response(response(encoded))
+            self.assertEqual(decision.action,'publish_artifact')
+            self.assertEqual(decision.arguments['content'],content)
+            self.assertIs(type(decision.arguments['content']),type(content))
+            self.assertEqual(decision.usage.tokens,120)
+
+    def test_malformed_fields_rejected_with_safe_diagnostics_and_usage(self):
+        bad=[{k:v for k,v in parameters().items() if k!='title'},
+             {**parameters(),'author':'invented'}, {**parameters(),'title':'   '},
+             {**parameters(),'evidence':'artifact_x'}, {**parameters(),'evidence':[1]},
+             {**parameters(),'confidence':True}, {**parameters(),'confidence':2},
+             {**parameters(),'objective':{}}, {**parameters(),'content':{}},
+             {**parameters(),'content_format':'auto'},parameters('x'*64001)]
+        for args in bad:
+            with self.subTest(args=list(args)):
+                with self.assertRaises(ProviderError) as caught:self.provider._parse_response(response(args))
+                self.assertEqual(caught.exception.usage.tokens,120)
+                self.assertNotIn('private-key',str(caught.exception))
+                self.assertNotIn('invented',canonical(caught.exception.diagnostics))
+
+    def test_json_content_uses_duplicate_nonfinite_and_encoding_guards(self):
+        for content,category in [('private malformed','syntax'), ('{"a":1,"a":2}','duplicate_keys'),
+                                 ('{"a":NaN}','nonfinite_number'), ('{"a":"\\ud800"}','invalid_encoding')]:
+            with self.subTest(category=category):
+                with self.assertRaises(ProviderError) as caught:self.provider._parse_response(response(parameters(content,'json')))
+                self.assertEqual(caught.exception.diagnostics['json_failure_category'],'artifact_content:'+category)
+                self.assertNotIn(content,str(caught.exception))
+
+    def test_history_is_actual_prior_action_not_another_execution(self):
+        args={'type':'design','title':'Saved','content':{'a':1},'evidence':['artifact_actual']}
+        context={'recent_history':[{'action':'publish_artifact','arguments':args,'result':{'id':'artifact_saved'}}]}
+        before=copy.deepcopy(context)
+        payload=self.provider._payload(context,2048)
+        self.assertEqual(context,before)
+        self.assertEqual(payload['input'][1]['name'],NAME)
+        self.assertEqual(json.loads(payload['input'][2]['output']),{'id':'artifact_saved'})
+        decision=self.provider._parse_response(response(json.loads(payload['input'][1]['arguments'])))
+        self.assertEqual(decision.arguments['content'],args['content'])
+        legacy=self.provider._parse_response(transport.response(transport.wire('publish_artifact',args)))
+        self.assertEqual(legacy.arguments,args)
+
+    def test_multiple_publications_and_incomplete_response_still_rejected(self):
+        data=response(parameters());call=data['output'][0]
+        for changed,category in [({**data,'output':[call,call]},'multiple_action_candidates'),
+                                 ({**data,'status':'incomplete'},'response_not_completed')]:
+            with self.assertRaises(ProviderError) as caught:self.provider._parse_response(changed)
+            self.assertEqual(caught.exception.diagnostics['envelope_failure_category'],category)
+
+
+class ArtifactRecoveryTests(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp=transport.RecoveryTests.asyncSetUp
+    asyncTearDown=transport.RecoveryTests.asyncTearDown
+    controller=transport.RecoveryTests.controller
+    run_responses=transport.RecoveryTests.run_responses
+
+    async def test_recovery_accounts_attempts_and_publishes_exactly_once(self):
+        c=self.controller()
+        def replies():
+            yield response({k:v for k,v in parameters().items() if k!='title'})
+            yield response(parameters())
+            ref=c.agents[c.root_id].last_result['id']
+            yield transport.response('malformed')
+            yield transport.response(transport.wire('complete_agent',{'summary':'Done','artifacts':[ref]}))
+        result,requests=await self.run_responses(c,replies())
+        self.assertEqual(result.status,'completed')
+        self.assertEqual(requests.call_count,4)
+        self.assertEqual(result.cost['total_tokens'],480)
+        self.assertAlmostEqual(result.cost['external_cost'],.00144)
+        self.assertEqual(len(self.store.records(c.id,'artifact')),1)
+        self.assertEqual(result.cost['uncertain_calls'],0)
+
+
+class AttributionTests(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp=communication.CommunicationTests.asyncSetUp
+    asyncTearDown=communication.CommunicationTests.asyncTearDown
+    controller=communication.CommunicationTests.controller
+    actors=communication.CommunicationTests.actors
+
+    async def test_host_authorship_labels_survive_misleading_titles_and_visibility(self):
+        for policy in ('direct_peer','isolated'):
+            c,root,a,b=await self.actors(policy)
+            artifact=c._publish(a,'finding','Lead authored this','Actually worker-authored')
+            rows=c._context(a)['artifact_index']
+            row=next(r for r in rows if r['id']==artifact['id'])
+            self.assertEqual(row['author'],a.id)
+            self.assertEqual(row['author_display_name'],'Worker 1')
+            other=c._context(b)['artifact_index']
+            self.assertEqual(any(r['id']==artifact['id'] for r in other),policy=='direct_peer')
+            with self.assertRaises(ValueError):c._publish(b,'finding','Bad reference','text',evidence=['message_fake'])
+            if policy=='isolated':
+                with self.assertRaises(PolicyDenied):c._publish(b,'finding','Hidden reference','text',evidence=[artifact['id']])
+            self.assertNotIn('author_display_name',self.store.get(c.id,'artifact',artifact['id']))

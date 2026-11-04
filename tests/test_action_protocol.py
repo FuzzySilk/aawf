@@ -59,11 +59,11 @@ class ProtocolTests(unittest.TestCase):
 
     def test_only_advertised_file_functions_are_in_request_and_cost_estimate(self):
         payload = self.provider._payload({'tools':[{'name':'read_file'}]}, 100)
-        self.assertEqual([f['name'] for f in payload['tools']], ['aawf_read_file', 'aawf_action'])
+        self.assertEqual([f['name'] for f in payload['tools']], ['aawf_read_file', 'aawf_publish_artifact', 'aawf_action'])
         payload = self.provider._payload({'tools':[]}, 100)
-        self.assertEqual([f['name'] for f in payload['tools']], ['aawf_action'])
+        self.assertEqual([f['name'] for f in payload['tools']], ['aawf_publish_artifact', 'aawf_action'])
         payload = self.provider._payload({'tools':[{'name':'write_file'}]}, 100)
-        self.assertEqual([f['name'] for f in payload['tools']], ['aawf_write_file', 'aawf_action'])
+        self.assertEqual([f['name'] for f in payload['tools']], ['aawf_write_file', 'aawf_publish_artifact', 'aawf_action'])
         self.assertFalse(payload['parallel_tool_calls'])
         self.assertTrue(payload['tools'][0]['strict'])
         self.assertFalse(payload['tools'][0]['parameters']['additionalProperties'])

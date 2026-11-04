@@ -140,6 +140,14 @@ DIRECT_FUNCTIONS = {
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
 
 PROTOCOL = """You operate one agent inside AAWF. Perform exactly ONE action per turn.
+Use aawf_publish_artifact for ordinary findings, designs and worker candidates.
+Supply the required type, title, content_format, content, evidence, confidence and
+objective fields. Use null for unspecified confidence/objective and [] for no
+evidence. Use content_format=text for plain prose or json for structured task data;
+in json mode content is one JSON value, not a whole action envelope. The host assigns
+the artifact ID and author. Evidence contains artifact IDs, never message IDs.
+Read the actual source artifact before attributing a finding or decision to its
+author. Citing an artifact alone does not prove you used it or improved the answer.
 For the integrated Python program, use aawf_publish_program(title, summary) when
 advertised. The host supplies actual filenames, source hash and test-event evidence;
 do not reconstruct these yourself. Publication does NOT request review or complete
@@ -488,7 +496,10 @@ class OpenAIProvider:
                               'parameters': review_schema(context)})
         from .research_protocol import advertised as research_functions
         functions.extend(research_functions(context))
+        from .artifact_protocol import NAME as ARTIFACT_FUNCTION, function as artifact_function, history_parameters
+        functions.append(artifact_function())
         general_schema = json.loads(canonical(ACTION_FORMAT['schema']))
+        general_schema['properties']['action']['enum'].remove('publish_artifact')
         if not program_lead:
             general_schema['properties']['action']['enum'] = [name for name in general_schema['properties']['action']['enum']
                 if name not in {*PROGRAM_ACTIONS, 'record_repairs'}]
@@ -501,7 +512,7 @@ class OpenAIProvider:
             general_schema['properties']['action']['enum'].remove('review_test_change')
         if not (program_lead or (verifier and workflow.get('mode') == 'python_program')):
             general_schema['properties']['action']['enum'].remove('read_worker_test')
-        functions.append({"type": "function", "name": "aawf_action", "description": "Perform other AAWF actions: publish artifacts, delegate or complete. Use dedicated functions when advertised.",
+        functions.append({"type": "function", "name": "aawf_action", "description": "Perform other AAWF actions: delegate, message, wait or complete. Use dedicated functions when advertised.",
                           "strict": True, "parameters": general_schema})
         payload.update(tools=functions, parallel_tool_calls=False, tool_choice="required")
         history = context.get("recent_history") or []
@@ -516,6 +527,8 @@ class OpenAIProvider:
                 name, parameters = research_function, {'title':arguments['title'], **arguments['content']}
             elif action == 'verification_report' and verifier:
                 name, parameters = 'aawf_verification_report', arguments
+            elif action == 'publish_artifact' and history_parameters(arguments) is not None:
+                name, parameters = ARTIFACT_FUNCTION, history_parameters(arguments)
             elif action == 'record_repairs' and program_lead:
                 name, parameters = 'aawf_record_repairs', arguments
             elif action in PROGRAM_ACTIONS and program_lead:
@@ -652,12 +665,13 @@ class OpenAIProvider:
         if diag["unexpected_content_count"]:
             reject("unexpected_content")
         from .research_protocol import FUNCTIONS as RESEARCH_FUNCTIONS, COMPLETE, publication, completion
+        from .artifact_protocol import NAME as ARTIFACT_FUNCTION, publication as artifact_publication
         from .research_tools_protocol import NAMES as RESEARCH_TOOLS, arguments as research_tool_arguments
         if functions:
             if len(functions) != 1 or texts:
                 reject("multiple_action_candidates")
             call = functions[0]
-            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", "aawf_record_repairs", COMPLETE, *RESEARCH_FUNCTIONS, *RESEARCH_TOOLS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
+            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", "aawf_record_repairs", ARTIFACT_FUNCTION, COMPLETE, *RESEARCH_FUNCTIONS, *RESEARCH_TOOLS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
                     or not isinstance(call.get("arguments"), str)):
                 reject("invalid_file_function")
             diag['native_function_name'] = call['name']  # Allowlisted name only; never arguments.
@@ -710,7 +724,14 @@ class OpenAIProvider:
             if any(not isinstance(v, str) for v in parameters.values()):
                 reject('file_function_argument_type')
 
-        if functions and functions[0]['name'] in RESEARCH_TOOLS:
+        if functions and functions[0]['name'] == ARTIFACT_FUNCTION:
+            parameters = decode(texts[0], 'function_arguments')
+            try:
+                args = artifact_publication(parameters, decode)
+            except ValueError as exc:
+                reject(str(exc))
+            action = {'action': 'publish_artifact'}
+        elif functions and functions[0]['name'] in RESEARCH_TOOLS:
             parameters = decode(texts[0], 'function_arguments')
             try:
                 args = research_tool_arguments(functions[0]['name'].removeprefix('aawf_'), parameters)

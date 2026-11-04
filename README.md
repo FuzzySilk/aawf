@@ -490,6 +490,7 @@ execution. Use a fresh controller per task and a single writer per database.
 - `examples/swarm_schedule.py`: [bounded peer-collaboration trial](docs/swarm-release-trial.md), free preflight and separate final-plan/peer-use assessments.
 - `aawf/context.py` and `aawf/scheduling.py`: [artifact-only context reduction and optional final-review reserve](docs/swarm-efficiency.md).
 - `aawf/waiting.py` and `aawf/identity.py`: [event-driven peer waits, cycle prevention and stable agent labels](docs/peer-waits-and-identity.md).
+- `aawf/artifact_protocol.py`: [typed artifact publication and author attribution](docs/artifact-publication.md).
 - `aawf/scheduling.py`: [V2 role capacity and concurrent solver execution](docs/execution-admission.md), with cancellation and continuation checks.
 - [Versioned team configuration](docs/organization.md): C1 contract, compatibility and planned swarm settings. Inspect the example without API calls using `python -m aawf organization-check examples/organization-team-v1.json`.
 - `aawf/runtime.py`: scheduling, action dispatch, coordination, completion gates
