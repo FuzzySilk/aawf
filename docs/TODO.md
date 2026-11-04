@@ -45,6 +45,14 @@ calls were made for this change. Live effectiveness remains open; the original
 trial assessment is unchanged. See [the guard and limits](worker-regressions.md) and
 [the outcome](log-report-team.md#fresh-trial-outcome--november-3-2026).
 
+Subsequent November 3 guarded trial: strict worker retention, independent review,
+host behavior, README commands and both preserved suites independently run by
+lead/verifier all passed. Cost $0.52724325 / 46 calls under the approved $1 cap,
+with no host source edit or automatic rerun. This completes the finite team
+baseline; next is C1, versioned independent organization settings. Broad
+reliability, live failed-suite recovery and typed repair coverage remain open.
+See [the assessment](worker-regressions-live-2026-11-03.md).
+
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
 dashboard and source export, disposable Python execution, independent review,
@@ -111,8 +119,8 @@ accepted repair notes and reached favorable fresh-review evidence, but paused at
 reservation headroom before the formal verdict and final completion. A later
 approved continuation completed both review and host acceptance, as recorded above.
 The new team trial passed functional checks but exposed test-coverage loss during
-integration. The local preservation guard is complete; next validate its live
-behavior in one bounded trial before configurable organization work.
+integration. The local preservation guard and subsequent clean live team baseline
+are complete; next implement C1 configuration before direct-peer swarm execution.
 See [host acceptance](host-acceptance.md),
 [the coding trial](log-report-team.md) and
 [the consolidated roadmap](ROADMAP.md) for all

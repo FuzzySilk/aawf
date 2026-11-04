@@ -176,5 +176,16 @@ The subsequent [worker regression guard](worker-regressions.md) now preserves
 eligible tested worker suites and reruns them against integrated source. Offline
 and real Docker controls pass, including the demonstrated coverage-loss failure.
 This does not change the original trial's failed strict retention result or prove
-that real agents will consistently preserve coverage; a bounded live validation
-remains next.
+that real agents will consistently preserve coverage.
+
+## Guarded trial outcome — November 3, 2026
+
+A subsequent fresh guarded trial passed strict contribution retention, host
+acceptance and independent review. Both workers' source/tests survived unchanged;
+lead and verifier each passed both preserved suites on final source. Separate
+Docker assessment passed 11 generated tests, host behavior and README commands.
+Cost was $0.52724325 across 46 calls under an explicitly approved $1 cap, with no
+uncertain usage, overrun, paid retry or host source edit. This completes the finite
+team baseline; configurable organization is next. Broad reliability and live
+failed-suite recovery remain unproven. See the
+[complete assessment and limitations](worker-regressions-live-2026-11-03.md).

@@ -51,8 +51,11 @@ review, all existing completion gates and any host acceptance checks still apply
 - A real Docker control passed: rewritten tests missed an injected numeric-input
   coercion bug, preserved worker tests caught it, and a false passed review was
   blocked. Repairing production code allowed fresh review and completion.
-- **No API credit was spent on this implementation or these checks.** A fresh
-  real-model trial has not yet measured how well agents use the new feedback.
+- **No API credit was spent on implementation or those local checks.** A subsequent
+  [live two-worker trial](worker-regressions-live-2026-11-03.md) passed at $0.52724325:
+  both original suites ran independently for lead and verifier, and all worker
+  files survived unchanged. Live failed-suite recovery and explicit test-expectation
+  decisions remain untested; this clean trial does not establish those paths.
 
 This protects eligible recorded test cases, not arbitrary semantic correctness.
 Capture currently requires one successful suite selection covering all owned

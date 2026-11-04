@@ -20,15 +20,14 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
 
 ## What comes next
 
-1. **Minimal reliable baseline:** the saved repair completed independent review
-   and host acceptance. The fresh two-worker program also passed functional checks,
-   but integration rewrote one worker test file and lost regression coverage.
-   Original tested worker suites are now preserved and independently rerun locally.
-   Next validate this guard in one bounded live team trial before moving to
-   configurable organization; strict team acceptance remains open.
-   Typed repair submission still needs direct live coverage; this continuation
-   reused existing accepted notes. Earlier trials remain evidence, including failures.
-2. **Configurable organization:** separate work strategy, population, concurrency,
+1. **Minimal reliable baseline achieved:** the saved repair completed independent
+   review and host acceptance. A subsequent fresh two-worker trial passed strict
+   contribution retention, independent behavior/README checks and both original
+   worker suites separately executed by the lead and verifier. Cost $0.52724325
+   under the approved $1 cap. Earlier failures remain recorded. Broader reliability,
+   typed repair submission and failing-preserved-suite recovery still need live
+   coverage, but do not block this finite baseline.
+2. **Configurable organization — next implementation:** start C1; separate work strategy, population, concurrency,
    topology and verification. Support a fixed-size peer-communicating team without
    changing legacy fixed-mode behavior (section 1A).
 3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
@@ -109,6 +108,13 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
 
 ## 1. Reliable coordination and completion — immediate priority
 
+- [x] **November 3, 2026 — Live team and preserved-suite baseline passed:** one
+  fresh fixed-team run completed with both workers' source/tests retained exactly.
+  Both preserved suites passed independently for lead and verifier on final source;
+  11 generated tests, host behavior checks and README commands passed separately.
+  Cost $0.52724325 / 46 calls, no uncertain charges or overrun, no host source edits.
+  This completes the finite team baseline, not broad reliability or swarm validation.
+  [Evidence and untested paths](worker-regressions-live-2026-11-03.md).
 - [x] **November 3, 2026 — Worker regression preservation implemented:** eligible
   tested handoffs retain immutable original suites; producer and verifier rerun
   them against integrated source in Docker. Failing suites require repair or an
@@ -159,10 +165,11 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   monetary review headroom is currently advisory.
 - [ ] Strengthen worker completion evidence: actual deliverables and meaningful tests,
   rather than plausible handoff claims or file existence alone.
-  **Next local step:** preserve or rerun original tested worker regression suites
-  against integrated source; surface lost coverage before final review when the lead
-  edits/replaces tests. Keep intentional contract changes reviewable. The November 3
-  mutation demonstrates a real gap, not merely different file hashes.
+  **Completed targeted step, November 3:** preserve and rerun eligible original
+  worker suites against integrated source, with explicit independent decisions for
+  invalid test expectations. Local failure/repair controls and one clean live team
+  trial pass. Semantic test quality and broader coverage remain open; the earlier
+  coverage-loss mutation remains recorded.
 - [ ] Measure context reduction and reasoning settings across varied tasks, including
   the cost of additional reads. Demonstrate useful progress per dollar.
 - [ ] Retest the corrected single-agent programming path with a real model; the
