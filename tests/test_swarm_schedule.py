@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from aawf import Decision, Usage
 from examples import swarm_schedule as trial
@@ -153,6 +154,18 @@ class PeerProvider(IdleProvider):
 
 
 class RunnerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_network_denial_stops_before_provider_and_run_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / 'never_started'
+            args = SimpleNamespace(live=True, max_cost=1, output=directory)
+            with patch.object(trial, 'openai_settings', return_value={}), \
+                    patch.object(trial.socket, 'create_connection', side_effect=PermissionError('blocked')), \
+                    patch.object(trial, 'OpenAIProvider') as provider:
+                with self.assertRaisesRegex(ValueError, 'no model requests'):
+                    await trial.run(args)
+                provider.assert_not_called()
+                self.assertFalse(directory.exists())
+
     async def test_real_controller_records_peer_chain_and_reconciles_synthetic_usage(self):
         with tempfile.TemporaryDirectory() as tmp:
             args = SimpleNamespace(live=True, max_cost=1, output=Path(tmp))

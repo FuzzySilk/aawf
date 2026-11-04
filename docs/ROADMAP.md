@@ -390,6 +390,11 @@ belongs in this track and is not blocked by the comparison prerequisite.
   Full offline suite: 456 tests, 440 passed and 16 opt-in skips; no API calls.
   Live semantic assessment remains pending; S1 above stays open.
   [Runner, interpretation and limits](swarm-release-trial.md).
+- [x] **November 4, 2026 — Live-start connection guard:** the first swarm attempt
+  encountered restricted socket permissions before any model returned an action.
+  Original uncertain accounting and trace are retained. The example now checks
+  reachability before creating agents; seven focused tests pass. This is a local
+  launch correction, not successful live collaboration. S1 remains open.
 - [ ] **S2 — Reproducible experiment manifests:** record goal/inputs, work strategy,
   requested and realized population, topology, model/reasoning settings, tools,
   budgets, verification/synthesis policy and acceptance criteria. Preserve these

@@ -34,6 +34,9 @@ python examples/swarm_schedule.py --live --max-cost 1 --output runs/swarm_releas
 
 The runner requires an explicit cap and refuses a nonempty output directory.
 It never starts a second paid run or increases the cap automatically. Ordinary
+live startup checks socket reachability without sending an API request, credentials
+or task data, before creating agents. This catches local connection restrictions;
+it cannot guarantee later API success. Ordinary
 budget reservations may pause the run before the numerical cap is reached.
 There is no continuation command in this example yet; saved artifacts, audit
 events and the controller checkpoint remain available. A future continuation

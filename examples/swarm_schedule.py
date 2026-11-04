@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import socket
 import sys
 from dataclasses import asdict
 from decimal import Decimal
@@ -184,6 +185,19 @@ def preflight():
     return {'passed': True, 'valid_reference': True, 'rejected_cases': list(cases), 'api_calls': 0}
 
 
+def connection_preflight():
+    """Check local socket permission/reachability before creating paid agents.
+
+    No API request, credentials or task data are sent. This is not a guarantee
+    that later HTTPS/API requests succeed; their accounting remains unchanged.
+    """
+    try:
+        with socket.create_connection(('api.openai.com', 443), timeout=5):
+            pass
+    except OSError:
+        raise ValueError('API connection preflight failed. Check network permissions before starting agents; no model requests were made.') from None
+
+
 async def run(args, provider=None):
     checks = preflight()
     print(json.dumps({'preflight': checks}), flush=True)
@@ -195,6 +209,8 @@ async def run(args, provider=None):
     if directory.exists() and any(directory.iterdir()):
         raise ValueError('Choose a fresh output directory; no automatic rerun or overwrite')
     settings = openai_settings(args) if provider is None else None
+    if provider is None:
+        await asyncio.to_thread(connection_preflight)
     selected = provider or OpenAIProvider(**settings)
     directory.mkdir(parents=True, exist_ok=True)
     manifest = {'version': 1, 'task': asdict(task), 'model': {k: v for k, v in (settings or {}).items() if k != 'api_key'},
