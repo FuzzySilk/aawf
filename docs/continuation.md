@@ -126,3 +126,7 @@ V4 exploration also preserves each worker's full objective and declared approach
 Completed attempt submissions remain in the audit store; completed workers do not
 run again. Changing approaches or strategy requires a new run. Restoration rejects
 missing, duplicate or inconsistent exploration assignments.
+
+Preset selections resolve to a saved organization and remain unchanged on resume.
+Explicit artifacts-only execution is also immutable: enabling Python or other
+shared tools requires a new run. Existing runs retain their original capabilities.

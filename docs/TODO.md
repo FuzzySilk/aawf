@@ -1,6 +1,6 @@
 # AAWF roadmap
 
-Updated November 3, 2026. AAWF is a reusable harness for individual agents,
+Updated November 4, 2026. AAWF is a reusable harness for individual agents,
 coordinated teams and communicating swarms, with controlled experiments to learn
 which collaboration strategies improve useful work. After a finite reliable
 baseline, configurable organization and small peer-communicating swarms move
@@ -87,7 +87,15 @@ collaborative exploration uses bounded peer/coordinator policies. Worker submiss
 final evidence coverage, typed program/research provenance and clean continuation
 are audited. Thirteen new offline controls pass without API calls. C3 implementation
 is complete; live effectiveness, adaptive exploration and workspace isolation remain
-open. Next: C5 usable CLI/GUI presets. See [intentional exploration](intentional-exploration.md).
+open. See [intentional exploration](intentional-exploration.md).
+
+November 4 preset follow-up: Solo, Coordinated Team, Collaborative Swarm and
+Controlled Experiment now share CLI/GUI resolution and host validation. CLI previews
+are free, GUI controls expose approaches/assignments and capacity, and explicit
+artifacts-only execution permits restricted experiments without shared tools.
+Continuation retains saved policies. Fourteen new controls and browser form/report
+validation pass without API calls. C5 is complete; next is a bounded live swarm task
+with independent assessment of useful peer exchange. See [team presets](team-presets.md).
 
 Implemented: bounded collaboration, peer messaging, audited file ownership and
 handoffs, shared artifacts, permissions, accounting, pause/continuation, local
@@ -121,7 +129,7 @@ exact duplicate native outputs are transmitted once while preserving all account
 A live continuation completed source repair, independent review and typed final
 delivery. Separate inspection still found a citation defect in a compound claim
 that the reviewer approved. This is a completed workflow with a remaining quality
-failure, not proof of general reliability. The offline suite covers 436 tests
+failure, not proof of general reliability. The offline suite covers 450 tests
 (16 opt-in skips in the latest run; the worker-regression Docker control passed
 separately).
 Claim-local reviewer evidence and reusable synthetic citation controls are now

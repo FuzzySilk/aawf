@@ -1,0 +1,119 @@
+# Choosing a team preset
+
+Implemented November 4, 2026. The dashboard and `aawf run` now offer the same
+host-owned presets. Existing behavior remains the default when no preset is chosen.
+Presets resolve to the versioned organization contract before execution; they do
+not override budgets, permissions, review results or saved-run policies.
+
+| Preset | Work arrangement | Communication and review |
+| --- | --- | --- |
+| Solo | One solver, no workers | Independent verification explicitly disabled |
+| Coordinated Team | Fixed workers with separate assignments | Existing lead relays; shared files are not isolated; required independent final review |
+| Collaborative Swarm | Fixed workers tackling the full goal with different declared approaches | Direct peer exchange; required independent final review |
+| Controlled Experiment | Choose decomposition, independent attempts or collaborative exploration | Choose a compatible communication policy; required independent final review |
+
+Controlled Experiment starts **one run** under selected conditions. It is not an
+automatic multi-run comparison or a claim that the conditions improve quality.
+Independent attempts require isolated communication. Collaborative exploration
+allows direct peers or explicit lead handoffs. Both isolated and lead-only
+experimental policies require **artifacts-only execution** at present.
+
+## In the dashboard
+
+Start the dashboard normally:
+
+```text
+python -m aawf gui
+```
+
+If it was already running during an update, restart the process and refresh the
+page. Select **How should the agents work?** below the budget fields.
+
+- Solo clearly states that there is no independent review.
+- Coordinated Team uses **Worker assignments**, one per line, in Advanced settings.
+- Collaborative Swarm uses **Worker approaches**, one per line; every worker gets
+  the full objective. Two approaches are supplied initially and can be edited.
+- Controlled Experiment also exposes strategy and communication choices.
+- Set **Concurrent solvers** and **Verifier slots** for team presets. The form shows
+  the required lifetime slot count. It does not change the dollar budget or agent
+  allowance automatically. The backend rejects insufficient capacity before
+  loading the provider or starting work.
+
+Team defaults reserve one lead, two workers and two lifetime verifier slots: five
+slots total. A run may use only one reviewer; the other slot permits a fresh review
+if needed. Concurrency defaults to two solver turns, including the lead but excluding
+verifiers. Adding a third approach requires six lifetime slots with that reviewer pool.
+
+For programming, workers retain disjoint file ownership and the existing optional
+per-worker file assignment controls. Overlapping work objectives do not permit
+overlapping writes. Independent final review remains read-only.
+
+**Artifacts only** grants no file, Python or web tools. Results are published as
+artifacts and readable reports. Clear Python build, project import, file assignment
+and web settings before selecting it; incompatible settings are rejected, not
+silently discarded. The controller enforces this boundary as well as the form.
+Restricted programming/research workspace isolation remains C4 work.
+
+## Command line
+
+Preview the resolved configuration without credentials, model calls, Docker checks
+or a new run directory:
+
+```text
+python -m aawf run "Compare alternative designs for a small task tracker" --preset collaborative_swarm --max-cost 1 --preview
+```
+
+Remove `--preview` to start the configured provider. Normal live runs use API credit.
+Examples below are previews so they can be inspected safely:
+
+```text
+python -m aawf run "Draft a short project plan" --preset solo --max-cost 0.50 --preview
+
+python -m aawf run "Design a small CSV summarizer" --preset coordinated_team --worker "Design parsing and validation" --worker "Design summaries and output" --max-cost 1 --preview
+
+python -m aawf run "Review a proposed queue design" --preset collaborative_swarm --approach "Construct a minimal design" --approach "Look for failure cases and alternatives" --solver-limit 2 --verifier-slots 2 --max-cost 1 --preview
+
+python -m aawf run "Compare ways to organize a small volunteer project" --preset controlled_experiment --artifact-only --strategy independent_attempts --communication isolated --max-cost 1 --preview
+```
+
+For fixed-team Python builds, `--worker-files` accepts one JSON array per worker.
+In PowerShell, for example: `--worker-files '["parser.py", "test_parser.py"]'
+--worker-files '["summary.py", "test_summary.py"]'`. This also requires
+`--python-sandbox`. An empty array makes that worker investigation-only.
+
+Explicit contradictions are errors: for example `--single` with a swarm preset,
+worker assignments with an exploration strategy, or team-specific overrides with
+Solo. Omitting the preset preserves the existing adaptive behavior; `--single`
+continues to work. The scripted demo keeps its own settings.
+
+## Saved runs and reports
+
+The resolved organization is saved, and the report includes the selected preset
+and artifacts-only capability scope. Continuation retains the saved organization,
+approaches and capabilities. The new-run form cannot change a paused run's preset.
+Artifacts-only runs cannot be upgraded to shared tools during continuation; start
+a new run for that change. Completed workers and their results are reused.
+
+The dashboard request API accepts `preset`, a `team` settings object and the
+boolean `artifact_only`. `team` may contain `max_active_solvers` and `verifier_slots`
+for teams, `approaches` for exploration, and `strategy`/`communication` for controlled
+experiments. Do not combine `preset` with an explicit `organization`; the latter
+remains available for host-selected advanced declarations. Artifacts-only requests
+can now use restricted V3/V4 policies through both CLI and dashboard.
+
+## Validation
+
+Fourteen new tests cover preset resolution, unchanged legacy behavior, strict review
+selection, capacity/conflict rejection, keyless CLI previews, an actual CLI run with
+a scripted provider, dashboard execution, capability boundaries and continuation.
+The browser control rejected an undersized swarm and completed an isolated experiment
+through the real form and readable report using a deterministic local provider.
+
+**Real API spending: $0.** Synthetic usage/cost entries in test reports exercise
+accounting; they are not paid model calls. No new Docker trial was required for this
+configuration/UI change. Real-model swarm collaboration and semantic review quality
+remain unvalidated by these controls.
+
+Full regression suite: **450 tests: 434 passed, 16 opt-in skips**. JavaScript syntax
+validation passed. The browser control used a separate local test server, with no
+credentials loaded and no access to the user's live run history.

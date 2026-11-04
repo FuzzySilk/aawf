@@ -111,6 +111,7 @@ this configuration-only change.
 C2's [capacity and concurrency portion](execution-admission.md) is implemented.
 C3's [fixed same-problem exploration](intentional-exploration.md) is implemented in V4; C4 enforces topology
 across all result-bearing channels; C5 adds usable presets and GUI controls.
-C2's communicating-population implementation is complete through V3. C5 and
-C4's restricted shared-tool workspace visibility remain open. Broader languages, research tools, providers, recovery,
+C2's communicating-population implementation is complete through V3.
+C5's [CLI/GUI presets](team-presets.md) were implemented November 4, 2026.
+C4's restricted shared-tool workspace visibility remains open. Broader languages, research tools, providers, recovery,
 modularization and other earlier roadmap commitments are retained.

@@ -93,9 +93,9 @@ task = Task(
 ```
 
 The dashboard's JSON request API accepts V3 direct-peer settings. Restricted policies
-currently require the artifact-only embedding API because dashboard runs grant
-shared file tools. Dedicated GUI presets and `aawf run` configuration switches
-remain C5 work. Direct peer mode requires `peer_messaging=True`; V3 requires
+initially required the artifact-only embedding API. The November 4
+[CLI/GUI presets](team-presets.md) add explicit artifacts-only execution for restricted
+policies in both entry points. Direct peer mode requires `peer_messaging=True`; V3 requires
 `shared_workspace=True`, then applies its own artifact visibility rules.
 
 V1/V2 and omitted organization settings are not upgraded. Their fixed-mode peer
@@ -125,4 +125,4 @@ behavior. A paid model trial remains separate and requires a chosen cap.
 Restricted topology with programming/research tools still needs per-agent
 workspace/source visibility and is rejected today. C4 therefore remains open for
 that extension. The subsequent [V4 exploration implementation](intentional-exploration.md)
-adds fixed same-problem strategies using these policies. C5 presets/UI remain open.
+adds fixed same-problem strategies using these policies. C5 presets/UI followed on November 4.

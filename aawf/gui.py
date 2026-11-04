@@ -60,7 +60,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization"}:
+    if not isinstance(data, dict) or set(data) - {"request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -69,11 +69,16 @@ def validate_request(data):
     if kind not in ("live", "demo"):
         raise ValueError("Choose a live run or the scripted demo")
     if kind == "demo":
-        if data.get('organization') is not None:
+        if data.get('organization') is not None or data.get('preset') is not None or data.get('team') or data.get('artifact_only'):
             raise RunSettingsError('Scripted demo uses its own fixed settings; organization is for live run requests')
         if data.get('project_files'):
             raise ProjectInputError('Project inputs require a Python build run, not the scripted demo.')
         return request_id, kind, None, None
+    from .presets import expand_request, validate_artifact_only
+    try:
+        data = expand_request(data)
+    except ValueError as exc:
+        raise RunSettingsError(str(exc)) from None
     goal = data.get("objective")
     if not isinstance(goal, str) or not goal.strip() or len(goal) > 16000:
         raise ValueError("Enter a goal of 1 to 16000 characters")
@@ -91,8 +96,12 @@ def validate_request(data):
         raise ValueError("A dashboard limit is too large; use the CLI for larger workloads")
     from .organization import Organization
     organization = Organization.from_dict(data['organization']) if data.get('organization') is not None else None
-    if organization and organization.version >= 3 and organization.communication != 'direct_peer':
-        raise RunSettingsError('Restricted communication currently requires the artifact-only embedding API; dashboard runs expose shared file tools')
+    if organization and organization.version >= 3 and organization.communication != 'direct_peer' and not data.get('artifact_only'):
+        raise RunSettingsError('Restricted communication requires artifact-only execution. Select Artifacts only and clear Python, file import and web settings before starting.')
+    if organization and organization.version >= 2:
+        required_slots = organization.coordinator_slots + organization.worker_slots + organization.verifier_slots
+        if required_slots > budget.max_agents:
+            raise RunSettingsError(f'This team requires {required_slots} lifetime budget slots: one lead, {organization.worker_slots} workers and {organization.verifier_slots} verifiers. Current allowance: {budget.max_agents}. Increase Agent slots or reduce the team.')
     mode = data.get("mode", organization.population if organization else "adaptive")
     if mode not in ("adaptive", "single", "fixed"):
         raise ValueError("Choose adaptive, fixed-team or single-agent mode")
@@ -120,6 +129,10 @@ def validate_request(data):
     if required_files and not python_sandbox:
         raise ValueError("Required output files require Python build mode")
     context = {"python_sandbox": python_sandbox, "required_files": required_files, 'python_profile': profile}
+    if 'artifact_only' in data:
+        context['artifact_only'] = data['artifact_only']
+    if data.get('preset'):
+        context['execution_preset'] = {'version': 1, 'name': data['preset']}
     from .acceptance_profiles import contract as acceptance_contract
     selected = acceptance_contract(data.get('acceptance_profile'), python_sandbox)
     if selected:
@@ -141,10 +154,14 @@ def validate_request(data):
         groups = [validate_required_files(group) for group in assignments]
         validate_required_files([path for group in groups for path in group])
         context['fixed_file_assignments'] = groups
-    task = Task(goal.strip(), tuple(x.strip() for x in acceptance), budget=budget,
-                context=context,
-                features=Features(mode=mode, verification=mode != "single"), require_verification=mode != "single",
-                fixed_subtasks=tuple(s.strip() for s in subtasks), organization=organization)
+    try:
+        validate_artifact_only(context)
+        task = Task(goal.strip(), tuple(x.strip() for x in acceptance), budget=budget,
+                    context=context,
+                    features=Features(mode=mode, verification=mode != "single"), require_verification=mode != "single",
+                    fixed_subtasks=tuple(s.strip() for s in subtasks), organization=organization)
+    except ValueError as exc:
+        raise RunSettingsError(str(exc)) from None
     return request_id, kind, task, effort
 
 
@@ -293,6 +310,7 @@ class Dashboard:
                            'acceptance': state['task']['acceptance_criteria'],
                            'mode': state['task']['features']['mode'],
                            'organization': state['task'].get('organization'),
+                           'artifact_only': state['task']['context'].get('artifact_only', False),
                            'fixed_subtasks': state['task'].get('fixed_subtasks', []),
                            'fixed_file_assignments': state['task']['context'].get('fixed_file_assignments'),
                            'required_files': state['task']['context'].get('required_files', []),
@@ -320,7 +338,7 @@ class Dashboard:
                     settings = {**settings, 'reasoning_effort': effort}
                 image_id = None
                 workspace = FileWorkspace(run.directory / 'files')
-                capabilities = workspace.tools()
+                capabilities = [] if task.context.get('artifact_only') else workspace.tools()
                 if task.context.get('python_sandbox'):
                     sandbox = self._sandbox(task, state['task']['context'].get('execution_environment'))
                     image_id = sandbox['image_id']
@@ -364,7 +382,7 @@ class Dashboard:
             else:
                 provider = self.live_factory(**settings)
                 workspace = FileWorkspace(run.directory / "files")
-                capabilities = workspace.tools()
+                capabilities = [] if task.context.get('artifact_only') else workspace.tools()
                 if run.sandbox_image:
                     capabilities += DockerPython(workspace, run.sandbox_image, task.context['execution_environment']).tools()
                 registry = Registry(capabilities)

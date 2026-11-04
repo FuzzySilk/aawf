@@ -72,6 +72,8 @@ def load_checkpoint(store, task_id):
 def restore_controller(controller, state, budget, *, python_sandbox=None, note=''):
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
+    if bool(state['task']['context'].get('artifact_only')) != bool(controller.task.context.get('artifact_only')):
+        raise ValueError('Continuation cannot change artifacts-only execution')
     from .store import canonical
     if canonical(state['task'].get('organization')) != canonical(asdict(controller.task.organization) if controller.task.organization else None):
         raise ValueError('Continuation requires the same saved organization; start a new run to change it')

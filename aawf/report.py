@@ -55,6 +55,12 @@ def report_markdown(data):
         saved_task = next((e.get('payload', {}) for e in data.get('events', [])
                            if e.get('event_type') == 'TASK_STARTED'), {})
     organization = saved_task.get('organization')
+    preset = saved_task.get('context', {}).get('execution_preset')
+    if preset:
+        from .presets import LABELS
+        out.append('**Selected preset:** ' + LABELS.get(preset.get('name'), 'Custom') + '.')
+    if saved_task.get('context', {}).get('artifact_only'):
+        out.append('**Capabilities:** artifacts only; no file, Python or web tools.')
     if organization:
         out += ['## Team configuration', readable(organization),
                 'Host-owned versioned settings. Workers exclude lead/verifiers; null concurrency retains legacy scheduling within hard budgets. '

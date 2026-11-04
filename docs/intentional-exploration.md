@@ -77,9 +77,9 @@ and permitted tools. Do not provide `fixed_subtasks`: V4 uses the full objective
 and its approaches. Optional `fixed_file_assignments` has one list per worker;
 program mode still validates disjoint paths and ownership.
 
-The dashboard JSON request API accepts collaborative direct-peer V4 settings.
-Restricted policies require the artifact-only embedding API. Dedicated CLI/GUI
-presets remain C5 work; there is no new mode selector in the GUI yet.
+The November 4 [CLI/GUI presets](team-presets.md) expose collaborative V4 settings
+and restricted experiments with explicit artifacts-only execution. The embedding
+API remains available for host-selected configuration.
 
 ## Continuation, reports and compatibility
 
@@ -111,6 +111,6 @@ token/cost entries exercise accounting and are not actual API spending.
 **API spending for this implementation: $0.** No live model or Docker trial was
 run. These tests establish the execution path and boundaries, not actual model
 diversity, swarm effectiveness or reliable synthesis on arbitrary tasks. A capped
-live trial remains separate work after the usable presets.
+live trial remains separate work; usable presets followed on November 4.
 
 Full regression suite: **436 tests: 420 passed, 16 opt-in skips**.

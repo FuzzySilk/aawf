@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated November 3, 2026. This consolidates the open work in the detailed TODO,
+Updated November 4, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -33,7 +33,9 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    and locally tested. V3 now enables bounded direct-peer fixed teams; C4 restricted
    policies work for artifact-only runs and reject shared tools. V4 adds C3 fixed
    same-problem exploration with declared approaches and audited attempt coverage.
-   Next: C5 usable presets. Restricted
+   C5 CLI/GUI presets and artifacts-only experiment entry points are now implemented.
+   Next: one bounded live swarm task with independent assessment of actual peer use.
+   Restricted
    programming/research workspace visibility and live swarm validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
 3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
@@ -248,12 +250,21 @@ from persuasive solver messages; solver-to-solver critique is a different role.
   conflict resolution. Full suite 423 tests (407 passed, 16 opt-in skips),
   no API calls. C4 remains open for restricted programming/research profiles.
   [Scope, controls and remaining work](communication-policies.md).
-- [ ] **C5 — Usable presets and compatibility:** add clear CLI/GUI presets for Solo,
+- [x] **C5 — Usable presets and compatibility (November 4, 2026):** add clear CLI/GUI presets for Solo,
   Coordinated Team, Collaborative Swarm and Controlled Experiment over the same
   underlying configuration. Preserve legacy single/fixed/adaptive behavior and
   defaults, including historical fixed-mode peer restrictions on saved runs.
   Keep strict verification as an identifiable existing profile; any more flexible
   review policy is explicit, host-authorized and versioned under section 8.
+  Shared preset resolution, free CLI previews, GUI approaches/assignments and
+  capacity summaries are implemented. Controlled experiments support an explicit
+  artifacts-only capability boundary; incompatible tool settings fail before work.
+  Clean continuation retains saved policies and completed worker results. Fourteen
+  new local tests and a browser form/report control pass without API spending.
+  Full suite: 450 tests (434 passed, 16 opt-in skips).
+  Coordinated Team retains legacy lead-relay semantics with shared files; strict
+  experimental lead-only/isolation conditions require artifacts-only execution.
+  [Usage, controls and limits](team-presets.md).
 
 Current implementation allows explicit V3 fixed-team peer messaging and V4 fixed
 same-problem exploration; legacy fixed mode still disallows peer messaging.

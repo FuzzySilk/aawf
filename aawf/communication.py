@@ -15,7 +15,9 @@ class CommunicationPolicy:
         return self.config and self.config.communication != 'direct_peer'
 
     def validate_host(self):
-        if self.restricted and (self.c.tools.names() or self.c.context_provider or self.c.program_delivery):
+        from .presets import validate_artifact_only
+        validate_artifact_only(self.c.task.context)
+        if (self.restricted or self.c.task.context.get('artifact_only')) and (self.c.tools.names() or self.c.context_provider or self.c.program_delivery):
             raise ValueError('Restricted communication requires artifact-only execution with no shared tools or custom context provider; separate workspace visibility is not implemented')
 
     def message_allowed(self, sender, recipient):

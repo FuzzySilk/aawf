@@ -11,15 +11,41 @@ let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion =
 let pendingResume = null, sandboxReady = false;
 let pythonProfiles = [];
 const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
+preferenceIds.push('team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only');
 function savePreferences() {
   try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
 }
 function capabilityNote() {
-  $('capability-note').textContent = ($('python-sandbox').checked ? 'Python build mode · isolated tests + independent review' : 'File tools · cannot execute tests') +
+  $('capability-note').textContent = $('artifact-only').checked ? 'Artifacts only · no file, Python or web tools' : ($('python-sandbox').checked ? 'Python build mode · isolated tests' + (effectiveMode() === 'single' ? ' · no independent review' : ' + independent review') : 'File tools · cannot execute tests') +
     ($('web-urls').value.trim() || $('web-search').checked ? ' · read-only web research' : '');
   $('file-assignment-options').hidden = !$('python-sandbox').checked;
 }
-function workerObjectives() { return $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean); }
+function effectiveMode() { return $('team-preset').value ? ($('team-preset').value === 'solo' ? 'single' : 'fixed') : $('mode').value; }
+function explorationPreset() { return $('team-preset').value === 'collaborative_swarm' || ($('team-preset').value === 'controlled_experiment' && $('experiment-strategy').value !== 'decomposition'); }
+function workerObjectives() { return $(explorationPreset() ? 'team-approaches' : 'fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean); }
+function syncTeam() {
+  const preset = $('team-preset').value, exploration = explorationPreset();
+  $('mode').disabled = !!preset;
+  $('mode').hidden = !!preset;
+  $('mode-label').hidden = !!preset;
+  $('team-options').hidden = !preset || preset === 'solo';
+  $('experiment-options').hidden = preset !== 'controlled_experiment';
+  $('approach-options').hidden = !exploration;
+  for (const id of ['solver-limit', 'verifier-slots']) $(id).disabled = !preset || preset === 'solo';
+  $('fixed-team-fields').hidden = effectiveMode() !== 'fixed';
+  for (const id of ['subtasks-label', 'fixed-subtasks', 'fixed-count-note']) $(id).hidden = exploration;
+  const workers = effectiveMode() === 'fixed' ? workerObjectives().length : 0;
+  const reviewers = preset === 'solo' ? 0 : Number($('verifier-slots').value);
+  const descriptions = {
+    solo: 'One solver. Independent verification is disabled explicitly.',
+    coordinated_team: 'Workers have separate assignments and use lead relays. Shared files are not isolated. Strict independent final review.',
+    collaborative_swarm: 'Workers explore the full goal and can exchange findings directly. Strict independent final review.',
+    controlled_experiment: 'One run under the selected conditions, not an automatic comparison. Independent attempts require isolated communication. Restricted communication requires artifacts only.'
+  };
+  const needed = preset === 'solo' ? 1 : 1 + workers + reviewers;
+  $('team-note').textContent = preset ? descriptions[preset] + ` Requires ${needed} lifetime slots (${workers} workers, ${reviewers} verifiers, one lead). Current allowance: ${$('max-agents').value}. Budget stays unchanged.` :
+    'Preserves the existing execution mode below. Choose a preset to configure a team explicitly.';
+}
 function syncFileAssignments() {
   let saved = [];
   try { saved = JSON.parse($('fixed-files-json').value); } catch (_) {}
@@ -51,7 +77,7 @@ try {
   }
 } catch (_) {}
 capabilityNote();
-$('fixed-team-fields').hidden = $('mode').value !== 'fixed';
+syncTeam();
 syncFileAssignments();
 const welcome = $('content-panel').cloneNode(true);
 const labels = {
@@ -75,6 +101,8 @@ const labels = {
   SPAWN_DECISION: 'Delegation evaluated', DUPLICATE_PREVENTED: 'Existing work reused',
   BUDGET_EXHAUSTED: 'Budget boundary reached', BROADCAST_NO_RECIPIENTS: 'Broadcast had no recipients'
 };
+Object.assign(labels, {EXPLORATION_ASSIGNED: 'Exploration approach assigned', EXPLORATION_ATTEMPT_COMPLETED: 'Exploration result submitted',
+  SOLVER_SLOT_WAIT: 'Waiting for solver capacity', NOTIFICATION_SUPPRESSED: 'Notification withheld by communication policy'});
 function el(tag, value, className) {
   const node = document.createElement(tag);
   if (value !== undefined) node.textContent = value;
@@ -217,7 +245,7 @@ function render() {
   $('elapsed').textContent = clock(m.elapsed);
   $('elapsed-detail').textContent = m.requests_in_flight ? `${m.requests_in_flight} model request${m.requests_in_flight === 1 ? '' : 's'} in flight` : `${m.tool_calls} tool calls`;
   $('audit').textContent = current.integrity === true ? 'Audit chain intact · Verification reviews evidence; it does not guarantee correctness.' : current.integrity === false ? 'Audit integrity check failed.' : 'Recording actions in the audit log · Refreshes every second';
-  $('run-directory').textContent = human(current.execution_mode) + ' · ' + (current.task_context?.python_sandbox ? 'Python build mode' : 'File tools') + (current.task_context?.web_research ? ' + web research' : '') + ' · Saved locally: ' + current.directory;
+  $('run-directory').textContent = human(current.task_context?.execution_preset?.name || current.execution_mode) + ' · ' + (current.task_context?.artifact_only ? 'Artifacts only' : current.task_context?.python_sandbox ? 'Python build mode' : 'File tools') + (current.task_context?.web_research ? ' + web research' : '') + ' · Saved locally: ' + current.directory;
   $('notice').hidden = !(current.error || m.uncertain_calls || current.kind === 'demo' || ['cancelled','paused'].includes(current.state));
   $('notice').textContent = current.error || (m.uncertain_calls ? `${m.uncertain_calls} request(s) had unknown usage. Their full reservations were charged conservatively.` :
     current.kind === 'demo' ? 'SCRIPTED DEMO · This illustrates coordination with a deterministic provider. No API calls or charges.' :
@@ -395,11 +423,16 @@ function artifactCard(artifact) {
 function settings() {
   const numeric = id => Number($(id).value);
   syncFileAssignments();
-  const fileSettings = $('mode').value === 'fixed' && $('python-sandbox').checked && $('explicit-files').checked
+  const preset = $('team-preset').value;
+  const team = preset && preset !== 'solo' ? {max_active_solvers: numeric('solver-limit'), verifier_slots: numeric('verifier-slots')} : {};
+  if (explorationPreset()) team.approaches = workerObjectives();
+  if (preset === 'controlled_experiment') Object.assign(team, {strategy: $('experiment-strategy').value, communication: $('experiment-communication').value});
+  const teamSettings = preset ? {preset, team} : {mode: $('mode').value};
+  const fileSettings = effectiveMode() === 'fixed' && $('python-sandbox').checked && $('explicit-files').checked
     ? {fixed_file_assignments: JSON.parse($('fixed-files-json').value).map(row => row.files.split('\n').map(s => s.trim()).filter(Boolean))} : {};
   return {kind: 'live', objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
-    mode: $('mode').value, fixed_subtasks: $('mode').value === 'fixed' ? $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean) : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
+    ...teamSettings, artifact_only: $('artifact-only').checked, fixed_subtasks: effectiveMode() === 'fixed' && !explorationPreset() ? workerObjectives() : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
     required_files: $('required-files').value.split('\n').map(s => s.trim()).filter(Boolean),
     python_profile: $('python-sandbox').checked ? $('python-profile').value : 'stdlib',
     acceptance_profile: $('python-sandbox').checked ? $('acceptance-profile').value : 'none',
@@ -440,7 +473,7 @@ function setTab(next) {
   if (current) render(); else $('content-panel').replaceChildren(...[...welcome.childNodes].map(n => n.cloneNode(true)));
 }
 $('goal-form').onsubmit = e => { e.preventDefault(); startRun('live'); };
-$('goal-form').addEventListener('change', () => { capabilityNote(); savePreferences(); controls(); });
+$('goal-form').addEventListener('change', () => { syncTeam(); capabilityNote(); savePreferences(); controls(); });
 $('goal-form').addEventListener('input', savePreferences);
 const resumeFields = {
   max_external_cost: ['Total budget · USD', 0, 100, .01], max_tokens: ['Total tokens', 1, 2000000, 1],
@@ -460,7 +493,7 @@ $('continue').onclick = () => {
     field.append(caption, input); $('resume-limits').append(field);
   }
   $('resume-python').checked = !!current.task_context?.python_sandbox;
-  $('resume-python').disabled = !sandboxReady || !!current.task_context?.python_sandbox;
+  $('resume-python').disabled = !sandboxReady || !!current.task_context?.python_sandbox || !!current.task_context?.artifact_only;
   $('resume-note').value = ''; $('resume-max_external_cost').focus();
 };
 $('resume-cancel').onclick = () => { $('resume-form').hidden = true; };
@@ -487,10 +520,14 @@ $('stop').onclick = async () => {
 $('refresh-history').onclick = async () => { try { await config(); await history(); error(''); } catch (e) { error(e.message); } };
 $('search').oninput = () => { renderKey = ''; render(); };
 $('clear-filter').onclick = () => { selectedAgent = null; renderKey = ''; render(); };
-$('fixed-subtasks').addEventListener('input', () => { syncFileAssignments(); savePreferences(); });
+for (const id of ['fixed-subtasks', 'team-approaches', 'max-agents', 'verifier-slots']) $(id).addEventListener('input', () => { syncTeam(); syncFileAssignments(); savePreferences(); });
+for (const id of ['team-preset', 'experiment-strategy']) $(id).addEventListener('change', () => {
+  syncTeam(); syncFileAssignments();
+  if (effectiveMode() === 'fixed') $('mode').closest('details').open = true;
+});
 $('explicit-files').addEventListener('change', syncFileAssignments);
 for (const id of ['web-urls', 'web-search']) $(id).addEventListener('input', capabilityNote);
-$('mode').onchange = () => { $('fixed-team-fields').hidden = $('mode').value !== 'fixed'; if ($('mode').value === 'single') $('max-agents').value = 1; else if (Number($('max-agents').value) < 2) $('max-agents').value = 5; };
+$('mode').onchange = () => { syncTeam(); if ($('mode').value === 'single') $('max-agents').value = 1; else if (Number($('max-agents').value) < 2) $('max-agents').value = 5; syncTeam(); };
 $('python-sandbox').onchange = () => {
   const usePreset = $('python-sandbox').checked && Number($('max-output').value) === 2048;
   if (usePreset) $('max-output').value = 8192;

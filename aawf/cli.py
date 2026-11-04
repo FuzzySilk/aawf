@@ -3,7 +3,7 @@ import asyncio
 import importlib
 import json
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from .benchmarks import ScriptedProvider, builtin_cases, load_cases
@@ -60,6 +60,56 @@ def budget_from(args):
     return Budget(max_agents=args.max_agents, max_tokens=args.max_tokens, max_external_cost=args.max_cost,
                   max_wall_time=args.timeout, max_steps_per_agent=args.max_steps, max_output_tokens=args.max_output_tokens,
                   max_action_retries=args.max_action_retries)
+
+
+def run_task(args):
+    from .presets import expand_request, validate_artifact_only
+    from .organization import Organization
+    if args.single and args.preset not in (None, 'solo'):
+        raise ValueError('--single conflicts with the chosen preset')
+    if (args.project_dir is not None or args.project_file) and (not args.python_sandbox or args.project_dir is None):
+        raise ProjectInputError('--project-dir and --project-file require --python-sandbox.')
+    team = {key: value for key, value in {
+        'approaches': args.approach or None, 'max_active_solvers': args.solver_limit,
+        'verifier_slots': args.verifier_slots, 'strategy': args.strategy, 'communication': args.communication}.items()
+        if value is not None}
+    request = {'preset': args.preset, 'team': team, 'fixed_subtasks': args.worker}
+    if args.single: request['mode'] = 'single'
+    request = expand_request(request)
+    if args.worker and not args.preset:
+        raise ValueError('--worker requires a coordinated_team or controlled_experiment preset')
+    mode = request.get('mode', 'adaptive')
+    required_files = validate_required_files(args.required_file)
+    if (required_files or args.worker_files) and not args.python_sandbox:
+        raise ValueError('--required-file and --worker-files require --python-sandbox')
+    if args.python_profile != 'stdlib' and not args.python_sandbox:
+        raise ValueError('--python-profile requires --python-sandbox')
+    web = research_policy({'seed_urls': args.web_url, 'allowed_hosts': args.web_host,
+                           'max_requests': args.web_requests, 'search': args.web_search,
+                           'max_searches': args.web_searches}) if args.web_url or args.web_host or args.web_search else None
+    context = {'python_sandbox': args.python_sandbox, 'required_files': required_files,
+               'python_profile': args.python_profile, 'web_research': web}
+    if args.artifact_only: context['artifact_only'] = True
+    if args.preset: context['execution_preset'] = {'version': 1, 'name': args.preset}
+    configure_research(context, args.research_question, args.research_requirement)
+    from .acceptance_profiles import contract as acceptance_contract
+    selected = acceptance_contract(args.acceptance_profile, args.python_sandbox)
+    if selected: context['host_acceptance'] = selected
+    if args.worker_files:
+        if mode != 'fixed': raise ValueError('--worker-files requires a fixed team')
+        groups = [validate_required_files(json.loads(value)) for value in args.worker_files]
+        validate_required_files([path for group in groups for path in group])
+        context['fixed_file_assignments'] = groups
+    validate_artifact_only(context)
+    org = Organization.from_dict(request['organization']) if request.get('organization') else None
+    if org and org.version >= 3 and org.communication != 'direct_peer' and not args.artifact_only:
+        raise ValueError('Restricted communication requires --artifact-only; shared tools are not isolated')
+    task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context=context,
+                features=Features(mode=mode, verification=mode != 'single'), require_verification=mode != 'single',
+                fixed_subtasks=tuple(args.worker), organization=org)
+    if args.worker_files and len(args.worker_files) != org.workers:
+        raise ValueError('Provide one --worker-files JSON list per worker')
+    return task
 
 
 async def execute(args):
@@ -184,6 +234,12 @@ async def execute(args):
         return 0
     input_files = None
     search_settings = None
+    selected_task = run_task(args) if args.command == 'run' else None
+    if args.command == 'run' and args.preview:
+        print(json.dumps({'task': asdict(selected_task), 'tools': 'none' if args.artifact_only else
+              'file tools plus explicitly enabled Python/web tools',
+              'note': 'Configuration preview only; no model calls, keys, Docker checks or output files. Execution readiness is checked when starting.'}, indent=2))
+        return 0
     if args.command == 'run' and args.python_profile != 'stdlib' and not args.python_sandbox:
         raise ValueError('--python-profile requires --python-sandbox')
     if args.command == 'run' and (args.project_dir is not None or args.project_file):
@@ -209,25 +265,12 @@ async def execute(args):
         else:
             if args.provider == "scripted":
                 raise ValueError("The scripted provider only runs fixtures; use demo, eval, or choose a live/custom provider")
-            required_files = validate_required_files(args.required_file)
-            if required_files and not args.python_sandbox:
-                raise ValueError("--required-file requires --python-sandbox")
-            web = research_policy({'seed_urls': args.web_url, 'allowed_hosts': args.web_host,
-                                   'max_requests': args.web_requests, 'search': args.web_search,
-                                   'max_searches': args.web_searches}) if args.web_url or args.web_host or args.web_search else None
-            task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context={"python_sandbox": args.python_sandbox, "required_files": required_files, 'python_profile': args.python_profile, 'web_research': web},
-                        features=Features(mode="single", verification=False) if args.single else Features(),
-                        require_verification=not args.single)
-            configure_research(task.context, args.research_question, args.research_requirement)
-            from .acceptance_profiles import contract as acceptance_contract
-            selected = acceptance_contract(args.acceptance_profile, args.python_sandbox)
-            if selected:
-                task.context['host_acceptance'] = selected
+            task = selected_task
             search_settings = brave_settings(args.env_file) if args.web_search else None
             configure_search(task, search_settings)
             provider = provider_factory(args)()
             workspace = FileWorkspace(args.output / "files")
-            capabilities = workspace.tools()
+            capabilities = [] if task.context.get('artifact_only') else workspace.tools()
             if args.python_sandbox:
                 state = sandbox_status(args.python_profile)
                 if not state["ready"]:
@@ -274,6 +317,17 @@ def main(argv=None):
     run.add_argument("objective")
     run.add_argument("--acceptance", action="append", default=[])
     run.add_argument("--single", action="store_true", help="Single-agent baseline; independent verification disabled")
+    from .presets import NAMES
+    run.add_argument('--preset', choices=NAMES, help='Explicit team strategy; omitted preserves legacy adaptive behavior')
+    run.add_argument('--worker', action='append', default=[], help='Decomposed worker assignment, repeat once per worker')
+    run.add_argument('--approach', action='append', default=[], help='Full-problem exploration approach, repeat once per worker; default two approaches')
+    run.add_argument('--solver-limit', type=int, help='Maximum active lead/worker turns for a team preset (default 2)')
+    run.add_argument('--verifier-slots', type=int, help='Lifetime verifier pool for a team preset (default 2)')
+    run.add_argument('--strategy', choices=['decomposition', 'independent_attempts', 'collaborative_exploration'], help='Controlled experiment strategy')
+    run.add_argument('--communication', choices=['isolated', 'coordinator_mediated', 'direct_peer'], help='Controlled experiment communication policy')
+    run.add_argument('--artifact-only', action='store_true', help='No file, Python or web tools; required for restricted experiments')
+    run.add_argument('--worker-files', action='append', default=[], help='JSON list of writable paths, repeated for each worker in Python build mode')
+    run.add_argument('--preview', action='store_true', help='Print resolved settings without credentials, model calls or creating a run')
     run.add_argument("--python-sandbox", action="store_true", help="Build a Python program with saved source, README and executed unittest checks in local Docker")
     run.add_argument('--web-url', action='append', default=[], help='Starting public HTTPS URL; enables read-only research on its exact host (repeatable)')
     run.add_argument('--web-host', action='append', default=[], help='Additional exact public host approved for research (repeatable)')
