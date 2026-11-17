@@ -3,7 +3,7 @@ import copy
 import json
 import unittest
 
-from aawf.artifact_protocol import NAME, history_parameters
+from aawf.artifact_protocol import NAME, READ_NAME, history_parameters
 from aawf.providers import OpenAIProvider, ProviderError
 from aawf.store import canonical
 from aawf.tools import PolicyDenied
@@ -133,3 +133,48 @@ class AttributionTests(unittest.IsolatedAsyncioTestCase):
             if policy=='isolated':
                 with self.assertRaises(PolicyDenied):c._publish(b,'finding','Hidden reference','text',evidence=[artifact['id']])
             self.assertNotIn('author_display_name',self.store.get(c.id,'artifact',artifact['id']))
+
+
+class ExactArtifactReadTests(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp = communication.CommunicationTests.asyncSetUp
+    asyncTearDown = communication.CommunicationTests.asyncTearDown
+    controller = communication.CommunicationTests.controller
+    actors = communication.CommunicationTests.actors
+
+    async def test_multiple_ids_are_exact_ordered_and_read_only(self):
+        c, root, a, b = await self.actors()
+        refs = [c._publish(a, 'note', str(i), 'Evidence')['id'] for i in range(23)]
+        before = len(self.store.events(c.id))
+        result = c._read_artifacts(root, [refs[-1], refs[0]])
+        self.assertEqual([r['id'] for r in result['artifacts']], [refs[-1], refs[0]])
+        self.assertEqual(result['unavailable_ids'], []); self.assertFalse(result['truncated'])
+        self.assertEqual(len(self.store.events(c.id)), before)
+        self.assertEqual(c._read(root, query=' '.join([refs[-1], refs[0]]))['artifacts'], [])
+        for ids in ([], refs, [refs[0], refs[0]], 'not-list', [None]):
+            with self.assertRaises(ValueError): c._read_artifacts(root, ids)
+
+    async def test_hidden_and_missing_ids_are_indistinguishable_and_verifier_scoped(self):
+        c, root, a, b = await self.actors('isolated')
+        secret = c._publish(a, 'note', 'Hidden', 'PRIVATE')['id']
+        own = c._publish(b, 'note', 'Own', 'Own evidence')['id']
+        result = await c.dispatch(b, 'read_artifacts', {'artifact_ids': [secret, 'artifact_missing', own]})
+        self.assertEqual([r['id'] for r in result['artifacts']], [own])
+        self.assertEqual(result['unavailable_ids'], [secret, 'artifact_missing'])
+        self.assertNotIn('PRIVATE', str(result))
+        reviewer = c._new_agent('Review', root, role='verifier', verification_target=secret)
+        result = c._read_artifacts(reviewer, [secret, own])
+        self.assertEqual([r['id'] for r in result['artifacts']], [secret])
+        self.assertEqual(result['unavailable_ids'], [own])
+
+    async def test_native_and_fallback_read_transport_validate_identically(self):
+        provider = OpenAIProvider('test', 2, 8, api_key='private')
+        args = {'artifact_ids': ['artifact_a', 'artifact_b']}
+        payload = provider._payload({}, 1000)
+        self.assertTrue(next(f for f in payload['tools'] if f['name'] == READ_NAME)['strict'])
+        for output in ([{'type':'function_call', 'name':READ_NAME, 'arguments':json.dumps(args)}],
+                       [{'type':'function_call', 'name':'aawf_action', 'arguments':json.dumps({'action':'read_artifacts','arguments_json':json.dumps(args)})}]):
+            decision = provider._parse_response(transport.response(output=output))
+            self.assertEqual(decision.action, 'read_artifacts'); self.assertEqual(decision.arguments, args)
+        for args in ({'artifact_ids': []}, {'artifact_ids': ['x', 'x']}, {'artifact_ids': 'x'}, {'artifact_ids':['x'],'query':'x'}):
+            with self.assertRaises(ProviderError):
+                provider._parse_response(transport.response(output=[{'type':'function_call','name':READ_NAME,'arguments':json.dumps(args)}]))

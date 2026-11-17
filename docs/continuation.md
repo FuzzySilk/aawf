@@ -6,7 +6,7 @@ are saved in an audited checkpoint. Token, dollar, turn or time exhaustion also
 pauses the task. Select it in Recent runs and choose **Continue run**.
 
 The form uses **total limits**, not additional credits. A task that has spent
-$0.30 and is continued with a $2 limit has $1.70 remaining. Token, tool-call,
+[amount omitted] and is continued with a [amount omitted] limit has [amount omitted] remaining. Token, tool-call,
 per-agent turn and lifetime agent counts are retained. Active time accumulates
 across segments; paused time does not count. Increasing the global token/dollar
 allowance adds that increase to existing child allowances, still bounded by the
@@ -54,11 +54,11 @@ The host does not automatically substitute an artifact or approve the review not
 See [continuation and review coordination](review-coordination.md).
 
 Enable **Build & test a Python program** if the task requires Python execution.
-The host only adds the fixed Docker execution tools, retaining all other permissions.
+The host only adds the two fixed Docker tools, retaining all other permissions.
 Source-bound review/test gates apply after this upgrade. A prior passing review
 does not bypass current final-source checks. Once enabled, the Python verification
 requirement cannot be removed during continuation. The GUI rejects the explicit
-test-execution wording for sandbox tests in file-only mode before API spending.
+test-execution wording used by the to-do task in file-only mode before API spending.
 This is a narrow configuration hint, not a general natural-language classifier.
 
 Browser preferences remember the goal, criteria and selected settings locally.
@@ -113,7 +113,10 @@ invented retroactively. See [validation and limits](repair-admission-2026-11-03.
   usage can be reconstructed exactly. Older lead-plus-verifier runs qualify;
   older worker runs with unrecorded custom child budgets are refused.
 - Scripted demo continuation is not exposed in the dashboard. The resume UI is
-  for live file/Python tasks. There is currently no CLI resume command.
+  for supported live tasks, including file/Python, research and artifact-only
+  workflows. There is no general-purpose `aawf resume` command. Specialized
+  experiment runners support explicitly bounded continuation with their own
+  matching host contracts; see below.
 - Use one dashboard writer per run directory. Multi-process and remote hosting
   require additional locking and authentication work.
 
@@ -130,3 +133,22 @@ missing, duplicate or inconsistent exploration assignments.
 Preset selections resolve to a saved organization and remain unchanged on resume.
 Explicit artifacts-only execution is also immutable: enabling Python or other
 shared tools requires a new run. Existing runs retain their original capabilities.
+
+## Specialized experiment continuation
+
+Some experiments supply custom candidate/acceptance contracts that the ordinary
+dashboard does not install. Use their matching runner rather than attempting to
+resume them as a generic task:
+
+- `examples.continue_recovery_probe`: bounded lead calls or explicit finalization
+  of the focused recovery probe; see [V9 recovery](simple-recovery.md).
+- `examples.continue_worker_trial`: finalization of a saved checked live-worker
+  draft with its unfinished assigned reviewer; see [transport and continuation](transport-and-worker-continuation.md).
+
+Both default to read-only preflight; `--live` enables paid execution within the
+explicit shared call and cumulative dollar caps. They retain original model
+settings, unlike the general GUI's use of current provider configuration. The
+worker-trial runner also preserves or explicitly overrides the saved socket
+timeout. Neither restarts completed workers, refunds uncertain usage or weakens
+the original acceptance contract. Completed examples are historical results and
+cannot be resumed again. These scripts are available from the source checkout.

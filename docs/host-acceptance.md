@@ -93,11 +93,11 @@ A free scripted setup deliberately approved a fixture with an invalid-UTF-8
 traceback; ordinary host completion checks rejected it. This is a seeded recovery
 control, not a new measured model false approval or a fresh multi-worker build.
 
-The first live lead spent $0.098631 rereading unchanged files without editing.
+The first live lead spent [amount omitted] rereading unchanged files without editing.
 The loop guard paused the run. After adding retained source reads to failed-check
 context, one explicit continuation fixed the CLI but stalled again before adding
 regression tests, updating the README or obtaining fresh independent verification.
-The two live segments used 27 API calls and $0.2274465 cumulatively under a $0.50
+The two live segments used 27 API calls and [amount omitted] cumulatively under a [amount omitted]
 cap, with no uncertain charges or overrun. The run remains paused, not completed.
 
 Separate API-free Docker assessment confirms the changed CLI passes the behavior
@@ -129,7 +129,7 @@ Inspect its report before explicitly starting paid repair:
 python examples/host_acceptance_repair.py --output runs/my-repair-control --live
 ```
 
-The trial uses your configured model/prices, low reasoning effort, and a $0.50
+The trial uses your configured model/prices, low reasoning effort, and a [amount omitted]
 cumulative API cap. No automatic paid rerun occurs. If it stops cleanly, inspect
 the reason before choosing one explicit `--live --continue-live` continuation;
 that retains the same cap, task, source and accounting. The runner refuses repeated
@@ -145,12 +145,12 @@ the README still contained the old bug note; the lead then corrected it, reran
 the suite and published a new manifest. The next request could not fit remaining
 token/cost headroom, and the controller paused cleanly.
 
-This segment cost $0.203271 across 20 calls. Cumulative usage is $0.4307175 across
-47 live calls, below the $0.50 cap, with no uncertain charges or overrun. Separate
+This segment cost [amount omitted] across 20 calls. Cumulative usage is [amount omitted] across
+47 live calls, below the [amount omitted] cap, with no uncertain charges or overrun. Separate
 Docker assessment passes all five saved tests and the behavior profile. Restoring
 the original Unicode defect in a disposable copy makes the new regression fail.
 The corrected README is saved, but fresh review of that final candidate and
-completion-time host acceptance remain pending. A $0.75 total cap was proposed
+completion-time host acceptance remain pending. A [amount omitted] total cap was proposed
 for owner approval before further execution.
 
 This establishes useful progress through an actual failed review with retained
@@ -159,7 +159,7 @@ or prove that retained reads prevent loops generally.
 
 ## Approved continuation — November 3, 2026
 
-The owner approved a $0.75 cumulative cap. The saved run continued, preserving
+The owner approved a [amount omitted] cumulative cap. The saved run continued, preserving
 earlier charges, files and review obligations. Four rejected review/repair-note
 actions exposed avoidable overhead: the lead requested review before recording
 notes and claimed changes to files unchanged since the rejected snapshot.
@@ -168,8 +168,8 @@ notes and obtained a fresh verifier.
 
 That verifier read the source, ran tests and independent checks, and published
 favorable evidence. It could not reserve its next request to submit a formal
-verdict, and the lead also paused. Total usage is $0.69636825 across 68 live calls,
-including $0.26565075 for this segment; there were no uncertain charges or overrun.
+verdict, and the lead also paused. Total usage is [amount omitted] across 68 live calls,
+including [amount omitted] for this segment; there were no uncertain charges or overrun.
 The unused balance under the cap was insufficient for the next conservative
 reservation. No further paid continuation was started.
 
@@ -185,16 +185,16 @@ autonomous reliability.
 ## Completed repair — November 3, 2026
 
 After local repair-protocol and admission-diagnostic improvements, the owner
-approved raising the saved run's cumulative cap to $1. The next continuation
+approved raising the saved run's cumulative cap to [amount omitted]. The next continuation
 made only three live calls: the lead waited, the existing independent reviewer
 submitted its formal passing report, and the lead called `complete_program`.
 The configured host-owned Log report checks then passed on the reviewed source.
 The framework recorded verified completion. No actions were rejected in this segment.
 
-This segment cost **$0.03570975**; total live usage was **$0.732078 across 71 calls
+This segment cost **[amount omitted]**; total live usage was **[amount omitted] across 71 calls
 and 914,229 tokens**, with no uncertain usage or overrun. The initial scripted
-fixture calls are not counted as live calls. The $1 cap provided reservation
-headroom; the total actual charge finished below $0.75. Reservations are not bills.
+fixture calls are not counted as live calls. The [amount omitted] cap provided reservation
+headroom; the total actual charge finished below [amount omitted]. Reservations are not bills.
 
 Separate API-free Docker assessment passed all five generated tests and the
 host behavior profile. Reintroducing the original Unicode error in a disposable

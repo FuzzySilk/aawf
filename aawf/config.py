@@ -6,7 +6,18 @@ from pathlib import Path
 from .models import positive
 
 SETTINGS = ("OPENAI_API_KEY", "AAWF_MODEL", "AAWF_INPUT_PRICE", "AAWF_OUTPUT_PRICE", "AAWF_REASONING_EFFORT",
-            "BRAVE_SEARCH_API_KEY", "AAWF_BRAVE_COST_PER_SEARCH")
+            "AAWF_REQUEST_TIMEOUT", "BRAVE_SEARCH_API_KEY", "AAWF_BRAVE_COST_PER_SEARCH")
+
+
+def request_timeout(value):
+    try:
+        if isinstance(value, bool): raise ValueError()
+        seconds = float(value)
+        positive(seconds, 'request timeout')
+        if seconds > 300: raise ValueError()
+    except (ValueError, TypeError):
+        raise ValueError('Request timeout must be a finite number above 0 and at most 300 seconds') from None
+    return seconds
 
 
 def brave_settings(env_file=None):
@@ -88,6 +99,10 @@ def openai_settings(args):
     if any(c.isspace() for c in key) or not key.isascii():
         raise ValueError("OPENAI_API_KEY must be a single ASCII value without whitespace")
     result = {"model": model.strip(), "input_price": prices[0], "output_price": prices[1], "api_key": key}
+    timeout = getattr(args, 'request_timeout', None)
+    timeout = settings.get('AAWF_REQUEST_TIMEOUT') if timeout is None else timeout
+    if timeout not in (None, ''):
+        result['timeout'] = request_timeout(timeout)
     effort = getattr(args, "reasoning_effort", None)
     effort = settings.get("AAWF_REASONING_EFFORT") if effort is None else effort
     if effort:

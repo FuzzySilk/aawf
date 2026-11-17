@@ -5,7 +5,7 @@ from .store import canonical
 
 
 CONTEXT_SECTIONS = ('task', 'agents', 'artifact_index', 'verification_status',
-                    'validation_requirements', 'host_workflow', 'research_workflow', 'recovery_state')
+                    'validation_requirements', 'host_workflow', 'research_workflow', 'recovery_state', 'work_progress', 'lead_recovery')
 
 
 def artifact_transport_context(context):
@@ -96,11 +96,11 @@ def focus_artifact_context(context):
         if action == 'publish_artifact' and isinstance(value.get('id'), str):
             reduced = artifact_reference(value)
             reduced['retrieve'] = {'action': 'read_workspace', 'arguments': {'query': value['id']}}
-        elif action == 'read_workspace' and isinstance(value.get('artifacts'), list):
+        elif action in ('read_workspace', 'read_artifacts') and isinstance(value.get('artifacts'), list):
             reduced = {**value, 'artifacts': [artifact_reference(a) for a in value['artifacts']],
                        'verification': [{k: r[k] for k in ('id', 'artifact_id', 'author', 'verdict', 'findings') if k in r}
                                         for r in value.get('verification', [])],
-                       'retrieve': 'read_workspace(query=artifact ID) for complete saved artifacts and review evidence.'}
+                       'retrieve': 'read_artifacts(artifact_ids=[...]) for complete saved artifacts; read_workspace for review metadata.'}
         elif action == 'read_context':
             sections = [k for k in value if k in CONTEXT_SECTIONS]
             if not sections:

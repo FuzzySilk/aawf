@@ -129,3 +129,18 @@ and a subsequent full suite passed. No paid model calls were made.
 
 Stronger artifact publication schemas, attribution guidance, and successful live
 validation remain open. These changes do not retrofit a failed trial into a success.
+
+## Local evidence
+
+Additional offline reconstruction of the candidate-check checkpoint compared the
+new transport with the prior source snapshot: lead request bytes fell 11.93%,
+worker requests 14.62–15.21%, and the verifier request 3.60%. These are four
+reconstructed endpoint requests, not the aggregate usage of the prior live run.
+Original audit records remain intact; no model call or continuation was made.
+Measurements.
+
+Offline reconstruction of the saved retry checkpoint reduced serialized request
+bytes by 56.88% for the lead, 39.62–40.03% for workers and 22.67–25.33% for reviewers.
+The exact current task/evidence and original audit records were checked unchanged.
+These measurements are not billed tokens, observed API savings or a paid rerun.
+Measurements.

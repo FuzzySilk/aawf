@@ -32,13 +32,13 @@ Blocked or paused runs can also export partial changes, clearly labeled by run s
 Preview an explicit list without credentials or API calls:
 
 ```powershell
-python -m aawf project-preview C:\Projects\calculator --file calc.py --file test_calc.py --file README.md
+python -m aawf project-preview [local path omitted] --file calc.py --file test_calc.py --file README.md
 ```
 
 Import those files into a new run and execute a bounded task:
 
 ```powershell
-python -m aawf run "Fix the addition bug. Preserve existing interfaces and add regression coverage." --python-sandbox --project-dir C:\Projects\calculator --project-file calc.py --project-file test_calc.py --project-file README.md --output runs/calculator_fix --max-cost 0.50 --timeout 300 --max-output-tokens 4096
+python -m aawf run "Fix the addition bug. Preserve existing interfaces and add regression coverage." --python-sandbox --project-dir [local path omitted] --project-file calc.py --project-file test_calc.py --project-file README.md --output runs/calculator_fix --max-cost 0.50 --timeout 300 --max-output-tokens 4096
 ```
 
 Use a new output directory outside the original project. The source directory must

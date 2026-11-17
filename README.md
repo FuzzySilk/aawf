@@ -1,9 +1,14 @@
 # AAWF — Adaptive Agentic Work Framework
 
-A Python 3.10+ framework for bounded, observable AI-agent collaboration.
-Start with one agent; let it delegate useful independent work, exchange findings,
-publish immutable artifacts, and request independent review. The deterministic
-controller owns permissions, budgets, task state, and completion.
+A Python 3.10+ agent harness for individual agents, coordinated teams and bounded
+swarms. Give it a goal, success criteria and limits; agents investigate, exchange
+findings, publish artifacts and request independent review. The deterministic
+controller owns permissions, budgets, task state and completion. Controlled
+single-versus-team experiments are an additional research capability.
+
+Version 0.1.0 remains under active development. This overview was checked against
+the implementation on **November 17, 2026**. The original specification describes a broader design; implemented
+capabilities and remaining work are distinguished below.
 
 **No third-party runtime dependencies.** The offline demo needs no credentials.
 Windows, macOS, and Linux are supported; this build was validated on Windows with
@@ -45,6 +50,12 @@ For real-model comparisons of single, fixed-team and adaptive programming runs,
 see the [programming evaluation runner](docs/program-evaluation.md), including
 host-owned acceptance checks, matched budgets and readable comparison reports.
 
+The main workflows available today are **Python programming and repair**, **read-only
+web research**, and **artifact-based planning/exploration**. Choose Solo, Coordinated
+Team, Collaborative Swarm or Controlled Experiment in the dashboard; leaving the
+preset unset retains adaptive delegation. See [team presets](docs/team-presets.md)
+for their communication and capability boundaries.
+
 Current priority is a reliable working harness. See the
 [October 21 coordination and progress fixes](docs/harness-reliability-2026-10-21.md)
 and [file ownership, handoffs and live validation](docs/file-ownership-2026-10-21.md)
@@ -73,8 +84,6 @@ with a complete repair as a positive control and explicit per-case spending caps
 
 ## Clone and set up
 
-Install Python 3.10 or newer and Git, then:
-
 ```text
 git clone https://github.com/FuzzySilk/aawf.git
 cd aawf
@@ -82,18 +91,12 @@ python -m aawf demo
 python -m aawf gui
 ```
 
-The scripted demo is free and requires no API key. For live agents, copy
-`.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, or
-`cp .env.example .env` on macOS/Linux), then set your own API key and review the
-model and token prices. Restart the dashboard after changing configuration.
-
-A virtual environment is optional; no third-party Python runtime packages are
-required. Install Docker Desktop with Linux containers for Python build/test mode,
-then run `docker pull python:3.12-slim` and `python -m aawf sandbox-check`.
-
-Run directories are created automatically. This repository excludes local `.env`
-files, run databases, generated programs/reports, private screenshots, archives,
-and build output. Keep your own API keys and task data out of Git.
+Install Python 3.10+ and Git first. The scripted demo is free. For live runs,
+copy `.env.example` to `.env`, supply your own key and review the model/prices.
+No separate Conda environment is required. Docker is optional for planning and
+research, and required for Python execution. Run/data directories are created
+as needed. Credentials, local run data, screenshots and generated programs are
+excluded from this source repository.
 
 ## Run it
 
@@ -129,7 +132,8 @@ Enter a goal, optional acceptance criteria (one per line), and budget, then sele
 **Start live run**. Live runs use API credits. **Try a scripted demo** is free
 and works without a key; it demonstrates coordination with a deterministic provider.
 
-In **Advanced settings → Execution mode**, choose **Fixed team** when you want a
+For the legacy execution settings, leave the preset unset and choose
+**Advanced settings → Execution mode → Fixed team** when you want a
 specific team size. Enter one worker assignment per line. Three assignments and
 five agent slots create a lead plus three workers, reserving the fifth slot for
 the final verifier. Workers are created by the host; the adaptive spawn-benefit
@@ -145,6 +149,47 @@ verification, a searchable event timeline, token/cost reservations, and final
 results. Select an agent to filter the activity. It refreshes every second and
 also opens completed CLI runs from the configured runs directory. **Download
 trace** saves an offline HTML report for the selected task.
+
+### Teams and swarms
+
+Use **How should the agents work?** to choose the arrangement:
+
+| Choice | What it does |
+| --- | --- |
+| Existing behavior | Uses the advanced execution mode; adaptive is the default and the lead decides whether to delegate |
+| Solo | One solver; no independent verifier |
+| Coordinated Team | Fixed workers with separate assignments and independent final review |
+| Collaborative Swarm | Fixed workers explore the same goal with different declared approaches and direct peer messaging |
+| Controlled Experiment | One run with an explicit strategy and compatible communication policy |
+
+Team presets default to one lead, two workers and two lifetime verifier slots:
+five slots total. Three workers with that reviewer pool need six. **Concurrent
+solvers** limits active lead/worker turns separately from lifetime slots. Agent
+names and event-driven waits make actual peers and dependencies visible; the host
+prevents closed wait cycles and enforces message/call/budget limits.
+
+For planning and exploration, **Artifacts only** grants no file, Python or web
+tools. Its optional controls include partial/unsuccessful investigation reports,
+host progress cards in the **Progress** tab, bounded lead recovery decisions and
+experimental simplified recovery actions. Every worker accounts for its work;
+it need not solve the entire goal. The lead can reuse evidence, perform a bounded
+follow-up, or pause. Final verification remains strict. These controls do not
+automatically restart workers or increase budgets.
+
+The investigation/progress/recovery options currently require artifact-only
+exploration. Isolated and lead-mediated experimental policies also require that
+scope; they do not provide isolated programming or web workspaces yet. Automatic
+candidate checking requires a host-supplied contract, not just a natural-language
+goal. See [presets](docs/team-presets.md), [investigation outcomes](docs/investigation-outcomes.md)
+and [simplified recovery](docs/simple-recovery.md).
+
+A free configuration preview (no credentials or API calls):
+
+```powershell
+python -m aawf run "Explore designs for a small task tracker" --preset collaborative_swarm --artifact-only --simple-recovery --preview
+```
+
+### Watch, save and continue
 
 Choose **Report** for a readable final summary, the finished deliverable, every
 agent's assignment and reported outcome, full worker artifacts, verification
@@ -220,10 +265,13 @@ python -m aawf run "Create a command-line unit converter with tests and a README
 
 The image is inspected locally and pinned by its immutable ID for each task.
 Execution has no network, package installation, host mounts, or API credentials.
-This first version supports **Python standard-library programs**, not arbitrary
-languages or desktop applications. Runtime-created files are discarded between
+Execution supports **Python standard-library programs** and explicitly prepared
+[dependency profiles](docs/python-dependencies.md), currently also PyYAML. Agents
+cannot install arbitrary packages. They can write desktop GUI source, but the
+sandbox cannot display windows; GUI behavior needs manual checking. Other language
+runtimes are not built in. Runtime-created files are discarded between
 calls; agents must save deliverable source using `write_file`. Build mode requires
-real saved files and passing tests on their exact source hash. Adaptive mode also
+real saved files and passing tests on their exact source hash. Team modes also
 requires a fresh verifier to execute tests against that same snapshot. Review is
 still a quality check, not a proof that the program is bug-free.
 See [setup, boundaries and validation](docs/python-sandbox.md).
@@ -320,6 +368,12 @@ counts against `--max-steps`. Recovery never executes an incomplete action or
 automatically replays a previously dispatched action. Refusals, unknown usage,
 HTTP errors and transport failures are not automatically retried.
 
+Optional `--request-timeout 90` (or `AAWF_REQUEST_TIMEOUT=90` in `.env`) sets the
+OpenAI socket timeout; the default is 30 seconds and the maximum is 300. This is
+separate from the run's wall-time limit. Transport diagnostics expose safe failure
+categories and timing; unknown usage remains charged and is not automatically
+retried. See [transport diagnostics and saved trial continuation](docs/transport-and-worker-continuation.md).
+
 Optional `--reasoning-effort low` (or `AAWF_REASONING_EFFORT=low` in `.env`) sends
 that setting explicitly. Leave it unset for the model default. Supported values
 vary by model; the API checks the combination, and the adapter does not silently
@@ -363,24 +417,48 @@ execute Python on the host and must be trusted. See `examples/custom_provider.py
 
 | Area | v0.1 behavior |
 | --- | --- |
-| Scheduling | Concurrent asyncio agents; adaptive, single, and fixed modes; lifetime/depth caps; cancellation of descendant branches |
+| Scheduling | Concurrent asyncio agents; adaptive, single and fixed populations; versioned team presets, role pools and solver concurrency; lifetime/depth caps |
 | Context | Task context, bounded fork snapshots, recent action results, inboxes, explicitly retrieved workspace; no private reasoning logs |
-| Coordination | Peer and parent messaging, bounded priority inboxes, broadcasts, agent discovery, exact normalized objective reuse |
+| Coordination | Host-routed peer/parent messages, policy-specific visibility, cumulative message limits, stable agent labels, event-driven waits and cycle prevention |
+| Exploration and recovery | Declared approaches; opt-in varied investigation outcomes, progress cards, bounded corrections and lead follow-ups; current scope is artifact-only |
 | Workspace | Persistent artifacts, claims, contradiction links, verification reports, versioned agent state |
-| Python builds | Opt-in Docker execution, unittest runs, exact-source review gates, saved source and ZIP export |
+| Python builds | Docker tests/checks, approved dependency profiles, selected-project imports and diffs, worker file ownership and preserved regression tests, source-bound review and ZIP export |
+| Web research | Opt-in approved public URLs, saved source snapshots, optional Brave Search, line-cited research answers and verifier-owned evidence reads |
 | Verification | Fresh verifier context, read-only low-risk tools, independent evidence, artifact-specific verdicts |
-| Completion | Final artifact IDs, conflict gate, optional host acceptance callback, independent verification by default |
+| Completion | Exact final artifact selection, requirement checklists, conflict gate, optional executable host acceptance; independent verification by default |
 | Budgets | Atomic in-flight reservations; child usage charged to all ancestors; global tools, time, tokens, monetary cost, steps |
 | Policies | Host-owned tools, inherited capability subsets, prohibited/automatic/review-after/approval-required tiers |
 | High-impact actions | Independent review of exact action proposal plus a separate host approval callback |
 | Audit | Atomic state/event writes, append-only SQLite triggers, hash-chained events, HTML export |
-| Evaluation | Three baselines, five feature ablations, fixed fan-out baseline, 1/2/4/8 lifetime-agent-cap curves, JSON/CSV |
+| Continuation and reports | Settled checkpoints preserve agents, artifacts and cumulative charges; GUI continuation, readable HTML/Markdown reports and JSON; ambiguous crash replay is refused |
+| Evaluation | Synthetic baselines/ablations/scaling, live programming comparisons, reviewer false-approval controls and bounded swarm experiments; no claimed universal team advantage |
 
 Before spawning, the model provides concise decision metadata and bounded 0–1
 estimates. The runtime evaluates the spec's heuristic and enforces hard caps.
 Exact normalized duplicate objectives and artifact objectives reuse prior work
 unless explicitly marked `independent_validation`. Semantic overlap detection is
 still a model responsibility; no embedding-based deduplication is claimed.
+
+### Validation status and limits
+
+The latest full suite ran **632 tests: 616 passed, 16 optional skips**. This is the
+November 17 validation result, not a fresh run every time this document changes.
+See the [validation index](docs/validation.md) for evidence and dated results.
+
+Small live trials have completed independent acceptance with two actual workers,
+including a complete proposal plus a useful partial audit. A saved trial also
+completed with the same reviewer after a transport interruption. A controlled
+negative/partial-worker recovery passed with a live lead and reviewer, but its
+workers were scripted. These are distinct results, not broad reliability proof.
+The latest peer exchange showed shared-workspace discovery and confirmation; it
+did not establish that a delivered message caused an improvement. See
+[live-worker trials](docs/live-worker-recovery.md), [complementary evidence](docs/complementary-evidence.md)
+and [saved continuation](docs/transport-and-worker-continuation.md).
+
+Distributed agents, learned scheduling, unrestricted multi-language/package
+execution, automatic worker replacement, an incident/discovery memory library
+and general recovery from ambiguous crashes remain planned work. The harness
+does not guarantee a successful solution or calibrated verifier judgments.
 
 `max_agents=5` includes the lead, workers, and verifiers over the entire task.
 Completed/cancelled agents do not release a lifetime slot. A lead should reserve a
@@ -479,12 +557,15 @@ sensitive. Do not place secrets in prompts or tool payloads. The API key is neve
 logged. SQLite triggers prevent accidental rewriting through ordinary SQL and the
 hash chain detects modifications without a recomputed chain. A database owner can
 remove triggers/rewrite the chain; external signed anchoring is not implemented.
-Persistent traces support inspection, not crash recovery/resumption or distributed
+Persistent traces support inspection and clean, settled checkpoint continuation;
+they do not provide automatic recovery from ambiguous crashes or distributed
 execution. Use a fresh controller per task and a single writer per database.
 
 ## Project map
 
 - `aawf/communication.py`: [V3 peer routing, message limits and result visibility](docs/communication-policies.md); restricted policies currently require artifact-only runs.
+- `aawf/investigations.py`: [V6 investigation outcomes](docs/investigation-outcomes.md); opt-in artifacts-only workers can account for unsuccessful or partial work while final acceptance stays strict.
+- `aawf/work_ledger.py`: [V7 host progress cards](docs/work-ledger.md); durable obligations, evidence references, dependency state and next-step guidance, with a GUI Progress tab.
 - `aawf/exploration.py`: [V4 intentional same-problem exploration](docs/intentional-exploration.md), declared approaches and audited attempt coverage.
 - `aawf/presets.py`: [CLI/GUI team presets](docs/team-presets.md), free configuration previews and artifacts-only experiments.
 - `examples/swarm_schedule.py`: [bounded peer-collaboration trial](docs/swarm-release-trial.md), free preflight and separate final-plan/peer-use assessments.
@@ -492,8 +573,12 @@ execution. Use a fresh controller per task and a single writer per database.
 - `aawf/waiting.py` and `aawf/identity.py`: [event-driven peer waits, cycle prevention and stable agent labels](docs/peer-waits-and-identity.md).
 - `aawf/artifact_protocol.py`: [typed artifact publication and author attribution](docs/artifact-publication.md).
 - `aawf/candidate_checks.py`: [optional candidate self-checks and review readiness](docs/candidate-checks.md), without replacing independent verification.
+- `aawf/corrections.py`: [bounded candidate corrections](docs/bounded-corrections.md); opt-in plans tied to failed checks, cumulative allowances and free scheduling controls.
+- `aawf/lead_recovery.py`: [V8 lead recovery decisions](docs/lead-recovery.md); use accounted evidence, perform a bounded lead follow-up, or pause without restarting/replacing workers.
+- `aawf/recovery_actions.py`: [V9 simplified recovery](docs/simple-recovery.md); typed lead actions, candidate checks under a host contract and a repeated-action pause. Controlled live-lead recovery passed with scripted workers; general live swarm recovery remains unproven.
+- `examples/live_worker_recovery.py` and `examples/continue_worker_trial.py`: [bounded live-worker trials](docs/live-worker-recovery.md) and [same-reviewer finalization](docs/transport-and-worker-continuation.md); example runners, not general GUI resume replacements.
 - `aawf/scheduling.py`: [V2 role capacity and concurrent solver execution](docs/execution-admission.md), with cancellation and continuation checks.
-- [Versioned team configuration](docs/organization.md): C1 contract, compatibility and planned swarm settings. Inspect the example without API calls using `python -m aawf organization-check examples/organization-team-v1.json`.
+- [Versioned team configuration](docs/organization.md): V1–V9 contracts and compatibility; presets expose supported configurations. Inspect the original V1 example without API calls using `python -m aawf organization-check examples/organization-team-v1.json`.
 - `aawf/runtime.py`: scheduling, action dispatch, coordination, completion gates
 - `aawf/budgets.py`, `aawf/tools.py`: budgets, tool policies, contained text IO
 - `aawf/models.py`, `aawf/providers.py`: contracts and live provider adapter

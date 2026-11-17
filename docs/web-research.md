@@ -41,7 +41,7 @@ trace, so use public research terms rather than confidential task data.
 
 The configured cost is a conservative allowance charged to the shared dollar
 budget for every search tool invocation, including failed or locally rejected
-calls. The default is $0.005, based on the Search price shown on the
+calls. The default is [amount omitted], based on the Search price shown on the
 [Brave API page](https://brave.com/search/api/) when implemented. Check your own
 plan and update this value when prices change; free credits are not assumed and
 the harness does not fetch your invoice. Search also consumes the shared HTTP

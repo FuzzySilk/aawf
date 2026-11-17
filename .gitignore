@@ -17,6 +17,7 @@ logs/
 *.db
 *.db-*
 *.zip
+*.7z
 *.tar
 *.tar.gz
 *.pem

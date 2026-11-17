@@ -41,7 +41,7 @@ class ReviewProtocolTests(unittest.TestCase):
         self.assertNotIn('verification_report', general['parameters']['properties']['action']['enum'])
         self.assertIn('verification_report', ACTION_FORMAT['schema']['properties']['action']['enum'])
         other = self.provider._payload({**self.context, 'agent': {'role': 'lead'}}, 2048)
-        self.assertEqual([t['name'] for t in other['tools']], ['aawf_publish_artifact', 'aawf_action'])
+        self.assertEqual([t['name'] for t in other['tools']], ['aawf_publish_artifact', 'aawf_read_artifacts', 'aawf_action'])
 
     def test_typed_report_is_accounted_and_replayed_as_history_only(self):
         decision = self.parse(self.report)

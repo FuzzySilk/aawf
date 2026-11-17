@@ -3,6 +3,25 @@ from .review_protocol import obj
 from .store import canonical
 
 NAME = 'aawf_publish_artifact'
+READ_NAME = 'aawf_read_artifacts'
+
+
+def read_function():
+    return {'type': 'function', 'name': READ_NAME, 'strict': True,
+        'description': 'Read one or more exact artifact IDs in a single call. Returns only artifacts you may see; unavailable IDs do not reveal whether hidden records exist. Use this instead of putting multiple IDs into a search string.',
+        'parameters': obj({'artifact_ids': {'type': 'array', 'items': {'type': 'string', 'minLength': 1, 'maxLength': 100},
+                                         'minItems': 1, 'maxItems': 20}})}
+
+
+def read_arguments(args):
+    if not isinstance(args, dict) or set(args) != {'artifact_ids'}:
+        raise ValueError('artifact_read_fields')
+    ids = args['artifact_ids']
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= 20
+            or any(not isinstance(ref, str) or not ref.strip() or len(ref) > 100 for ref in ids)
+            or len(set(ids)) != len(ids)):
+        raise ValueError('artifact_read_ids')
+    return args
 
 
 def schema():

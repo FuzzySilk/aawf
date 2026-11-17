@@ -52,7 +52,7 @@ review, all existing completion gates and any host acceptance checks still apply
   coercion bug, preserved worker tests caught it, and a false passed review was
   blocked. Repairing production code allowed fresh review and completion.
 - **No API credit was spent on implementation or those local checks.** A subsequent
-  [live two-worker trial](worker-regressions-live-2026-11-03.md) passed at $0.52724325:
+  [live two-worker trial](worker-regressions-live-2026-11-03.md) passed at [amount omitted]:
   both original suites ran independently for lead and verifier, and all worker
   files survived unchanged. Live failed-suite recovery and explicit test-expectation
   decisions remain untested; this clean trial does not establish those paths.

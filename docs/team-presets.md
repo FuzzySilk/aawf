@@ -38,6 +38,14 @@ page. Select **How should the agents work?** below the budget fields.
   combined result** checkbox. This selects V5, protects capacity within the
   existing reviewer pool, and requires all worker submissions before that slot
   can be used. It defaults off. [Rules and CLI option](swarm-efficiency.md).
+- Artifact-only exploration also offers **Allow partial and unsuccessful
+  investigation reports** (V6), **Track work with host progress cards** (V7),
+  **Allow bounded lead recovery decisions** (V8) and **Use simplified recovery
+  actions** (V9, experimental). Later options include the earlier ones and reserve
+  final-review capacity. Workers account for candidate, partial, negative,
+  inconclusive or blocked investigations; final acceptance remains strict.
+  Progress cards appear in the **Progress** tab. Recovery lets the lead reuse
+  evidence, perform bounded follow-up work or pause; it does not replace workers.
 - Set **Concurrent solvers** and **Verifier slots** for team presets. The form shows
   the required lifetime slot count. It does not change the dollar budget or agent
   allowance automatically. The backend rejects insufficient capacity before
@@ -78,6 +86,8 @@ python -m aawf run "Design a small CSV summarizer" --preset coordinated_team --w
 python -m aawf run "Review a proposed queue design" --preset collaborative_swarm --approach "Construct a minimal design" --approach "Look for failure cases and alternatives" --solver-limit 2 --verifier-slots 2 --max-cost 1 --preview
 
 python -m aawf run "Compare ways to organize a small volunteer project" --preset controlled_experiment --artifact-only --strategy independent_attempts --communication isolated --max-cost 1 --preview
+
+python -m aawf run "Explore designs for a small task tracker" --preset collaborative_swarm --artifact-only --simple-recovery --preview
 ```
 
 For fixed-team Python builds, `--worker-files` accepts one JSON array per worker.
@@ -105,7 +115,21 @@ experiments. Do not combine `preset` with an explicit `organization`; the latter
 remains available for host-selected advanced declarations. Artifacts-only requests
 can now use restricted V3/V4 policies through both CLI and dashboard.
 
-## Validation
+The optional `team.investigation_outcomes`, `team.work_ledger`, `team.lead_recovery`
+and `team.simple_recovery` booleans select V6–V9. Their CLI equivalents are
+`--investigation-outcomes`, `--work-ledger`, `--lead-recovery` and `--simple-recovery`.
+They require an exploration strategy and artifact-only scope; explicit contradictory
+settings are rejected. Candidate self-checks and bounded corrections additionally
+require a host-supplied candidate contract. Checking a box does not generate a
+deterministic checker for an arbitrary goal.
+
+See [investigation outcomes](investigation-outcomes.md), [progress cards](work-ledger.md)
+and [simplified recovery](simple-recovery.md) for the precise contracts. Small
+[live-worker trials](live-worker-recovery.md) and a [complementary-evidence trial](complementary-evidence.md)
+have since completed final acceptance. Those narrow results do not establish
+general swarm reliability or a causal advantage from peer messages.
+
+## Original preset validation — November 4, 2026
 
 Fourteen new tests cover preset resolution, unchanged legacy behavior, strict review
 selection, capacity/conflict rejection, keyless CLI previews, an actual CLI run with
@@ -113,7 +137,7 @@ a scripted provider, dashboard execution, capability boundaries and continuation
 The browser control rejected an undersized swarm and completed an isolated experiment
 through the real form and readable report using a deterministic local provider.
 
-**Real API spending: $0.** Synthetic usage/cost entries in test reports exercise
+**Real API spending: [amount omitted].** Synthetic usage/cost entries in test reports exercise
 accounting; they are not paid model calls. No new Docker trial was required for this
 configuration/UI change. Real-model swarm collaboration and semantic review quality
 remain unvalidated by these controls.

@@ -89,7 +89,7 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   was blocked; the live lead repaired the CLI after one explicit continuation, but
   repeated reads stopped it before new tests, README changes and fresh verification.
   Independent Docker checks pass on the saved repair; the run remains paused.
-  Two live segments cost $0.2274465 total under a $0.50 cap. The success item above
+  Two live segments cost [amount omitted] total under a [amount omitted] cap. The success item above
   stays open. [Evidence and reproduction](host-acceptance.md#controlled-live-repair--october-30-2026).
 - [x] **October 30, 2026 — Lead read memory implemented:** retain bounded exact
   already-read current source across the short history window and throughout edits,
@@ -99,12 +99,12 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   added regression tests; a fresh verifier caught the stale README; the lead fixed
   it and published a changed manifest. Docker behavior and mutation checks pass.
   The next request exceeded remaining token/cost headroom, so the run paused at
-  $0.4307175 cumulatively. Fresh final review/completion remain open; a $0.75 total
+  [amount omitted] cumulatively. Fresh final review/completion remain open; a [amount omitted] total
   cap was proposed for owner approval. [Evidence](host-acceptance.md#saved-repair-continuation--november-2-2026).
 - [x] **November 3, 2026 — Approved continuation assessed:** repair notes accepted;
   a fresh verifier ran tests and published favorable evidence, but reservation
   headroom ran out before its formal verdict and final completion. Cumulative
-  $0.69636825 under the approved $0.75 cap; no uncertain usage or overrun.
+  [amount omitted] under the approved [amount omitted] cap; no uncertain usage or overrun.
   All five saved tests, external behavior checks and regression mutation checks
   pass. End-to-end completion remains unchecked above.
   [Evidence](host-acceptance.md#approved-continuation--november-3-2026).
@@ -235,7 +235,7 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
    validated offline. The controlled live repair made a correct source edit but
    stalled before tests/docs/review. The November 2 continuation added tests and
    corrected documentation after a real review rejection, but paused at its
-   remaining budget boundary. The approved $0.75 continuation accepted repair notes
+   remaining budget boundary. The approved [amount omitted] continuation accepted repair notes
    and reached favorable review evidence, then paused before the formal verdict.
    Next, reduce repair-note errors and improve budget/context efficiency locally
    before another paid continuation of the saved candidate. Keep autonomous

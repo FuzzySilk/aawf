@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated November 4, 2026. This consolidates the open work in the detailed TODO,
+Updated November 17, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -18,13 +18,21 @@ milestones update progress below. Original section numbers remain for traceabili
 See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and the
 [unaltered previous roadmap](ROADMAP-before-swarm-priorities-2026-11-03.md).
 
+The November 4 discussion adds an agreed [swarm purpose and recovery direction](swarm-purpose-and-recovery-direction-2026-11-04.md),
+informed by the [communication research](swarm-harness-communications-research-2026-11-04.md).
+Its central distinction is that every worker must account for its investigation,
+but every worker need not solve the problem. Varied outcomes, checked contribution
+reuse, host-managed coordination, bounded lead-directed recovery, and a proposed
+lessons library are documented there. Implementation and experiments remain open;
+this design record does not mark existing milestones complete or relax final verification.
+
 ## What comes next
 
 1. **Minimal reliable baseline achieved:** the saved repair completed independent
    review and host acceptance. A subsequent fresh two-worker trial passed strict
    contribution retention, independent behavior/README checks and both original
-   worker suites separately executed by the lead and verifier. Cost $0.52724325
-   under the approved $1 cap. Earlier failures remain recorded. Broader reliability,
+   worker suites separately executed by the lead and verifier. Cost [amount omitted]
+   under the approved [amount omitted] cap. Earlier failures remain recorded. Broader reliability,
    typed repair submission and failing-preserved-suite recovery still need live
    coverage, but do not block this finite baseline.
 2. **Configurable organization — in progress:** C1 now defines and validates
@@ -47,11 +55,63 @@ See the [revision and old-to-new mapping](roadmap-revision-2026-11-03.md) and th
    and locally validated. Completed-submission provenance gates, capability-aware
    action choices and host coordination diagnoses are also implemented and locally
    tested. Further exact-text transport deduplication is implemented and locally
-   measured without changing canonical records or budget accounting. Next: bounded
-   live validation of useful peer contributions and synthesis with these changes.
+   measured without changing canonical records or budget accounting. Opt-in V6
+   investigation outcomes and precise completion diagnostics are now implemented
+   for artifacts-only exploration; workers can account for partial, negative,
+   inconclusive and blocked attempts without accepting their claims as solutions.
+   Opt-in V7 now persists host work cards and exposes a Progress tab, readable
+   report section and privacy-filtered model context. Opt-in candidate correction
+   plans and cumulative per-solver limits now have free scheduling controls and
+   continuation tests. A focused live correction now passes. The first live lead
+   recovery trial did not complete. Immediate recovery guidance and free transition
+   controls are now implemented, but their live trial also did not complete.
+   V9 now implements a simplified lead action interface and free plan-to-candidate
+   controls, including automatic checks and repeated-action pause. Its first live
+   test failed without invoking the new actions. A three-call GPT-5.4/medium probe
+   now used native recovery choice correctly, but hit an unsupported multi-ID
+   search before any candidate submission. Exact permission-checked artifact lookup
+   and a bounded saved-probe continuation runner are now implemented. A separately
+   authorized three-call continuation retrieved evidence, submitted a passing
+   repair and closed the follow-up with findings. A bounded November 17 continuation
+   now completed independent review and host acceptance of the final artifact,
+   retaining both worker reports. Broader free mixed-outcome controls and an all-role
+   live trial entry point are now implemented. One fresh all-live trial completed
+   with both workers returning checked candidates and the lead reusing their
+   evidence through independent acceptance. No peer messages or follow-up occurred.
+   Complementary-evidence controls now validate a checked audit exchange and
+   distinguish confirmation from revision. The live complementary trial produced
+   a partial audit, a checked candidate and a checked lead draft, but verifier
+   transport failure and conservative budget accounting prevented final acceptance.
+   Safe transport diagnostics and matching saved-run continuation are implemented.
+   The saved complementary trial subsequently completed independent review and
+   acceptance with the same draft, reviewer and workers; no investigation reran.
+   Shared-workspace discovery and report confirmation were observed, but the strict
+   delivered-message-to-later-candidate metric remains false. Recovery
+   used scripted workers; live swarm recovery is still unproven.
    Restricted programming/research workspace visibility and successful live swarm
    validation remain open.
    Legacy fixed-mode behavior remains unchanged (section 1A).
+   The first focused live correction probe did not attempt a repair: its solver
+   accounted for the seeded failure and stopped. A competing older baseline in
+   the runner's input matched its incorrect timing claims; that fixture ambiguity
+   is now fixed with five free runner tests. No automatic paid rerun occurred.
+   That run did not establish correction effectiveness; see the
+   [correction findings](bounded-corrections.md#first-live-probe-november-16).
+   Immediate correction guidance distinguishes plan, publish, check and
+   exhausted-allowance stages, with exact source/check references and bounded
+   source content. A fresh live probe passed its first correction in three API
+   requests; separate local recalculation confirmed the changed schedule. This
+   is a focused repair, not full swarm acceptance or causal evidence for one
+   particular change. V8 now adds explicit lead choices for unsuccessful or
+   stopped investigations: record evidence reuse, do a bounded lead-owned follow-up,
+   or pause for the host. Local continuation and independent-final-review controls
+   pass; live recovery effectiveness remains open. Honest early accounting remains
+   permitted, and stopped workers are not silently completed or restarted.
+   The live lead confused evidence reuse with a follow-up and bookkeeping with
+   deliverables; its last schedule contradicted its own repair prose. The host
+   rejected invalid submissions and paused at the turn limit without invoking a
+   verifier. This does not establish a timing failure or successful V8 recovery.
+   [Trial findings](lead-recovery.md#first-live-recovery-trial--november-16-2026).
 3. **Useful small swarms:** demonstrate a peer exchange incorporated into actual
    work, then run small controlled comparisons; expand from 1 and 2 reasoning
    agents toward 3, 5 and 8 only as evidence and budgets justify (section 2A).
@@ -103,8 +163,8 @@ unsuccessful quality trial as a successful capability validation.
 Dated milestone text records the state at that time. Later dated entries and the
 current status note below supersede its present-tense wording without erasing the
 historical account. Later on November 3, the saved repair completed under the
-owner-approved $1 cumulative cap. Final usage was $0.732078 across 71 live calls;
-the last continuation added three calls and $0.03570975. Independent final review,
+owner-approved [amount omitted] cumulative cap. Final usage was [amount omitted] across 71 live calls;
+the last continuation added three calls and [amount omitted]. Independent final review,
 host acceptance and separate Docker/mutation checks passed. This is one controlled
 repair success across explicit continuations, not completed swarm validation.
 
@@ -134,7 +194,7 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   fresh fixed-team run completed with both workers' source/tests retained exactly.
   Both preserved suites passed independently for lead and verifier on final source;
   11 generated tests, host behavior checks and README commands passed separately.
-  Cost $0.52724325 / 46 calls, no uncertain charges or overrun, no host source edits.
+  Cost [amount omitted] / 46 calls, no uncertain charges or overrun, no host source edits.
   This completes the finite team baseline, not broad reliability or swarm validation.
   [Evidence and untested paths](worker-regressions-live-2026-11-03.md).
 - [x] **November 3, 2026 — Worker regression preservation implemented:** eligible
@@ -166,7 +226,7 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   test file. The original tests caught a deliberate service-type mutation that the
   final suite missed. Strict all-file retention failed and stays failed; this is
   functional success with a demonstrated test-preservation gap, not a full team
-  acceptance pass. Cost $0.55286025 / 48 calls, no uncertain usage or overrun.
+  acceptance pass. Cost [amount omitted] / 48 calls, no uncertain usage or overrun.
   [Outcome and evidence](log-report-team.md#fresh-trial-outcome--november-3-2026).
 - [ ] Improve targeted repair after failed reviews: fix every substantive requirement,
   preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
@@ -313,7 +373,7 @@ the broader modularization commitment remains in section 6.
   was blocked; the live lead repaired the CLI after one explicit continuation, but
   repeated reads stopped it before new tests, README changes and fresh verification.
   Independent Docker checks pass on the saved repair; the run remains paused.
-  Two live segments cost $0.2274465 total under a $0.50 cap. The success item above
+  Two live segments cost [amount omitted] total under a [amount omitted] cap. The success item above
   stays open. [Evidence and reproduction](host-acceptance.md#controlled-live-repair--october-30-2026).
 - [x] **October 30, 2026 — Lead read memory implemented:** retain bounded exact
   already-read current source across the short history window and throughout edits,
@@ -323,12 +383,12 @@ the broader modularization commitment remains in section 6.
   added regression tests; a fresh verifier caught the stale README; the lead fixed
   it and published a changed manifest. Docker behavior and mutation checks pass.
   The next request exceeded remaining token/cost headroom, so the run paused at
-  $0.4307175 cumulatively. Fresh final review/completion remain open; a $0.75 total
+  [amount omitted] cumulatively. Fresh final review/completion remain open; a [amount omitted] total
   cap was proposed for owner approval. [Evidence](host-acceptance.md#saved-repair-continuation--november-2-2026).
 - [x] **November 3, 2026 — Approved continuation assessed:** repair notes accepted;
   a fresh verifier ran tests and published favorable evidence, but reservation
   headroom ran out before its formal verdict and final completion. Cumulative
-  $0.69636825 under the approved $0.75 cap; no uncertain usage or overrun.
+  [amount omitted] under the approved [amount omitted] cap; no uncertain usage or overrun.
   All five saved tests, external behavior checks and regression mutation checks
   pass. End-to-end completion remains unchecked above.
   [Evidence](host-acceptance.md#approved-continuation--november-3-2026).
@@ -384,6 +444,199 @@ the broader modularization commitment remains in section 6.
 - [ ] Calibrate confidence against observed correctness and human assessment.
 
 ## 2A. Useful small swarms and controlled experiments — early parallel track
+
+- [x] **November 16, 2026 — Investigation-outcome contract and completion diagnostics:**
+  opt-in V6 distinguishes accounted investigations from accepted solutions.
+  Versioned reports preserve partial, negative, inconclusive and blocked work;
+  candidate checks, final verification, topology, budgets and saved-run rules
+  remain enforced. CLI/GUI selection and readable outcome reports are included.
+  Existing preset defaults and V1–V5 submission decisions are preserved.
+  Local scripted coverage includes an unsuccessful contribution in an accepted,
+  independently reviewed final answer. No live API calls; model reasoning and
+  live S1 effectiveness remain open. Full suite: 535 tests, 519 passed and 16
+  optional skips. [Behavior and limits](investigation-outcomes.md).
+- [x] **November 16, 2026 — Minimal host work ledger and progress cards:**
+  opt-in V7 artifacts-only exploration tracks obligations, artifact hashes,
+  dependencies, checks and next-step guidance while retaining peer messaging.
+  Versioned records, isolated-team/verifier privacy, read-only restore checks,
+  GUI Progress tab and report export are implemented and tested locally.
+  Activity is not a quality verdict; no automatic restart or extra model polling.
+  Full suite: 544 tests, 528 passed and 16 optional skips; CLI preview and local
+  JavaScript controls passed. No API credit used; live effectiveness remains open.
+  [Behavior and limitations](work-ledger.md).
+- [ ] **Follow-up — Broader coordination and recovery:** extend work-item
+  contracts to tool-based programming/research, evaluate correction strategies,
+  implement bounded recovery/reassignment policy and the incident/discovery library.
+- [x] **November 16, 2026 — Bounded lead recovery decisions (V8):**
+  explicit opt-in records use of accounted evidence, a bounded lead-owned
+  follow-up, or a host-continuation pause. State tokens, duplicate-safe control
+  records, cumulative decision/action limits and separate follow-up accounting
+  preserve worker identities, strict final checks and communication permissions.
+  CLI/GUI selection and readable reports are included. Local scripted follow-up,
+  pause/resume and independent final-review controls pass; no live API calls.
+  Full suite: 574 tests, 558 passed and 16 optional skips; an additional exhausted
+  open-follow-up continuation control and CLI/JavaScript form checks passed.
+  Worker restarts, adaptive reassignment and tool-based recovery remain open.
+  [Scope and limitations](lead-recovery.md).
+- [x] **November 16, 2026 — First bounded live recovery trial assessed:**
+  four free runner controls passed, followed by one authorized live lead trial
+  with scripted negative/partial worker fixtures. It paused at the turn limit:
+  two evidence-reuse decisions, no bounded follow-up actions and no independent
+  review. Wrong-type submissions and a failed schedule were rejected. Work and
+  accounting were preserved. This checks off assessment, not recovery success.
+  [Observed failure sequence](lead-recovery.md#first-live-recovery-trial--november-16-2026).
+- [x] **November 16, 2026 — Recovery transition guidance:** lead-only, read-only
+  context distinguishes evidence reuse, open work, closure and final submission;
+  names remaining actions and exact-candidate check status. Free controls cover
+  the observed bad transitions, including correct repair prose with invalid data
+  and a cached recheck of the unchanged draft. Continuation, agent choice and
+  existing acceptance gates remain intact. No API credit used.
+  Validation: 20 focused tests passed; full suite 584 tests, 568 passed and 16
+  optional skips. Live effectiveness remains unproven.
+  [Behavior and limits](lead-recovery.md#immediate-recovery-guidance).
+- [ ] **Next — Live recovery completion:** with a separate authorized cap,
+  demonstrate retained worker evidence, useful bounded follow-up and strict
+  independent final acceptance. Guidance implementation is not proof of live
+  effectiveness; no automatic rerun or increase of the failed trial's limits.
+- [x] **November 16, 2026 — Recovery guidance live trial assessed:** one follow-up
+  opened and closed inconclusively after two context reads, but no useful new
+  evidence or revised candidate resulted. The lead checked repair plans as though
+  they were candidate schedules and confused workflow states despite available
+  guidance. It paused at the turn limit without a verifier. Accounting and audit
+  passed. This is a second unsuccessful quality trial, not live recovery success.
+  [Findings](lead-recovery.md#guidance-live-trial--november-16-2026).
+- [x] **November 16, 2026 — Simplify recovery action selection (V9):** opt-in
+  recovery choice, candidate submission with automatic checks, and follow-up
+  closure replace manual lead bookkeeping. State-aware availability and host
+  validation prevent bypass. A persisted guard pauses repeated unchanged actions;
+  new peer evidence is distinguished. CLI/GUI opt-in and reports preserve team
+  data. Free controls include repairs, replay, privacy, continuation and independently
+  accepted schedule synthesis. Older versions and acceptance gates remain intact.
+  Validation: 595 tests, 579 passed and 16 optional skips; six final runner controls,
+  CLI preview and JavaScript/form checks passed. No paid run or visual browser QA.
+  [Implementation and limitations](simple-recovery.md).
+- [x] **November 16, 2026 — First V9 live trial assessed:** both worker fixtures
+  completed, but the lead never used the dedicated recovery actions. Invalid
+  publications/review were rejected; malformed nested artifact JSON ended the
+  sixteenth live request. Known usage and audit reconciled. Offline reconstruction
+  confirms action advertisement; varied bad calls did not trip the exact-repeat
+  guard. No recovery or verifier ran and no rerun occurred. This records a failed
+  experiment, not live capability success.
+  [Assessment](simple-recovery.md#first-live-v9-trial--november-16-2026).
+- [x] **November 16, 2026 — Bounded action-selection probe:** eight free runner
+  controls passed, then one three-call GPT-5.4/medium test read both reports and
+  used native recovery choice correctly. A combined ID query returned no matches;
+  the host paused at the intentional limit. No policy/protocol failure, candidate
+  submission or independent review. This records partial action-selection evidence,
+  not recovery completion. Both model and effort changed; causality remains open.
+  [Findings](simple-recovery.md#three-call-gpt-54-probe--november-16-2026).
+- [x] **November 16, 2026 — Exact artifact retrieval and continuation preparation:**
+  `read_artifacts` retrieves explicit IDs under existing visibility permissions.
+  The focused continuation runner preserves agents, evidence, audit history,
+  cumulative spending and remaining follow-up actions, and archives earlier reports.
+  Free controls exercise retrieval, checked submission and follow-up closure;
+  they also reject unclean traces, competing continuations and unaffordable calls.
+  The real saved probe passed read-only preflight without additional API calls;
+  subsequent approved live validation is recorded below.
+  [Usage and limits](simple-recovery.md#exact-artifact-lookup-and-continuation--november-16-2026).
+- [x] **November 16, 2026 — Live checked recovery across explicit continuations:**
+  three authorized additional GPT-5.4/medium calls used exact lookup, submitted a
+  passing repaired schedule and closed the existing follow-up with findings.
+  Separate local arithmetic confirms the correction, and both worker reports
+  remain in the closure evidence graph. Workers did not rerun; audit/accounting
+  passed. This is a successful focused repair, not final acceptance or a full swarm.
+  [Assessment](simple-recovery.md#live-continuation--november-16-2026).
+- [x] **November 17, 2026 — Bounded finalization runner:** explicit finalization
+  enables independent review while sharing one additional-call limit across lead
+  and reviewers. Read-only preflight requires a closed follow-up and checked
+  candidate; archives, cumulative usage and saved worker identities survive.
+  Twelve focused controls pass, including rejected review, missing final evidence,
+  concurrent call cutoff, known-cost failure and continuation of the same reviewer.
+  Full suite: 613 tests, 597 passed and 16 optional skips. Subsequent live
+  finalization is recorded below.
+  [Usage](simple-recovery.md#bounded-finalization--november-17-2026).
+- [x] **November 17, 2026 — Independent final acceptance of saved recovery:**
+  the approved continuation used seven calls across live lead and verifier,
+  submitted a final artifact retaining both worker reports and the closed
+  follow-up, and completed independent review plus unchanged host acceptance.
+  Separate local arithmetic and evidence traversal agree; no worker restart,
+  policy/protocol errors, uncertain costs or overrun. Reviewer calculations cover
+  the schedule; it disclosed not traversing nested closure evidence, whose
+  retention the host checks. This completes the controlled scripted-worker
+  recovery across explicit sessions, not broad live swarm validation.
+  [Assessment](simple-recovery.md#live-finalization--november-17-2026).
+- [x] **November 17, 2026 — Mixed outcomes and live-worker trial preparation:**
+  free controls now accept negative/partial, inconclusive/blocked and partial/partial
+  investigations through bounded checked synthesis, plus candidate/negative reuse
+  without a forced follow-up. Missing reports and invalid finals still fail.
+  A fresh-trial entry point routes all roles to the model with one shared call cap,
+  dollar reservations, independent review and separate outcome/message/recovery
+  metrics. Six focused tests pass. Live effectiveness remains untested.
+  [Scope, commands and continuation limitation](live-worker-recovery.md).
+- [x] **November 17, 2026 — First all-live worker trial assessed:** two workers
+  returned checked candidates; the lead reused their evidence, retained both
+  reports/plans and completed independent final acceptance. Separate arithmetic
+  agrees; accounting/audit passed. No peer messages or recovery follow-up occurred,
+  so these capabilities remain unproven live. A stopped-recipient message was
+  denied correctly; minor supporting-prose inaccuracies remain documented.
+  [Findings](live-worker-recovery.md#first-live-trial--november-17-2026).
+- [x] **November 17, 2026 — Complementary audit exchange and conservative metrics:**
+  a maintenance-window profile pairs a proposer with a constraint auditor; partial
+  audit work is sufficient. Eleven targeted controls pass, including independent
+  acceptance with checked, sent, delivered, read and retained peer evidence.
+  Metrics distinguish a revision addressing the finding from confirmation and
+  reject missing stages or unsupported evidence; neither establishes causality.
+  Public inputs and default behavior remain explicit. No live profile trial yet.
+  [Task, controls and limits](complementary-evidence.md).
+- [x] **November 17, 2026 — Live complementary trial assessed, incomplete:**
+  workers accounted candidate/partial outcomes and the lead retained their evidence
+  in a checked draft. The proposer read the audit via shared workspace before
+  message delivery, then confirmed its already-correct plan in its report. The
+  strict message-to-later-candidate metric remains false. Verifier transport
+  failure incurred conservative uncertain accounting; the next reservation could
+  not fit and the task paused. Audit and checkpoint are intact; final review is open.
+  [Assessment](complementary-evidence.md#first-live-trial--november-17-2026).
+- [x] **November 17, 2026 — Transport visibility and saved continuation tooling:**
+  safe fixed transport categories, request phase, elapsed time and explicit socket
+  timeout are implemented. A read-only preflight and bounded continuation retain
+  the same reviewer, draft, contract, workers and all uncertain charges. Free
+  tests cover acceptance, renewed transport failure, shared call limits, unchanged
+  history, contract mismatch and lock ownership. Full suite: 632 run, 616 passed,
+  16 optional skips. No new paid calls.
+  [Operation and limitations](transport-and-worker-continuation.md).
+- [x] **November 17, 2026 — Saved complementary review completed:** under the
+  separately approved cumulative allowance, four additional calls resumed the
+  same verifier and lead. Independent review and final acceptance passed, retaining
+  both candidate/partial worker reports and all contributions. Workers and draft
+  were unchanged; no new uncertain calls, replacement agents or automatic retry.
+  Audit and accounting reconcile, including the original uncertain charge.
+  The first resumed review request took about 36 seconds with a 90-second socket
+  timeout. This supports longer-timeout usefulness, not a proven retrospective
+  diagnosis or general reliability claim. The historical incomplete result is
+  preserved; the original strict peer metric still remains false.
+  [Outcome and limits](complementary-evidence.md#saved-continuation--november-17-2026).
+- [ ] **Broader peer observation and live recovery coverage:** distinguish
+  shared-workspace discovery, message-driven reads, report-level confirmation and
+  candidate revisions without overwriting historical metrics or asserting causality.
+  Preserve accepted baselines; live recovery remains separate from successful
+  evidence reuse. Isolate model versus effort later if a cheaper configuration is needed.
+- [x] **November 16, 2026 — Immediate correction guidance and focused live repair:**
+  versioned guidance names the exact failed source and follows plan/publication/
+  check states without forcing every worker to solve the objective. A separately
+  capped single-solver probe repaired the seeded timing defect on its first
+  correction and passed deterministic checks; local recalculation agreed.
+  Full suite: 564 tests, 548 passed and 16 optional skips. The earlier failed probe
+  is retained. Full swarm acceptance and causal benefit remain unproven.
+  [Results and limits](bounded-corrections.md#follow-up-live-probe-november-16).
+- [x] **November 16, 2026 — Bounded candidate correction controls:**
+  host candidate contracts can opt V7 solvers into explicit correction plans,
+  immutable failed-check references and cumulative correction limits. Local
+  scheduling controls distinguish a correct repair, literal repetition and
+  exhausted ineffective repairs. Progress/report allowance, privacy, cached checks,
+  checker-error accounting and clean continuation are covered. No live API calls;
+  improved model reasoning is not established. Full suite: 555 tests, 539 passed
+  and 16 optional skips; JavaScript syntax and Progress rendering controls passed.
+  [Scope and limits](bounded-corrections.md).
 
 **Elevated November 3, 2026.** Start after a finite accepted execution baseline,
 not after every item in section 2. Confirm or reuse suitable existing evidence
@@ -664,3 +917,42 @@ than repeatedly funding the same incomplete task without addressing its bottlene
 
 Budget increases and new live batches remain explicit. Tests of a specific repair
 do not establish that the entire roadmap is complete.
+
+## Local evidence
+
+- [x] **November 4, 2026 — Final evening combined trial assessed (not passed):**
+  one approved [amount omitted]-capped run spent [amount omitted] over 54 calls, then paused at the
+  lead's 30-turn limit. Both workers reported blockers; all seven schedules and
+  eight structured baseline findings were invalid. Ten checks failed and no
+  verifier was created. Both waits resumed; no model-protocol failures, unavailable
+  tool/spawn requests, uncertain charges or overrun were recorded. Audit and
+  accounting reconcile. The completed-submission gate was not reached because
+  schedule validity failed first. No automatic continuation, rerun or increase.
+  Next: free handoff-error and failed-repair controls, small model/prompt diagnostic
+  design, and no-progress handling before another full swarm. Work stopped for
+  the night; original checkpoint retained. S1 remains open.
+  Readable assessment.
+
+- [x] **November 4, 2026 — Candidate-check live trial assessed (incomplete):**
+  one approved [amount omitted]-capped trial paused on token admission after 62 calls and
+  [amount omitted]. Fifteen candidate checks returned four passes and eleven failures;
+  invalid/incomplete targets were kept out of review. Worker 1 completed a valid
+  schedule; the lead had a valid reviewed candidate, but Worker 2 remained
+  unfinished and no accepted final or useful peer-incorporation chain was recorded.
+  Independent inspection found a false worker-coverage approval: the lead's
+  citations were Lead and Worker 2 findings, not both completed worker submissions.
+  Zero uncertain charges/overrun; audit and accounting reconcile. No continuation
+  or increase. S1 remains open. Next: offline completed-submission provenance,
+  premature synthesis and unavailable-action controls, plus context efficiency.
+  Readable assessment.
+
+- [x] **November 4, 2026 — End-to-end swarm trial assessed (failed):** a fresh
+  bounded trial created one lead, two workers and two verifiers. It stopped
+  blocked at [amount omitted] of the approved [amount omitted] cap, after 37 model calls. No uncertain
+  charges or budget overrun; audit and accounting reconcile. All four published
+  plans were invalid, and no valid peer-use chain was established. The two review
+  waits resumed after formal verdicts; all 11 typed publications parsed correctly.
+  Incorrect shared findings, self-attribution, incomplete review targets and
+  reviewer overreach remain substantive failures. The last revision was unreviewed
+  and still violated a dependency. No automatic rerun or increase. S1 stays open.
+  Readable assessment.

@@ -109,6 +109,12 @@ class Controller:
         self.peer_waits = PeerWaits(self)
         from .candidate_checks import CandidateChecks
         self.candidate_checks = CandidateChecks(self, candidate_contract)
+        from .work_ledger import WorkLedger
+        self.work_ledger = WorkLedger(self)
+        from .lead_recovery import LeadRecovery
+        self.lead_recovery = LeadRecovery(self)
+        from .recovery_actions import RecoveryActions
+        self.recovery_actions = RecoveryActions(self)
 
     def request_pause(self):
         if self.final or self._pause_requested:
@@ -132,13 +138,16 @@ class Controller:
                 runner.cancel()
 
     def emit(self, kind, payload, agent=None, **cost):
-        return self.store.event(self.id, kind, payload, agent.id if agent else None, **cost)
+        event = self.store.event(self.id, kind, payload, agent.id if agent else None, **cost)
+        self.work_ledger.sync()
+        return event
 
     def _save_agent(self, agent, event):
         if not agent.display_name:
             agent.display_name = self.agent_names()[agent.id]
         record = {k: v for k, v in asdict(agent).items() if k not in {"history", "last_result"}}
         self.store.put(self.id, "agent", record, event, agent.id)
+        self.work_ledger.sync()
 
     def _new_agent(self, objective, parent=None, role="worker", snapshot=None,
                    tools=None, budget=None, verification_target=None, files=None):
@@ -190,6 +199,7 @@ class Controller:
 
     def _context(self, agent, *, deliver_messages=True, focused=True):
         self.communication.validate_host()
+        self.work_ledger.sync()
         messages = self.mailboxes[agent.id][:50]
         if deliver_messages:
             del self.mailboxes[agent.id][:50]
@@ -270,6 +280,25 @@ class Controller:
             context['communication_policy'] = self.communication.context()
         if self.exploration.config:
             context['exploration'] = self.exploration.context(agent)
+        if self.work_ledger.enabled and agent.role != 'verifier':
+            context['work_progress'] = self.work_ledger.context(agent)
+        recovery = self.lead_recovery.context(agent)
+        if recovery is not None:
+            context['lead_recovery'] = recovery
+            actions = self.recovery_actions.context(agent)
+            if actions is not None:
+                recovery['actions'] = actions
+                recovery['instruction'] = actions['instruction']
+                closure = recovery['current_decision'].get('closure')
+                if closure:
+                    closure['action'] = 'finish_followup'
+                    closure['instruction'] = 'Call finish_followup with decision_id, outcome, summary and evidence. Host adds the decision citation; findings still require new own evidence.'
+                correction = (context.get('candidate_checks') or {}).get('correction_policy')
+                if correction:
+                    correction['instruction'] = 'Use submit_candidate with actual revised content and repair details. Host records the correction plan and checks the candidate in that single action.'
+                    correction['current_decision']['instruction'] = ('For a failed own candidate, supply repair={check_id, diagnosis, change, expected_result} '
+                        'with its source_check_id and the actual NEW content_json in submit_candidate. Never submit the plan as the candidate. '
+                        'Existing correction limits apply; preserve evidence and close honestly if exhausted.')
         context['recovery_state'] = {}
         if agent.id in self._resumed_agents:
             context['recovery_state'] = {
@@ -299,7 +328,7 @@ class Controller:
         # Reuse the same role/feature filters. Never read another agent's context
         # or consume/acknowledge messages during this metadata retrieval.
         context = self._context(agent, deliver_messages=False, focused=False)
-        return {name: context[name] for name in sections}
+        return {name: context.get(name, {}) if name in ('work_progress', 'lead_recovery') else context[name] for name in sections}
 
     def _settle(self, *args, **kwargs):
         try:
@@ -397,6 +426,9 @@ class Controller:
                         result = await self.dispatch(agent, decision.action, copy.deepcopy(decision.arguments))
                     except (ValueError, TypeError, KeyError, PolicyDenied) as exc:
                         result = {"error": str(exc), "error_type": type(exc).__name__}
+                        from .diagnostics import CompletionDenied
+                        if isinstance(exc, CompletionDenied):
+                            result['error_type'] = 'PolicyDenied'  # Preserve existing action-error consumers.
                         if isinstance(exc, VerificationRequired):
                             result["verification_required"] = exc.targets
                         if isinstance(exc, PolicyDenied):
@@ -627,6 +659,7 @@ class Controller:
                     "request_verification": self._verify, "verification_report": self._report,
                     "read_workspace": self._read, "query_agents": self._query,
                     "read_message": self._read_message, "read_context": self._read_context,
+                    "read_artifacts": self._read_artifacts,
                     "message_agent": self._message, "broadcast": self._broadcast,
                     "create_claim": self._claim, "resolve_claim": self._resolve,
                     "complete_agent": self._complete, "report_blocker": self._block,
@@ -634,11 +667,23 @@ class Controller:
                     "record_repairs": self._record_repairs, "assign_files": self._assign_files,
                     "publish_program": self._publish_program, "complete_program": self._complete_program,
                     "read_worker_test": self._read_worker_test, "review_test_change": self._review_test_change}
+        from .recovery_actions import ACTIONS as RECOVERY_ACTIONS
+        handlers.update({name: getattr(self.recovery_actions, name) for name in RECOVERY_ACTIONS})
         if action not in handlers:
             raise ValueError(f"Unknown action: {action}")
         self.emit("ACTION_REQUESTED", {"action": action}, agent)
-        value = handlers[action](agent, **args)
-        return await value if inspect.isawaitable(value) else value
+        observed_before = len(self.store.events(self.id)) if self.recovery_actions.enabled(agent) else 0
+        succeeded = False
+        try:
+            self.recovery_actions.before(agent, action, args)
+            self.lead_recovery.before_action(agent, action, args)
+            value = handlers[action](agent, **args)
+            result = await value if inspect.isawaitable(value) else value
+            succeeded = True
+            return result
+        finally:
+            self.recovery_actions.after(agent, action, args, observed_before, succeeded)
+            self.work_ledger.sync()
 
     def _publish_program(self, agent, title, summary):
         if self.program_delivery is None:
@@ -679,6 +724,12 @@ class Controller:
         if len(canonical(content).encode()) > 64_000:
             raise ValueError("Artifact content exceeds 64 KB")
         evidence = self._evidence(evidence or [], agent)
+        self.candidate_checks.corrections.publication(agent, type, content, evidence)
+        previous = self.lead_recovery.prepare(agent, type, content, evidence)
+        if previous is not None:
+            return previous
+        if self.exploration.investigations.enabled and type == 'investigation_report':
+            self.exploration.investigations.validate_report(agent, content, evidence)
         exploration_inputs = self.exploration.publication_inputs(agent, type)
         if exploration_inputs:
             evidence = list(dict.fromkeys([*evidence, *exploration_inputs]))
@@ -688,6 +739,8 @@ class Controller:
         if exploration_inputs:
             artifact['exploration_inputs'] = exploration_inputs  # Provenance only, never a claim of inspection.
         saved = self.store.put(self.id, "artifact", artifact, "ARTIFACT_CREATED", agent.id)
+        self.lead_recovery.after_publication(agent, saved)
+        self.work_ledger.sync()
         self.peer_waits.artifact_published(saved)
         return saved
 
@@ -742,6 +795,10 @@ class Controller:
             raise ValueError("Unknown verification type")
         artifact = self._artifact(artifact_id)
         self.communication.require_artifact(agent, artifact)
+        self.lead_recovery.require_deliverable([artifact_id])
+        self.lead_recovery.require_closed(agent)
+        if self.exploration.investigations.enabled and artifact['type'] == 'investigation_report':
+            raise PolicyDenied('Investigation reports account for work; request final review of a separate candidate with the reports as evidence')
         if self.communication.restricted and agent.id != self.root_id:
             raise PolicyDenied('Restricted topology reviews are requested by the lead after it can inspect the candidate')
         self.candidate_checks.require(agent, [artifact_id])
@@ -808,11 +865,7 @@ class Controller:
         self._save_agent(agent, "AGENT_COMPLETED")
         return report
 
-    def _read(self, agent, query="", artifact_types=None):
-        if not isinstance(query, str):
-            raise ValueError("query must be text")
-        if artifact_types is not None:
-            strings(artifact_types, "artifact_types")
+    def _visible_workspace_artifacts(self, agent):
         artifacts = self.store.records(self.id, "artifact")
         if self.communication.config:
             artifacts = [a for a in artifacts if self.communication.record_visible(agent, a, artifact=True)]
@@ -824,6 +877,22 @@ class Controller:
             # Explicit message handoffs remain possible in this ablation.
             refs = {id_ for m in self.store.records(self.id, "message") if m["to"] == agent.id for id_ in m["artifact_refs"]}
             artifacts = [a for a in artifacts if a["author"] == agent.id or a["id"] in refs]
+        return artifacts
+
+    def _read_artifacts(self, agent, artifact_ids):
+        from .artifact_protocol import read_arguments
+        read_arguments({'artifact_ids': artifact_ids})
+        visible = {a['id']: a for a in self._visible_workspace_artifacts(agent)}
+        return {'artifacts': [visible[ref] for ref in artifact_ids if ref in visible],
+                'unavailable_ids': [ref for ref in artifact_ids if ref not in visible], 'truncated': False,
+                'scope': 'Exact published-artifact lookup under existing visibility. Unavailable means missing or not permitted; it does not establish that a hidden artifact exists.'}
+
+    def _read(self, agent, query="", artifact_types=None):
+        if not isinstance(query, str):
+            raise ValueError("query must be text")
+        if artifact_types is not None:
+            strings(artifact_types, "artifact_types")
+        artifacts = self._visible_workspace_artifacts(agent)
         matches = [a for a in artifacts if (not artifact_types or a["type"] in artifact_types) and query.casefold() in canonical(a).casefold()]
         claims = self.store.records(self.id, "claim") if self.task.features.shared_workspace else []
         reviews = self.store.records(self.id, "verification") if agent.role != "verifier" and self.task.features.shared_workspace else []
@@ -900,6 +969,10 @@ class Controller:
     def _completion_preflight(self, agent, artifact_ids, unresolved):
         self.admission.completion_check()
         self.exploration.check_completion(agent, artifact_ids, unresolved)
+        if self.exploration.investigations.enabled and any(
+                self._artifact(ref)['type'] == 'investigation_report' or self._artifact(ref)['author'] != agent.id
+                for ref in artifact_ids):
+            raise PolicyDenied('V6 final completion requires a separate lead-authored deliverable; investigation reports are evidence, not accepted solutions')
         active = [a.id for a in self.agents.values() if a.id != agent.id and a.status not in TERMINAL]
         if active:
             raise PolicyDenied("Wait for or cancel active agents before completing")
@@ -920,6 +993,10 @@ class Controller:
         try:
             artifact_ids = self._evidence(artifacts or [], agent)
         except ValueError as exc:
+            if self.exploration.config and agent.role == 'worker':
+                from .diagnostics import CompletionDenied
+                raise CompletionDenied('completion_unknown_artifact',
+                    'A submitted reference is not an available artifact ID. Publish your contribution and use its returned ID; filenames and invented IDs cannot be submitted.') from None
             own = [a['id'] for a in self.store.records(self.id, 'artifact') if a['author'] == agent.id]
             raise ValueError(f'{exc}. Your actual published artifact IDs: {own[-20:]}. '
                              'If none, publish_artifact first and use the returned ID; filenames and invented IDs are invalid.') from None
@@ -927,10 +1004,22 @@ class Controller:
         validate_confidence(confidence)
         if agent.role == "verifier":
             raise PolicyDenied("Verifier must submit verification_report")
+        investigation = None
         if agent.id != self.root_id:
             self.exploration.check_completion(agent, artifact_ids, unresolved)
+            if self.exploration.investigations.enabled:
+                investigation = self.exploration.investigations.submission(agent, artifact_ids)
+                if agent.status == 'completed':
+                    prior = next(a for a in self.exploration.attempts() if a['agent_id'] == agent.id)
+                    if prior['artifacts'] != artifact_ids:
+                        raise PolicyDenied('This investigation is already accounted for; a completed attempt cannot be replaced')
+                    return {'status': agent.status, 'artifacts': artifact_ids,
+                            **self.exploration.investigations.metadata(investigation), 'already_accounted': True}
+                self.exploration.investigations.check_candidates(agent, investigation, artifact_ids)
         if agent.id == self.root_id:
             self.candidate_checks.require(agent, artifact_ids)
+            self.lead_recovery.require_deliverable(artifact_ids)
+            self.lead_recovery.require_closed(agent)
             self._completion_preflight(agent, artifact_ids, unresolved)
             if self.acceptance:
                 accepted = self.acceptance(self.task, [self._artifact(id_) for id_ in artifact_ids])
@@ -939,7 +1028,7 @@ class Controller:
                 if accepted is not True:
                     raise PolicyDenied("Host acceptance check failed" + (": " + accepted if isinstance(accepted, str) else ""))
             self.final = {"summary": summary, "artifacts": artifact_ids, "unresolved": unresolved, "confidence": confidence}
-        if agent.id != self.root_id and self.candidate_checks.contract and self.candidate_checks.contract.worker_submission_required:
+        if agent.id != self.root_id and investigation is None and self.candidate_checks.contract and self.candidate_checks.contract.worker_submission_required:
             candidates = [ref for ref in artifact_ids if self._artifact(ref)['type'] == self.candidate_checks.contract.deliverable_type]
             self.candidate_checks.require(agent, candidates)
         if self.file_ownership:
@@ -948,7 +1037,8 @@ class Controller:
         agent.summary = summary
         self._save_agent(agent, "AGENT_COMPLETED")
         self.exploration.completed(agent, artifact_ids)
-        return {"status": agent.status, "artifacts": artifact_ids}
+        return {"status": agent.status, "artifacts": artifact_ids,
+                **(self.exploration.investigations.metadata(investigation) if investigation else {})}
 
     def _block(self, agent, reason):
         agent.status = "blocked"

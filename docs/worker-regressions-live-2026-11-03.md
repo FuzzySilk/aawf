@@ -38,7 +38,7 @@ inefficiencies; they are not silently removed from the cost or trace.
 
 ## Cost and scope
 
-One explicitly approved run with a **$1 total cap** used **$0.52724325**, 46 model
+One explicitly approved run with a **[amount omitted] total cap** used **[amount omitted]**, 46 model
 calls, 651,981 tokens and 38 budgeted tool calls. Preflight and separate Docker
 assessments made no API calls. No automatic rerun or cap increase occurred.
 
@@ -60,3 +60,18 @@ settings while preserving legacy behavior and saved runs. Direct-peer swarm
 execution follows the configuration and policy work; it is not already enabled
 by this trial. Broader reliability and additional live repair coverage remain
 on the roadmap without blocking the finite baseline milestone.
+
+## Local evidence
+
+These local files are excluded from source-only publication:
+
+- Readable per-agent report
+- Automated team assessment
+- Preserved-suite evidence
+- README execution evidence
+- Reconciled usage and rejections
+- Verified program ZIP
+
+Run: `runs/saved_trial`, task `task_example`.
+The local spending ledger estimates **[amount omitted] remaining** after this run;
+this is an estimate from the last user-reported balance, not a live account query.

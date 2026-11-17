@@ -1,32 +1,35 @@
-# Running checks
+# Validation index and historical results
 
-From the repository root, run the offline regression suite:
+## Current summary — November 17, 2026
+
+The latest full suite ran **632 tests: 616 passed, 16 optional skips**, after the
+transport diagnostics and saved-worker continuation changes. The default suite
+does not run every optional integration or establish general model reliability.
+The README/documentation refresh did not change runtime code or rerun paid tests.
+
+| Capability | Evidence and scope |
+| --- | --- |
+| Python programming, imports and review | [Worker regression preservation](worker-regressions.md), [host acceptance](host-acceptance.md), [import review](import-review.md) and completed repair |
+| Read-only research and line-cited answers | [Web research](web-research.md), [research evidence](research-evidence.md), SQLite research trial and [reviewer controls](research-review-evaluation.md) |
+| Controlled recovery from negative/partial worker evidence | [Live V9 finalization](simple-recovery.md#live-finalization--november-17-2026) passed with scripted workers, a live lead and independent reviewer |
+| Actual live worker synthesis | [Two-worker trial](live-worker-recovery.md) passed; both workers produced candidates; no peer exchange or recovery follow-up |
+| Candidate plus partial-audit synthesis | [Complementary trial](complementary-evidence.md#saved-continuation--november-17-2026) completed with retained evidence and independent review; shared-workspace confirmation was observed, not message-caused correction |
+| Saved review after a transport interruption | [Same-worker/same-reviewer continuation](transport-and-worker-continuation.md) passed with all prior charges retained; original transport subtype remains unknown |
+
+These are separate small controls and trials, not a combined benchmark proving
+swarm superiority, automatic recovery from arbitrary failures or verifier accuracy.
+For remaining work use the [roadmap](ROADMAP.md). The dated records below retain
+their original counts and claims; a statement about what was untested then does
+not override a later result.
+
+## Run the checks
 
 ```text
-python -m unittest discover -s tests -v
+python -m unittest discover -v
 python -m aawf demo
 ```
 
-Docker integration cases are opt-in. Prepare the Python sandbox image first,
-then set `AAWF_DOCKER_TESTS=1` and run the suite again. For example in PowerShell:
-
-```powershell
-$env:AAWF_DOCKER_TESTS='1'
-python -m unittest discover -s tests -v
-```
-
-On macOS/Linux: `AAWF_DOCKER_TESTS=1 python -m unittest discover -s tests -v`.
-
-To include YAML integration tests, first run `python -m aawf sandbox-prepare --profile yaml`
-and set `AAWF_DEPENDENCY_TESTS=1` in addition to `AAWF_DOCKER_TESTS=1`.
-
-For a paid live API check, configure your own `.env` and run `python -m aawf smoke`.
-Review its limits first. Live tests consume provider credit; offline tests do not.
-
-The suite covers action parsing, accounting, permissions, audit integrity,
-continuation, independent review, acceptance checklists, reports and sandbox limits.
-Passing framework tests does not prove that an arbitrary agent-generated program
-is correct or that multiple agents outperform a single agent.
-
-Local development traces, task content, API spending records and screenshots are
-intentionally not included in this source-only repository.
+Docker integrations are opt-in: prepare the sandbox, then set `AAWF_DOCKER_TESTS=1`.
+YAML integration also needs `python -m aawf sandbox-prepare --profile yaml` and
+`AAWF_DEPENDENCY_TESTS=1`. Live API probes are separate paid runs using your key.
+Local trace files, task data and account spending records are not published.

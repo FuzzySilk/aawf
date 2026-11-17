@@ -157,6 +157,9 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     controller.admission.check_roster(controller.agents.values())
     controller.communication.restore_check()
     controller.exploration.restore_check()
+    controller.work_ledger.restore_check()
+    controller.lead_recovery.restore_check()
+    controller.recovery_actions.restore_check()
     root = controller.agents[controller.root_id]
     if root.turns_used >= budget.max_steps_per_agent:
         raise ValueError('Increase the total turns per agent before continuing')

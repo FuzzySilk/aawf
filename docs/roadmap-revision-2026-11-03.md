@@ -80,7 +80,7 @@ current implementation facts, not the target limits of the new experimental
 configuration. The new presets and integration interface are not shipped features.
 
 All dated milestones remain records of their original assessment. In particular,
-the latest repair remains paused at **$0.69636825** under its approved **$0.75** cap,
+the latest repair remains paused at **[amount omitted]** under its approved **[amount omitted]** cap,
 with tests and external behavior checks passing but no final verdict/completion.
 The previous read-loop failures and partial research outcomes are not erased or
 reclassified as successes. The existing 355-test offline suite record is historical;
@@ -96,4 +96,4 @@ larger swarm populations and generalized flexible policies develop in stages.
 This roadmap approval authorizes the planning update. It does not authorize a
 new paid experiment matrix, an increased API cap, unrestricted tools, remote
 hosting, or implementation of the separate research portfolio. API spend for
-this revision: **$0**.
+this revision: **[amount omitted]**.

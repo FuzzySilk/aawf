@@ -1,7 +1,7 @@
 """Host-owned convenience settings; resolved organization remains authoritative."""
 from dataclasses import asdict
 
-from .organization import OrganizationV2, OrganizationV3, OrganizationV4, OrganizationV5
+from .organization import OrganizationV2, OrganizationV3, OrganizationV4, OrganizationV5, OrganizationV6, OrganizationV7, OrganizationV8, OrganizationV9
 
 NAMES = ('solo', 'coordinated_team', 'collaborative_swarm', 'controlled_experiment')
 LABELS = dict(zip(NAMES, ('Solo', 'Coordinated Team', 'Collaborative Swarm', 'Controlled Experiment')))
@@ -26,10 +26,28 @@ def expand_request(data):
     if name in ('collaborative_swarm', 'controlled_experiment'):
         allowed.add('approaches')
         allowed.add('final_review_slots')
+        allowed.add('investigation_outcomes')
+        allowed.add('work_ledger')
+        allowed.add('lead_recovery')
+        allowed.add('simple_recovery')
     if name == 'controlled_experiment':
         allowed.update(('strategy', 'communication'))
     if set(settings) - allowed:
         raise ValueError('Settings do not apply to this preset: ' + ', '.join(sorted(set(settings) - allowed)))
+    if 'investigation_outcomes' in settings and type(settings['investigation_outcomes']) is not bool:
+        raise ValueError('investigation_outcomes must be enabled or disabled')
+    if 'work_ledger' in settings and type(settings['work_ledger']) is not bool:
+        raise ValueError('work_ledger must be enabled or disabled')
+    if 'lead_recovery' in settings and type(settings['lead_recovery']) is not bool:
+        raise ValueError('lead_recovery must be enabled or disabled')
+    if 'simple_recovery' in settings and type(settings['simple_recovery']) is not bool:
+        raise ValueError('simple_recovery must be enabled or disabled')
+    if settings.get('simple_recovery') and any(settings.get(key) is False for key in ('lead_recovery', 'work_ledger', 'investigation_outcomes')):
+        raise ValueError('Simple recovery includes lead recovery, work ledger and investigation outcomes')
+    if settings.get('lead_recovery') and any(settings.get(key) is False for key in ('work_ledger', 'investigation_outcomes')):
+        raise ValueError('Lead recovery includes work ledger and investigation outcomes; do not explicitly disable them')
+    if settings.get('work_ledger') and settings.get('investigation_outcomes') is False:
+        raise ValueError('Work ledger includes investigation outcomes; do not explicitly disable them')
     mode = 'single' if name == 'solo' else 'fixed'
     if 'mode' in data and data['mode'] != mode:
         raise ValueError('Execution mode conflicts with the selected preset')
@@ -49,6 +67,8 @@ def expand_request(data):
         if common['max_active_solvers'] is None:
             raise ValueError('Presets require an explicit positive solver concurrency limit')
         if strategy == 'decomposition':
+            if settings.get('investigation_outcomes') or settings.get('work_ledger') or settings.get('lead_recovery') or settings.get('simple_recovery'):
+                raise ValueError('Investigation outcomes require same-problem exploration')
             if 'final_review_slots' in settings:
                 raise ValueError('Final-review reserve currently requires same-problem exploration')
             if settings.get('approaches'):
@@ -65,6 +85,14 @@ def expand_request(data):
             if not isinstance(approaches, (list, tuple)):
                 raise ValueError('Approaches must be a list')
             version = OrganizationV5 if 'final_review_slots' in settings else OrganizationV4
+            if settings.get('investigation_outcomes'):
+                version = OrganizationV6
+            if settings.get('work_ledger'):
+                version = OrganizationV7
+            if settings.get('lead_recovery'):
+                version = OrganizationV8
+            if settings.get('simple_recovery'):
+                version = OrganizationV9
             if 'final_review_slots' in settings:
                 common['final_review_slots'] = settings['final_review_slots']
             org = version(**common, workers=len(approaches), worker_slots=len(approaches),

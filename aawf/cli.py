@@ -44,6 +44,7 @@ def add_provider(parser, default):
     parser.add_argument("--output-price", type=float, help="USD per million output tokens")
     parser.add_argument("--env-file", type=Path, help="Settings file (default: .env in the current directory)")
     parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, help="Optional; must be supported by the selected model. Default: model default")
+    parser.add_argument('--request-timeout', type=float, help='Socket timeout in seconds (0 < value <= 300); default 30 or AAWF_REQUEST_TIMEOUT')
 
 
 def add_budget(parser):
@@ -72,6 +73,10 @@ def run_task(args):
     team = {key: value for key, value in {
         'approaches': args.approach or None, 'max_active_solvers': args.solver_limit,
         'verifier_slots': args.verifier_slots, 'final_review_slots': args.final_review_slots,
+        'investigation_outcomes': True if args.investigation_outcomes else None,
+        'work_ledger': True if args.work_ledger else None,
+        'lead_recovery': True if args.lead_recovery else None,
+        'simple_recovery': True if getattr(args, 'simple_recovery', False) else None,
         'strategy': args.strategy, 'communication': args.communication}.items()
         if value is not None}
     request = {'preset': args.preset, 'team': team, 'fixed_subtasks': args.worker}
@@ -325,6 +330,10 @@ def main(argv=None):
     run.add_argument('--solver-limit', type=int, help='Maximum active lead/worker turns for a team preset (default 2)')
     run.add_argument('--verifier-slots', type=int, help='Lifetime verifier pool for a team preset (default 2)')
     run.add_argument('--final-review-slots', type=int, help='Opt into V5: reserve this many verifier slots for completed exploration synthesis')
+    run.add_argument('--investigation-outcomes', action='store_true', help='Opt into V6: account for varied worker outcomes; requires an exploration preset and --artifact-only; reserves one final review slot by default')
+    run.add_argument('--work-ledger', action='store_true', help='Opt into V7 host progress cards, including V6 investigation outcomes; requires exploration and --artifact-only')
+    run.add_argument('--lead-recovery', action='store_true', help='Opt into V8 lead decisions and bounded lead follow-ups, including progress cards; requires exploration and --artifact-only')
+    run.add_argument('--simple-recovery', action='store_true', help='Opt into V9 typed recovery and repeated-action pause; automatic candidate checks require a host contract; requires exploration and --artifact-only')
     run.add_argument('--strategy', choices=['decomposition', 'independent_attempts', 'collaborative_exploration'], help='Controlled experiment strategy')
     run.add_argument('--communication', choices=['isolated', 'coordinator_mediated', 'direct_peer'], help='Controlled experiment communication policy')
     run.add_argument('--artifact-only', action='store_true', help='No file, Python or web tools; required for restricted experiments')

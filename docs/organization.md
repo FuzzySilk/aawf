@@ -1,5 +1,13 @@
 # Versioned team organization
 
+**Current overview, November 17, 2026:** this document preserves the original V1
+contract below; its restrictions are not a statement of all current capabilities.
+V2 adds role pools/concurrency, V3 communication policies, V4 exploration, V5 a
+final-review reserve, V6 investigation outcomes, V7 progress cards, V8 bounded lead
+recovery and V9 simplified recovery. Choose supported configurations through
+[CLI/GUI presets](team-presets.md). V6–V9 exploration is currently artifact-only;
+saved organizations remain immutable across continuation.
+
 Implemented November 3, 2026: roadmap **C1**, the configuration foundation for
 teams and swarms. Organization is a host-owned contract, separate from model
 selection, tools, permissions and resource budgets. Agents cannot change it.
@@ -27,7 +35,7 @@ cumulative delivery and byte limits. V1/V2 retain their legacy communication rul
 | `population` | `single`, `fixed`, `adaptive`. Fixed describes a requested population, not a maximum agent budget. |
 | `workers` | `0` for single; a positive fixed worker count; `null` for adaptive selection. Excludes the lead/coordinator and independent verifiers. |
 | `max_active_solvers` | Positive concurrent solver limit, including lead/workers/synthesizers and excluding verifiers. V1 requires `null` (legacy scheduling within hard budgets); V2 enforces positive limits. |
-| `communication` | `legacy`, `isolated`, `coordinator_mediated`, `direct_peer`. Only `legacy` executes today. Other choices require consistent visibility policies across messages, artifacts and context, not just a message switch. |
+| `communication` | `legacy`, `isolated`, `coordinator_mediated`, `direct_peer`. V1 executes only `legacy`; V3+ provides the additional policies with visibility and capability restrictions. |
 | `verification` | `required`, `optional`, `disabled`. Required needs independent final verification; optional permits it without requiring it; disabled prevents verifier creation. Must match the existing task's verification settings. Legacy single mode supports only disabled. |
 
 All JSON fields are required; unknown keys, invalid types, booleans used as counts,
@@ -76,8 +84,9 @@ The dashboard's run-request API accepts an optional `organization` object. When
 `mode` is omitted it derives that legacy mode from `population`; when supplied
 it must agree. Existing dashboard verification defaults remain strict for teams
 and disabled for single mode. The scripted demo rejects custom organizations.
-The new choices are not yet GUI controls or `aawf run` switches; presets/UI belong
-to C5. Current requests without `organization` continue to work unchanged.
+The raw organization object remains an embedding/request API. C5's
+[presets](team-presets.md) now expose supported choices in the GUI and `aawf run`.
+Requests without an organization or preset retain legacy behavior.
 
 ## Compatibility and evidence
 

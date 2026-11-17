@@ -43,3 +43,12 @@ The 86 targeted publication, action, review, research, exploration and communica
 checks pass. These are local controls, not claims about real-model task success.
 The final full suite ran 492 tests: **476 passed and 16 skipped**. The separately
 recorded intermittent Windows HTTP issue remains open despite this clean run.
+
+## Local evidence
+
+One authorized forced-function API probe on the configured gpt-5.4-mini returned a valid typed
+publication in one request: 5,242 input tokens, 52 output tokens, [amount omitted];
+zero reasoning tokens and zero uncertain calls. Approved ceiling [amount omitted], conservative
+reservation [amount omitted]. No automatic retry and no swarm/task execution occurred.
+This is schema acceptance, not proof of semantic correctness or improved swarms.
+Local record: `runs/saved_trial`.

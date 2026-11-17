@@ -1,5 +1,8 @@
 # AAWF architecture and execution model
 
+Current capability overview checked November 17, 2026. Dated experiment results
+are linked from the [validation index](validation.md).
+
 **AAWF means Adaptive Agentic Work Framework.** It coordinates model-driven agents
 inside a deterministic Python host. Each agent has its own role, objective,
 context, history and permitted tools. Agents normally use the same configured
@@ -16,14 +19,18 @@ flowchart TB
     Goal["Goal + success criteria + limits"] --> Mode{"Execution mode"}
     Mode -->|"Adaptive"| Lead["Lead plans and integrates"]
     Mode -->|"Fixed team"| Fixed["Host creates lead and assigned workers"]
+    Mode -->|"Swarm / exploration preset"| Explore["Host creates workers with declared approaches"]
+    Explore --> Lead
+    Explore --> Workers
     Fixed --> Lead
     Mode -->|"Single-agent baseline"| Single["One agent<br/>Independent review disabled"]
 
     Lead -->|"Optional spawn proposal"| Spawn{"Host checks benefit,<br/>permissions, depth and available slots"}
-    Spawn -->|"Admitted"| Workers["Workers solve assigned subtasks"]
+    Spawn -->|"Admitted"| Workers["Workers investigate and publish contributions"]
     Spawn -->|"Denied: revise plan or work directly"| Lead
     Fixed --> Workers
     Workers -->|"Messages and artifact handoffs through host"| Lead
+    Workers <-->|"Peer messages when policy permits"| Peers["Other workers"]
     Lead --> Draft["Candidate deliverable"]
     Single --> Solo["Candidate + applicable host acceptance"]
     Solo --> Done["Accepted result and saved deliverables"]
@@ -38,8 +45,9 @@ flowchart TB
     Gate -->|"All required checks satisfied"| Done
 ```
 
-The spawn branch applies to adaptive mode. Fixed mode starts with the supplied
-worker assignments and does not allow additional implementation workers. Lifetime
+The spawn branch applies to adaptive mode. Fixed decomposition starts with supplied
+worker assignments; fixed exploration uses different approaches to the same goal.
+Neither automatically adds or replaces workers. Lifetime
 agent slots include the lead, every worker and every fresh verifier, including
 agents that have already finished. A repair may need another verifier slot.
 
@@ -92,14 +100,36 @@ Every new action still goes through the controller and consumes applicable limit
 | Component | Responsibility | Boundary |
 |---|---|---|
 | Lead | Plan, delegate when useful, integrate work, repair findings, request final completion | Cannot bypass the host's acceptance or permission checks |
-| Worker | Complete an assigned subtask and publish a factual handoff | Cannot acquire tools its parent does not have |
+| Worker | Investigate an assigned subtask or approach and publish a factual account | Cannot acquire tools its parent does not have; opt-in investigation outcomes allow partial or unsuccessful findings |
 | Verifier | Inspect the candidate, execute available checks, publish independent evidence and a requirement checklist | No persuasive peer messages, previous reviewers' conclusions, or source-editing tools |
 | Controller | Schedule turns, route messages, reserve/account usage, dispatch actions and enforce acceptance | Host code, not model-controlled policy |
 | Provider | Translate each agent context into a validated action proposal | Cannot execute a tool by itself |
 
-Adaptive mode permits worker-to-worker messaging when enabled. Fixed mode limits
-messages to parent/child relationships. These are logical agent communications
-mediated by the host, not direct network connections between LLMs.
+Legacy adaptive mode permits worker-to-worker messaging when enabled; legacy fixed
+mode limits messages to parent/child relationships. Explicit V3+ organization
+policies also support direct-peer fixed teams and restricted communication.
+Collaborative Swarm selects direct peer exchange. Isolated and coordinator-mediated
+experimental visibility currently require artifacts-only execution. These are
+logical communications mediated by the host, not network connections between LLMs.
+See [communication policies](communication-policies.md) and [team presets](team-presets.md).
+
+Versioned organization settings add role capacity/concurrency (V2), communication
+policies (V3), declared exploration (V4), a final-review reserve (V5), varied
+investigation outcomes (V6), host progress cards (V7), bounded lead recovery (V8)
+and simplified recovery actions (V9). Existing runs retain their saved version.
+The V6–V9 exploration features currently require artifacts-only execution.
+
+Host progress cards track obligations, wait dependencies, saved evidence and
+accounted outcomes. With recovery enabled, the lead can reuse evidence, open a
+bounded follow-up or pause. Every worker must account for its investigation;
+every worker need not produce a successful solution. Host-supplied candidate
+contracts can check structured candidates and bound corrections; they are not
+automatically generated from arbitrary goals. Final acceptance stays strict.
+
+Event-driven waits release solver capacity, wake on actual dependency changes and
+reject closed wait cycles. Stable labels identify peers. Message and budget caps,
+recorded stops and repeated-action safeguards bound work; these are not a learned
+scheduler or distributed liveness protocol.
 
 ## Programming and independent verification
 
@@ -125,6 +155,12 @@ reviewers and tests can miss defects; a passing checklist is not a correctness p
 
 ## What is saved and what you can download
 
+Read-only web research is separately opt-in: the host fetches approved public
+URLs, saves source snapshots and optionally discovers URLs using Brave Search.
+Research contracts bind answers to source lines and require verifier-owned reads
+and support judgments. Read coverage is not a guarantee of truth. Python execution
+remains offline; see [web research](web-research.md) and [research evidence](research-evidence.md).
+
 The local store contains messages, artifacts, reviews, usage and an append-only
 hash-chained audit. A settled checkpoint preserves agent state for continuation
 without automatically replaying the last action. Ambiguous crashes have separate
@@ -142,8 +178,12 @@ charges and lifetime agent counts remain when a run continues.
 
 | Files | Role |
 |---|---|
-| [`gui.py`](../aawf/gui.py), [`web/`](../aawf/web/), [`cli.py`](../aawf/cli.py) | Goal entry, controls and presentation |
+| [`gui.py`](../aawf/gui.py), `web/`, [`cli.py`](../aawf/cli.py) | Goal entry, controls and presentation |
 | [`runtime.py`](../aawf/runtime.py), [`models.py`](../aawf/models.py) | Controller, agents, tasks and actions |
+| [`organization.py`](../aawf/organization.py), [`presets.py`](../aawf/presets.py), [`scheduling.py`](../aawf/scheduling.py) | Versioned teams, role admission, concurrency and final-review capacity |
+| [`communication.py`](../aawf/communication.py), [`waiting.py`](../aawf/waiting.py), [`identity.py`](../aawf/identity.py) | Routing, visibility, bounded messaging, waits and peer labels |
+| [`investigations.py`](../aawf/investigations.py), [`work_ledger.py`](../aawf/work_ledger.py), [`lead_recovery.py`](../aawf/lead_recovery.py), [`recovery_actions.py`](../aawf/recovery_actions.py) | Investigation accounts, progress cards and bounded recovery |
+| [`candidate_checks.py`](../aawf/candidate_checks.py), [`corrections.py`](../aawf/corrections.py) | Host candidate contracts and correction limits |
 | [`providers.py`](../aawf/providers.py), [`config.py`](../aawf/config.py) | Model protocol and configuration |
 | [`budgets.py`](../aawf/budgets.py), [`tools.py`](../aawf/tools.py) | Accounting, permissions and confined file operations |
 | [`sandbox.py`](../aawf/sandbox.py), [`validation.py`](../aawf/validation.py) | Isolated execution, program gates and acceptance checklist |
@@ -153,4 +193,4 @@ charges and lifetime agent counts remain when a run continues.
 
 Further reading: [Python sandbox](python-sandbox.md),
 [acceptance validation](acceptance-validation.md),
-[pause and continuation](continuation.md), and [roadmap](TODO.md).
+[pause and continuation](continuation.md), and [roadmap](ROADMAP.md).

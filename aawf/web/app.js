@@ -12,6 +12,10 @@ let pendingResume = null, sandboxReady = false;
 let pythonProfiles = [];
 const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
 preferenceIds.push('team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
+preferenceIds.push('investigation-outcomes');
+preferenceIds.push('work-ledger');
+preferenceIds.push('lead-recovery');
+preferenceIds.push('simple-recovery');
 function savePreferences() {
   try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
 }
@@ -46,7 +50,7 @@ function syncTeam() {
   };
   const needed = preset === 'solo' ? 1 : 1 + workers + reviewers;
   $('team-note').textContent = preset ? descriptions[preset] + ` Requires ${needed} lifetime slots (${workers} workers, ${reviewers} verifiers, one lead). Current allowance: ${$('max-agents').value}. Budget stays unchanged.` +
-    (exploration && $('reserve-final-review').checked ? ' One of those verifier slots is protected until all workers submit and the lead combines their results.' : '') :
+    (exploration && ($('reserve-final-review').checked || $('investigation-outcomes').checked || $('work-ledger').checked || $('lead-recovery').checked || $('simple-recovery').checked) ? ' One of those verifier slots is protected until all workers submit and the lead combines their results.' : '') :
     'Preserves the existing execution mode below. Choose a preset to configure a team explicitly.';
 }
 function syncFileAssignments() {
@@ -302,6 +306,27 @@ function renderPanel() {
         el('span', undefined, 'event-dot'), title, el('span', nameOf(e.agent_id), 'event-who'));
       item.append(summary, el('pre', JSON.stringify(e.payload, null, 2), 'json')); panel.append(item);
     }
+  } else if (tab === 'progress') {
+    panel.append(el('p', 'Host-observed work, not a quality verdict. Activity and new artifacts do not prove useful progress. Cards do not restart agents or raise budgets.', 'field-note'));
+    const cards = (current.work_items || []).filter(item => matches({...item, agent_id: item.owner_id}));
+    if (!cards.length) panel.append(el('p', 'No progress cards for this selection. New artifacts-only exploration runs can enable host progress tracking.', 'field-note'));
+    for (const card of cards) {
+      const item = el('article', undefined, 'record');
+      item.append(el('h3', `${card.display_name} · ${human(card.state)}`),
+        el('div', `Revision ${card.revision} · agent ${human(card.agent_status)}`, 'record-meta'),
+        el('p', card.next_step, 'record-content'));
+      if (card.assignment?.approach) item.append(el('p', card.assignment.approach));
+      for (const obligation of card.obligations) item.append(el('div', `${obligation.satisfied ? 'Recorded' : 'Outstanding'}: ${human(obligation.name)}`));
+      for (const dependency of card.dependencies) item.append(el('div', `${dependency.display_name}: ${human(dependency.status)} · ${human(dependency.relation)}`));
+      if (card.submission) item.append(el('p', `Investigation outcome: ${human(card.submission.outcome)}. This is not solution acceptance.`));
+      item.append(el('p', `${card.artifact_count} saved artifacts · ${card.check_count} recorded checks`));
+      for (const check of card.recent_checks) item.append(el('div', `${check.passed ? 'Check passed' : 'Needs correction'}: ${check.artifact_id} · ${check.violation_count} violations`));
+      if (card.last_activity) item.append(el('div', `Last recorded activity: ${human(card.last_activity.kind)} · ${card.last_activity.timestamp}`, 'record-meta'));
+      if (card.last_evidence_change) item.append(el('div', `Last evidence change: ${human(card.last_evidence_change.kind)} · ${card.last_evidence_change.timestamp}`, 'record-meta'));
+      if (card.last_denial) item.append(el('div', `Last recorded denial: ${human(card.last_denial.category)} (historical)`, 'record-meta'));
+      if (card.correction) item.append(el('div', `Correction checks: ${card.correction.used} of ${card.correction.limit} used; ${card.correction.remaining} remaining. This allowance does not imply success.`, 'record-meta'));
+      panel.append(item);
+    }
   } else if (tab === 'messages') {
     for (const message of current.messages.filter(matches)) {
       const item = el('article', undefined, 'record');
@@ -433,6 +458,10 @@ function settings() {
   const preset = $('team-preset').value;
   const team = preset && preset !== 'solo' ? {max_active_solvers: numeric('solver-limit'), verifier_slots: numeric('verifier-slots')} : {};
   if (explorationPreset()) team.approaches = workerObjectives();
+  if (explorationPreset() && $('investigation-outcomes').checked) team.investigation_outcomes = true;
+  if (explorationPreset() && $('work-ledger').checked) team.work_ledger = true;
+  if (explorationPreset() && $('lead-recovery').checked) team.lead_recovery = true;
+  if (explorationPreset() && $('simple-recovery').checked) team.simple_recovery = true;
   if (explorationPreset() && $('reserve-final-review').checked) team.final_review_slots = 1;
   if (preset === 'controlled_experiment') Object.assign(team, {strategy: $('experiment-strategy').value, communication: $('experiment-communication').value});
   const teamSettings = preset ? {preset, team} : {mode: $('mode').value};
@@ -528,7 +557,7 @@ $('stop').onclick = async () => {
 $('refresh-history').onclick = async () => { try { await config(); await history(); error(''); } catch (e) { error(e.message); } };
 $('search').oninput = () => { renderKey = ''; render(); };
 $('clear-filter').onclick = () => { selectedAgent = null; renderKey = ''; render(); };
-for (const id of ['fixed-subtasks', 'team-approaches', 'max-agents', 'verifier-slots', 'reserve-final-review']) $(id).addEventListener('input', () => { syncTeam(); syncFileAssignments(); savePreferences(); });
+for (const id of ['fixed-subtasks', 'team-approaches', 'max-agents', 'verifier-slots', 'reserve-final-review', 'investigation-outcomes', 'work-ledger', 'lead-recovery', 'simple-recovery']) $(id).addEventListener('input', () => { syncTeam(); syncFileAssignments(); savePreferences(); });
 for (const id of ['team-preset', 'experiment-strategy']) $(id).addEventListener('change', () => {
   syncTeam(); syncFileAssignments();
   if (effectiveMode() === 'fixed') $('mode').closest('details').open = true;

@@ -13,3 +13,5 @@ rejected responses or credentials. Reasoning effort is optional and model-depend
 
 See [coding reliability](program-reliability-fix.md),
 [acceptance validation](acceptance-validation.md), and [test commands](validation.md).
+
+Transport failures now record safe categories, request phase and timing. Socket timeout is configurable; uncertain charges remain preserved. See [transport and saved continuation](transport-and-worker-continuation.md).

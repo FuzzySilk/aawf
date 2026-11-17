@@ -57,6 +57,10 @@ def report_markdown(data):
     deliverable_heading = out.pop()
     from .diagnostics import report_diagnostics
     out.extend(report_diagnostics(data.get('events', [])))
+    from .work_ledger import report_rows
+    out.extend(report_rows(data.get('events', [])))
+    from .lead_recovery import report_rows as recovery_rows
+    out.extend(recovery_rows(data.get('events', [])))
     candidate_checks = [e.get('payload', {}).get('record', {}) for e in data.get('events', [])
                         if e.get('event_type') == 'CANDIDATE_CHECK_COMPLETED']
     if candidate_checks:
@@ -85,7 +89,7 @@ def report_markdown(data):
                 'Legacy communication preserves existing channel rules and does not imply swarm topology enforcement.'
                 if organization.get('communication') == 'legacy' else
                 'Explicit communication policy applies to host-managed channels; restricted topologies currently require artifact-only execution.']
-        if organization.get('version') in (2, 3, 4, 5):
+        if organization.get('version') in (2, 3, 4, 5, 6, 7, 8, 9):
             workers = [a for a in agents if a.get('role') in ('worker', 'synthesizer')]
             out += ['**Worker participation:** requested ' + (str(organization['workers']) if organization.get('workers') is not None else 'adaptive')
                     + '; created ' + str(len(workers)) + '; completed ' + str(sum(a.get('status') == 'completed' for a in workers)) + '.',
@@ -95,14 +99,14 @@ def report_markdown(data):
                             if e.get('event_type') == 'SOLVER_SLOT_ACQUIRED'), default=0)
                 out.append('**Recorded peak concurrent solver turns:** ' + str(peak)
                            + ' / ' + str(organization['max_active_solvers']) + '. Verifiers are excluded from this solver limit.')
-        if organization.get('version') in (3, 4, 5):
+        if organization.get('version') in (3, 4, 5, 6, 7, 8, 9):
             from .store import canonical
             messages = [e.get('payload', {}).get('record', {}) for e in data.get('events', []) if e.get('event_type') == 'MESSAGE_SENT']
             out += ['**Message deliveries:** ' + str(len(messages)) + ' / ' + str(organization['max_messages'])
                     + '; canonical UTF-8 bytes ' + str(sum(len(canonical(m).encode('utf-8')) for m in messages))
                     + ' / ' + str(organization['max_message_bytes']) + '.',
                     'Delivery limits are cumulative across continuation. A broadcast counts once per recipient; message arrival does not restart agents.']
-        if organization.get('version') in (4, 5):
+        if organization.get('version') in (4, 5, 6, 7, 8, 9):
             out += ['### Same-problem exploration',
                     'Every worker receives the full objective. Declared approaches are instructions, not measured reasoning diversity.']
             for index, approach in enumerate(organization['approaches']):
@@ -111,8 +115,12 @@ def report_markdown(data):
                             and e['payload'].get('approach_index') == index]
                 out.append(str(index + 1) + '. ' + readable(approach) + ' — ' +
                            ('submitted: ' + ', '.join(attempts[-1]['artifacts']) if attempts else 'no completed attempt recorded'))
+                if attempts and organization.get('version') in (6, 7, 8, 9):
+                    outcome = attempts[-1].get('outcome', 'not recorded')
+                    out.append('   Investigation accounted for — outcome: **' + readable(outcome)
+                               + '**. This is not solution acceptance or independent validation of its claims.')
             out.append('Final evidence must reference every submitted attempt. This records provenance, not proof that the lead compared them correctly.')
-        if organization.get('version') == 5:
+        if organization.get('version') in (5, 6, 7, 8, 9):
             used = sum(e.get('event_type') == 'VERIFICATION_STARTED' and e.get('payload', {}).get('final_review_reserved') is True
                        for e in data.get('events', []))
             out.append('**Final-review reserve:** ' + str(organization['final_review_slots']) + ' lifetime slots within the existing verifier pool; '

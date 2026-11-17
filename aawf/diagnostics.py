@@ -1,10 +1,18 @@
 """Cheap host diagnoses of denied actions; never automatic retries or authority."""
 from collections import Counter
+from .tools import PolicyDenied
+
+
+class CompletionDenied(PolicyDenied):
+    """Bounded host facts, never raw completion prose or arbitrary arguments."""
+    def __init__(self, category, instruction, **facts):
+        self.diagnosis = {'category': category, 'instruction': instruction, **facts}
+        super().__init__(instruction)
 
 
 def diagnose_block(controller, agent, action, arguments, error):
     from .exploration import SynthesisNotReady
-    if isinstance(error, SynthesisNotReady):
+    if isinstance(error, (SynthesisNotReady, CompletionDenied)):
         return error.diagnosis
     if action == 'call_tool' and arguments.get('name') not in agent.tools:
         return {'category': 'unavailable_tool',
@@ -32,6 +40,24 @@ def report_diagnostics(events):
               'unavailable_tool': 'Unavailable tool requests',
               'fixed_population_or_role': 'Spawning unavailable in mode/role',
               'policy_or_readiness': 'Other policy/readiness denials'}
+    labels.update({
+        'completion_missing_artifacts': 'Completion missing submitted artifacts',
+        'completion_unknown_artifact': 'Completion references unavailable artifacts',
+        'completion_wrong_owner': 'Completion references another agent\'s artifacts',
+        'completion_unresolved_obligations': 'Completion has unresolved obligations',
+        'investigation_report_required': 'Investigation report missing or ambiguous',
+        'investigation_report_invalid': 'Investigation report does not meet its contract',
+        'candidate_missing': 'Candidate required for this submission',
+        'candidate_wrong_type_or_owner': 'Candidate type or ownership mismatch',
+        'candidate_checks_failed': 'Candidate failed deterministic checks',
+        'correction_plan_required': 'Correction needs a recorded plan',
+        'correction_plan_invalid': 'Invalid correction plan',
+        'correction_stale': 'Correction references a superseded check',
+        'correction_unchanged': 'Correction repeats failed content',
+        'correction_plan_used': 'Correction plan already consumed',
+        'correction_limit_reached': 'Cumulative correction allowance exhausted',
+        'lead_recovery_denied': 'Lead recovery decision or follow-up denied',
+    })
     rows.extend(f'- {labels.get(category, category)}: {count}' for category,count in categories.items())
     if budget:
         rows.append(f'- Model calls paused by token/cost admission: {budget}. Waiting alone does not increase limits; inspect reservation diagnostics before host continuation.')

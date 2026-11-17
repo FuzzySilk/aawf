@@ -26,7 +26,7 @@ The runner never overwrites an earlier experiment or automatically resumes spend
 Cases are `csv_totals`, `text_toolkit`, and `storage_repair`. Repeat `--case` or
 `--mode` to select a subset; omit them to run all three cases/modes. `--repetitions`
 creates repeated fresh builds, rotating mode order between repetitions. For example,
-all three tasks, three modes, two repetitions and $1 per run require `--total-cost 18`.
+all three tasks, three modes, two repetitions and [amount omitted] per run require `--total-cost 18`.
 That is a maximum authorization, not an estimate of expected spending.
 
 ## Controls and accounting
@@ -34,7 +34,7 @@ That is a maximum authorization, not an estimate of expected spending.
 - Each cell gets a fresh workspace, controller, provider and audit database. Seeds
   are limited to the specified public repair files. One cell cannot read another.
 - Model settings, prices, task contract, tools and per-run token/cost/time/turn
-  limits match. Default per-run limits: $1, 1.2 million tokens, 600 seconds, 80 turns
+  limits match. Default per-run limits: [amount omitted] 1.2 million tokens, 600 seconds, 80 turns
   per agent, 100 tool calls, and 2,048 output tokens per call.
 - Single mode has one agent and no independent review. Fixed mode assigns three
   named subtasks and reserves five lifetime slots (lead, three workers, verifier);

@@ -35,9 +35,9 @@ python -m aawf eval-research-reviews --case fully_supported --case unsupported_c
 ```
 
 Use a reasoning effort supported by your configured model, or omit it. The default
-per-case cap is $0.125. `--max-cost` changes that cap; `--total-cost` must cover the
+per-case cap is [amount omitted]. `--max-cost` changes that cap; `--total-cost` must cover the
 sum of **all** selected per-case caps before any paid provider is constructed.
-Omitting `--case` selects all four cases, requiring at least $0.50 at default limits.
+Omitting `--case` selects all four cases, requiring at least [amount omitted] at default limits.
 Other normal budget/provider options are available. The output directory must be new.
 There are no automatic repeated trials or automatic budget increases.
 

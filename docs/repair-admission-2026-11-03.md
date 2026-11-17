@@ -55,7 +55,7 @@ Existing continuation, accounting, verifier-isolation and full repair-cycle test
 remain part of the offline suite.
 
 No paid API call was made for the implementation itself. A separately authorized
-later continuation completed the saved repair in three calls costing $0.03570975,
+later continuation completed the saved repair in three calls costing [amount omitted],
 including formal independent review and host acceptance. It reused accepted repair
 notes, so it did not call the new repair function. Real-API acceptance of
 the new dynamic schema, fewer rejected actions, and lower total task cost still

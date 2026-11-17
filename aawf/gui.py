@@ -521,6 +521,7 @@ class Dashboard:
         can_resume = (info['state'] not in ACTIVE and info['state'] != 'completed' and info['kind'] != 'demo'
                       and integrity is True and bool(events) and events[-1]['event_type'] in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'})
         info.update(agents=records("agent"), artifacts=records("artifact"), messages=records("message"),
+                    work_items=records('work_item'),
                     file_ownership=next(iter(records('file_ownership')), {'owners': {}, 'scopes': {}}),
                     file_handoffs=records('file_handoff'),
                     verification=records("verification"), claims=records("claim"), result=result,

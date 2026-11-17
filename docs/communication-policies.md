@@ -120,7 +120,7 @@ cannot replace its organization or reset its communication allowance.
 - Program file ownership/handoff regressions also pass after introducing suppressed
   notifications. No generated program source or historical run was modified.
 
-**API spending: $0.** The agents in these controls use deterministic scripted
+**API spending: [amount omitted].** The agents in these controls use deterministic scripted
 providers. The arithmetic fixture demonstrates routing, incorporation and stopping;
 it does not measure model-selected collaboration, quality gains or real swarm
 behavior. A paid model trial remains separate and requires a chosen cap.

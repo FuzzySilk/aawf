@@ -30,7 +30,7 @@ The example now selects the [Log report CLI host acceptance profile](host-accept
 which blocks final completion if its behavioral checks fail. Select that profile
 under **Independent acceptance checks** when entering this example manually.
 
-The example caps the entire team at $1, five lifetime agents, 600 seconds and
+The example caps the entire team at [amount omitted] five lifetime agents, 600 seconds and
 4,096 output tokens per call. These are ceilings, not a promise of completion.
 There is no automatic extra run or budget increase. Live execution uses the
 owner's configured model and prices and consumes API credit.
@@ -61,7 +61,7 @@ wrong physical line numbers, missing zero-count levels, and invalid-UTF-8
 tracebacks. Their deliberately weak producer suites pass; host checks must reject
 the three defects. Reference source is never copied into the agent workspace.
 
-After inspecting the preflight and choosing to spend up to the example's $1 cap:
+After inspecting the preflight and choosing to spend up to the example's [amount omitted] cap:
 
 ```text
 python examples/log_report_team.py --output runs/my-team-control --live
@@ -140,9 +140,9 @@ it does not change the original team's failed acceptance result.
 
 ## Fresh trial outcome — November 3, 2026
 
-The owner approved one fresh run with a $1 total cap. A lead, two implementation
+The owner approved one fresh run with a [amount omitted] total cap. A lead, two implementation
 workers and one independent verifier completed the program in **48 live calls
-costing $0.55286025** (679,372 tokens), with no uncertain usage or budget overrun.
+costing [amount omitted]** (679,372 tokens), with no uncertain usage or budget overrun.
 Three rejected actions were retained/accounted: two ambiguous path requests and
 one artifact publication missing its type. No paid rerun or host source edit occurred.
 
@@ -184,7 +184,7 @@ A subsequent fresh guarded trial passed strict contribution retention, host
 acceptance and independent review. Both workers' source/tests survived unchanged;
 lead and verifier each passed both preserved suites on final source. Separate
 Docker assessment passed 11 generated tests, host behavior and README commands.
-Cost was $0.52724325 across 46 calls under an explicitly approved $1 cap, with no
+Cost was [amount omitted] across 46 calls under an explicitly approved [amount omitted] cap, with no
 uncertain usage, overrun, paid retry or host source edit. This completes the finite
 team baseline; configurable organization is next. Broad reliability and live
 failed-suite recovery remain unproven. See the

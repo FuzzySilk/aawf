@@ -46,7 +46,7 @@ aligned with `fixed_subtasks`, for example:
 
 The three programming cases now provide structured assignments (case version 2).
 They are not directly comparable to version 1 without disclosing that change.
-The GUI supports optional explicit per-worker file assignments; see
-[typed reviews and file assignments](review-and-file-assignments-2026-10-21.md). Adaptive agents can use the
+The GUI's existing plain-text fixed assignments still use first-write claims;
+there is not yet a dedicated file-assignment editor. Adaptive agents can use the
 new actions without a GUI change. Existing saved files with no ownership record
 are claimed when first written; historical ownership is not invented.

@@ -56,3 +56,26 @@ This does not convert the original failed trial into a success or establish
 improved end-to-end model behavior.
 The original run and the subsequent approved retry are preserved separately.
 No third paid attempt or budget increase was made.
+
+## Local evidence
+
+The first attempt failed under restricted socket permission, before any returned
+model action, and conservatively accounted [amount omitted] as unknown usage. A
+credential-free diagnostic isolated the permission issue; the runner now checks
+reachability before creating agents. The separately approved retry capped at [amount omitted]
+accounted [amount omitted]: [amount omitted] reported usage cost and [amount omitted] uncertain
+accounting from an interrupted call. Combined accounted cost: [amount omitted], below
+the original [amount omitted] ceiling. The local balance estimate is [amount omitted].
+
+The retry made 45 model requests, yielding 43 actions, one malformed action with
+reported usage and one interrupted request. Audit integrity and cost reconciliation
+pass. Configured model: gpt-5.4-mini, no explicit reasoning effort. This is one
+configuration on one small task, not a comparison of models or strategies.
+
+Readable host assessment,
+agent report,
+measurements.
+
+The last full offline suite passed 440 tests with 16 opt-in skips; after the
+connection guard was added, all seven focused trial tests passed. No production
+runtime changes were made during the live retry or assessment.

@@ -3,6 +3,10 @@
 V1 retains legacy-equivalent admission. V2 adds role pools and solver concurrency;
 V3 adds explicit communication policies; V4 adds fixed same-problem exploration.
 V5 optionally protects lifetime slots for independent review of final synthesis.
+V6 adds accounted investigation outcomes for opt-in artifact-only exploration.
+V7 adds durable host-owned work cards without additional agent authority.
+V8 adds bounded lead recovery decisions; never worker restarts or replacement.
+V9 adds typed lead recovery, checked candidate submission and repeated-action pause.
 Unsupported dimensions fail before work starts.
 """
 from dataclasses import asdict, dataclass, fields
@@ -47,6 +51,14 @@ class Organization:
 
     @classmethod
     def from_dict(cls, value):
+        if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 9:
+            return OrganizationV9.from_dict(value)
+        if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 8:
+            return OrganizationV8.from_dict(value)
+        if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 7:
+            return OrganizationV7.from_dict(value)
+        if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 6:
+            return OrganizationV6.from_dict(value)
         if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 5:
             return OrganizationV5.from_dict(value)
         if cls is Organization and isinstance(value, dict) and type(value.get('version')) is int and value['version'] == 4:
@@ -166,6 +178,48 @@ class OrganizationV5(OrganizationV4):
             raise ValueError('final_review_slots must be a positive integer within the enabled verifier pool')
 
 
+@dataclass(frozen=True)
+class OrganizationV6(OrganizationV5):
+    """Accountable investigations, distinct from accepted final deliverables."""
+    SCHEMA_VERSION: ClassVar[int] = 6
+    version: int = 6
+
+
+@dataclass(frozen=True)
+class OrganizationV7(OrganizationV6):
+    """Persist host work cards without changing V6 acceptance or authority."""
+    SCHEMA_VERSION: ClassVar[int] = 7
+    version: int = 7
+
+
+@dataclass(frozen=True)
+class OrganizationV8(OrganizationV7):
+    """Explicit recovery accounting and small lead-owned follow-ups."""
+    SCHEMA_VERSION: ClassVar[int] = 8
+    version: int = 8
+    max_recovery_decisions: int = 3
+    max_followup_actions: int = 4
+
+    def __post_init__(self):
+        super().__post_init__()
+        for name in ('max_recovery_decisions', 'max_followup_actions'):
+            if type(getattr(self, name)) is not int or not 1 <= getattr(self, name) <= 20:
+                raise ValueError(name + ' must be an integer from 1 to 20')
+
+
+@dataclass(frozen=True)
+class OrganizationV9(OrganizationV8):
+    """Typed lead recovery actions with checked submission and repeat-pause guard."""
+    SCHEMA_VERSION: ClassVar[int] = 9
+    version: int = 9
+    max_repeated_actions: int = 3
+
+    def __post_init__(self):
+        super().__post_init__()
+        if type(self.max_repeated_actions) is not int or not 2 <= self.max_repeated_actions <= 10:
+            raise ValueError('max_repeated_actions must be an integer from 2 to 10')
+
+
 def legacy_organization(task):
     """Describe legacy choices without changing or backfilling saved tasks."""
     mode = task.features.mode
@@ -182,6 +236,11 @@ def validate_execution(task):
         return  # Preserve legacy validation/behavior, including historical runs.
     if not isinstance(organization, Organization):
         raise ValueError('Use Organization.from_dict for serialized organization settings')
+    if isinstance(organization, OrganizationV6):
+        from .presets import validate_artifact_only
+        validate_artifact_only(task.context)
+        if task.context.get('artifact_only') is not True:
+            raise ValueError('V6 investigation outcomes currently require artifact-only execution; programming/research handoffs retain their existing checks')
     reasons = organization.runtime_limitations()
     if reasons:
         raise ValueError('Organization cannot execute: ' + '; '.join(reasons))
@@ -219,10 +278,12 @@ def describe(organization):
     """Inspect a declaration without suggesting that planned settings can execute."""
     reasons = organization.runtime_limitations()
     scope = ('artifact_only_no_tools_or_context_hooks' if organization.communication != 'direct_peer' else 'shared_solver_tools') if isinstance(organization, OrganizationV3) else 'legacy_tools'
+    if isinstance(organization, OrganizationV6):
+        scope = 'artifact_only_no_tools_or_context_hooks'
     return {'organization': asdict(organization), 'runtime_dimensions_supported': not reasons, 'execution_scope': scope,
             'limitations': reasons,
             'note': 'Schema validation only. Task features, fixed assignments and lifetime budgets are checked at execution admission. '
                     'Workers exclude the lead and verifiers. Solver concurrency includes lead/workers/synthesizers, not verifiers. '
-                    'V2/V3/V4/V5 role pools are lifetime limits reserved within the global agent budget; V1 does not add role pools. '
+                    'V2 through V9 role pools are lifetime limits reserved within the global agent budget; V1 does not add role pools. '
                     'Null concurrency retains legacy scheduling within hard budgets. Legacy communication retains existing per-channel rules; '
                     'it does not claim isolated or direct-peer swarm enforcement.'}

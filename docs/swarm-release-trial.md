@@ -31,7 +31,7 @@ peer-use claims. Scripted costs are synthetic accounting fixtures, not API charg
 or evidence of model effectiveness.
 
 After configuring your own `.env` and choosing a paid cap, run once into a fresh
-directory. For example, with a $1 total cap:
+directory. For example, with a [amount omitted] total cap:
 
 ```text
 python examples/swarm_schedule.py --live --max-cost 1 --output runs/swarm_release
@@ -94,3 +94,15 @@ population-over-time measurements and cross-condition comparisons remain on S2â€
 The [first live trial assessment](swarm-release-live-2026-11-04.md) records an
 incomplete outcome, including context duplication and exhausted review capacity.
 Direct messages alone did not meet the useful peer-collaboration milestone.
+
+## Local evidence
+
+Preparation only: free preflight and six regression tests pass, including a full
+scripted two-worker/controller/verifier cycle with reconciled synthetic usage.
+Full offline suite: 456 tests, 440 passed and 16 opt-in skips. Live validation is
+still pending. The first approved attempt failed immediately under restricted
+network permission, with no returned actions. Its [amount omitted] conservative unknown
+usage remains recorded; this is not confirmed provider billing. A subsequent
+credential-free diagnostic reproduced the local socket denial and succeeded with
+the required permission. The new connection guard and seven targeted tests pass.
+No automatic retry occurred. Original assessment.

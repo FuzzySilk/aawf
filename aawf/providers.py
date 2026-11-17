@@ -2,6 +2,10 @@
 import asyncio
 import json
 import os
+import socket
+import ssl
+import http.client
+import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
@@ -117,7 +121,7 @@ def http_error(exc):
 ACTION_NAMES = ("publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
                 "spawn_agent", "request_verification", "verification_report", "create_claim",
                 "resolve_claim", "call_tool", "wait", "cancel_agent", "complete_agent", "report_blocker", "record_repairs",
-                "read_worker_test", "review_test_change", "check_candidate")
+                "read_worker_test", "review_test_change", "check_candidate", "choose_recovery", "submit_candidate", "finish_followup", "read_artifacts")
 
 # Arbitrary tool arguments/artifact JSON cannot use an open-ended object in OpenAI's
 # strict schema subset (every object requires additionalProperties=false). Encode
@@ -246,6 +250,22 @@ actual blocker; polling will not restart them. Use wait only for active agents.
 Work on agent.objective: task.objective supplies overall context. A worker should
 publish its assigned subtask's findings and complete so the lead can integrate
 them. Do not take over the lead's whole task or redelegate the same assignment.
+When candidate_checks.correction_policy is present, consult its current_decision
+for the exact failed source and the next correction step. A failed draft alone
+does not finish a repair assignment. Try a justified correction within the allowance,
+or explain an honest decision to stop; do not confuse investigation accounting with
+a repaired solution. In artifacts-only work, publish_artifact creates revised
+candidates; editable files are not required. Never invent evidence or a blocker.
+When lead_recovery is present, the lead may record a recovery_decision using its
+current source token and allowed choices. Consult its current_decision for the
+open/closed state and remaining actions. reuse_evidence opens no follow-up and
+cannot be closed by recovery_result. A lead_followup is the lead's bounded
+work, never a worker restart. Close it with recovery_result before requesting
+review or final completion. pause explicitly pauses the run for the host.
+Recovery accounting never completes an unaccounted worker or approves a solution.
+Plans describe intended changes; only new artifact content implements them.
+Check actual structured values against the intended change, not just the summary.
+Rechecking the old failed artifact does not apply a correction plan.
 Artifact content may be text or structured JSON. If a task requests an object,
 provide an actual JSON object, not a string containing JSON. When acceptance fails,
 correct the artifact in a new publication instead of repeating the same completion.
@@ -298,7 +318,8 @@ publish_artifact: type, title, content, evidence (list of artifact IDs), confide
 check_candidate: artifact_id. Available only with host candidate_checks. Checks an immutable candidate against task-specific deterministic rules; read violations, correct in a NEW artifact, and recheck. A pass is not independent review or task completion.
 publish_program: title, summary. Program lead only; host assembles metadata after saved files and full tests are ready. Returns the artifact ID for request_verification. Identical retries reuse the same artifact.
 complete_program: artifact_id, summary. Program lead only; explicitly select a current eligible artifact. All existing completion and independent review gates still apply.
-read_workspace: query (string), artifact_types (optional list); searches published artifacts ONLY, never source file contents
+read_workspace: query (string), artifact_types (optional list); literal substring search of published artifacts ONLY. Never combine multiple artifact IDs into query.
+read_artifacts: artifact_ids (1..20 distinct IDs); exact permission-checked batch lookup of published artifacts. Use this to inspect several evidence references together, not a concatenated search string.
 read_message: message_id (a message you sent or received; never another agent's private exchange)
 read_context: sections (nonempty list from task|agents|artifact_index|verification_status|validation_requirements|host_workflow|research_workflow|recovery_state); returns broader CURRENT metadata filtered for your existing permissions, not another agent's private context
 query_agents: status, topic, capability (all optional strings)
@@ -411,6 +432,20 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ProviderError("API redirects are disabled")
 
 
+def transport_category(exc):
+    """Fixed categories only: never persist exception text, URLs or response bodies."""
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, BaseException):
+        exc = exc.reason
+    for cls, category in ((TimeoutError, 'timeout'), (socket.gaierror, 'dns'),
+            (http.client.RemoteDisconnected, 'remote_disconnect'),
+            (ssl.SSLError, 'tls'), (ConnectionResetError, 'connection_reset'),
+            (ConnectionRefusedError, 'connection_refused'), (ConnectionAbortedError, 'connection_aborted'),
+            (http.client.IncompleteRead, 'incomplete_read'), (http.client.HTTPException, 'http_protocol'),
+            (UnicodeError, 'response_encoding'), (json.JSONDecodeError, 'response_json_decode')):
+        if isinstance(exc, cls): return category
+    return 'transport_other'
+
+
 class OpenAIProvider:
     """Explicit model and prices: no silent model selection or stale price table.
 
@@ -499,12 +534,32 @@ class OpenAIProvider:
                               'parameters': review_schema(context)})
         from .research_protocol import advertised as research_functions
         functions.extend(research_functions(context))
-        from .artifact_protocol import NAME as ARTIFACT_FUNCTION, function as artifact_function, history_parameters
+        from .artifact_protocol import NAME as ARTIFACT_FUNCTION, READ_NAME, function as artifact_function, read_function, history_parameters
         functions.append(artifact_function())
+        functions.append(read_function())
+        from .recovery_actions import ACTIONS as RECOVERY_ACTIONS, functions as recovery_functions
+        functions.extend(recovery_functions(context))
+        recovery_actions = (context.get('lead_recovery') or {}).get('actions')
+        if recovery_actions:
+            ordinary = next(f for f in functions if f['name'] == ARTIFACT_FUNCTION)
+            ordinary['description'] = ('Publish ordinary notes or supporting evidence only. Use choose_recovery and '
+                'finish_followup for recovery records; use submit_candidate for all checker-supported candidates '
+                'and their repair reasoning. Host rejects reserved types through this ordinary publication action.')
+            start = payload['instructions'].index('When candidate_checks.correction_policy is present,')
+            end = payload['instructions'].index('Artifact content may be text or structured JSON.', start)
+            payload['instructions'] = (payload['instructions'][:start] +
+                'Use the dedicated recovery functions when advertised. choose_recovery records a choice; '
+                'submit_candidate publishes ACTUAL candidate content and checks it, recording repair reasoning when required; '
+                'finish_followup closes an investigation without approving it. Do not manually publish recovery or correction records. '
+                'A plan is not the candidate. Follow lead_recovery.actions and current_decision for current state. '
+                'Final acceptance still requires the original evidence and independent verification.\n' + payload['instructions'][end:])
         general_schema = json.loads(canonical(ACTION_FORMAT['schema']))
         general_schema['properties']['action']['enum'].remove('publish_artifact')
+        general_schema['properties']['action']['enum'].remove('read_artifacts')
         # Capability advertisement reduces futile choices; host dispatch remains authoritative.
-        unavailable = set()
+        unavailable = set(RECOVERY_ACTIONS)
+        if recovery_actions:
+            unavailable.update(recovery_actions['unavailable_general_actions'])
         if 'tools' in context and not advertised:
             unavailable.add('call_tool')
         if context.get('features', {}).get('mode') in {'single', 'fixed'} or verifier:
@@ -516,7 +571,7 @@ class OpenAIProvider:
         if verifier:
             unavailable.update({'request_verification', 'complete_agent', 'message_agent', 'broadcast', 'wait'})
         general_schema['properties']['action']['enum'] = [a for a in general_schema['properties']['action']['enum'] if a not in unavailable]
-        if not context.get('candidate_checks'):
+        if not context.get('candidate_checks') and 'check_candidate' in general_schema['properties']['action']['enum']:
             general_schema['properties']['action']['enum'].remove('check_candidate')
         if not program_lead:
             general_schema['properties']['action']['enum'] = [name for name in general_schema['properties']['action']['enum']
@@ -543,6 +598,10 @@ class OpenAIProvider:
             if (action == 'publish_artifact' and research_function
                     and set(arguments) == {'type','title','content'} and isinstance(arguments['content'],dict)):
                 name, parameters = research_function, {'title':arguments['title'], **arguments['content']}
+            elif action == 'read_artifacts':
+                name, parameters = READ_NAME, arguments
+            elif action in RECOVERY_ACTIONS:
+                name, parameters = 'aawf_' + action, arguments
             elif action == 'verification_report' and verifier:
                 name, parameters = 'aawf_verification_report', arguments
             elif action == 'publish_artifact' and history_parameters(arguments) is not None:
@@ -577,14 +636,24 @@ class OpenAIProvider:
         payload = self._payload(context, max_output_tokens)
         request = urllib.request.Request("https://api.openai.com/v1/responses", data=canonical(payload).encode(),
                                          headers={"Authorization": "Bearer " + self._key, "Content-Type": "application/json"})
+        started, phase = time.monotonic(), 'opening'
+        def diagnostics():
+            return {'request_phase': phase, 'elapsed_seconds': round(time.monotonic() - started, 3),
+                    'configured_timeout_seconds': self.timeout, 'usage': None}
         try:
             with urllib.request.build_opener(_NoRedirect()).open(request, timeout=self.timeout) as response:
+                phase = 'reading_response'
                 data = json.load(response)
         except urllib.error.HTTPError as exc:
             # Never echo response bodies or credentials into agent context or logs.
-            raise http_error(exc) from None
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-            raise ProviderError(f"OpenAI transport failure ({type(exc).__name__})", code="transport") from None
+            failure = http_error(exc)
+            failure.diagnostics.update(diagnostics())
+            raise failure from None
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+            category = transport_category(exc)
+            raise ProviderError('OpenAI transport failure', code='transport',
+                diagnostics={**diagnostics(), 'transport_failure_category': category},
+                details=f'Transport category: {category}; phase: {phase}.') from None
         return self._parse_response(data)
 
     def _parse_response(self, data):
@@ -683,13 +752,14 @@ class OpenAIProvider:
         if diag["unexpected_content_count"]:
             reject("unexpected_content")
         from .research_protocol import FUNCTIONS as RESEARCH_FUNCTIONS, COMPLETE, publication, completion
-        from .artifact_protocol import NAME as ARTIFACT_FUNCTION, publication as artifact_publication
+        from .artifact_protocol import NAME as ARTIFACT_FUNCTION, READ_NAME, read_arguments, publication as artifact_publication
         from .research_tools_protocol import NAMES as RESEARCH_TOOLS, arguments as research_tool_arguments
+        from .recovery_actions import ACTIONS as RECOVERY_ACTIONS, validate as validate_recovery
         if functions:
             if len(functions) != 1 or texts:
                 reject("multiple_action_candidates")
             call = functions[0]
-            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", "aawf_record_repairs", ARTIFACT_FUNCTION, COMPLETE, *RESEARCH_FUNCTIONS, *RESEARCH_TOOLS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in PROGRAM_ACTIONS]}
+            if (not isinstance(call.get("name"), str) or call["name"] not in {"aawf_action", "aawf_verification_report", "aawf_record_repairs", ARTIFACT_FUNCTION, READ_NAME, COMPLETE, *RESEARCH_FUNCTIONS, *RESEARCH_TOOLS, *["aawf_" + n for n in DIRECT_FUNCTIONS], *['aawf_' + n for n in (*PROGRAM_ACTIONS, *RECOVERY_ACTIONS)]}
                     or not isinstance(call.get("arguments"), str)):
                 reject("invalid_file_function")
             diag['native_function_name'] = call['name']  # Allowlisted name only; never arguments.
@@ -749,6 +819,9 @@ class OpenAIProvider:
             except ValueError as exc:
                 reject(str(exc))
             action = {'action': 'publish_artifact'}
+        elif functions and functions[0]['name'] == READ_NAME:
+            args = decode(texts[0], 'function_arguments')
+            action = {'action': 'read_artifacts'}
         elif functions and functions[0]['name'] in RESEARCH_TOOLS:
             parameters = decode(texts[0], 'function_arguments')
             try:
@@ -769,7 +842,7 @@ class OpenAIProvider:
             except ValueError as exc:
                 reject(str(exc))
             action = {'action':'publish_artifact'}
-        elif functions and functions[0]['name'].removeprefix('aawf_') in PROGRAM_ACTIONS:
+        elif functions and functions[0]['name'].removeprefix('aawf_') in (*PROGRAM_ACTIONS, *RECOVERY_ACTIONS):
             action = {'action': functions[0]['name'].removeprefix('aawf_')}
             args = decode(texts[0], 'function_arguments')
         elif functions and functions[0]['name'] == 'aawf_verification_report':
@@ -818,6 +891,16 @@ class OpenAIProvider:
         if action['action'] in PROGRAM_ACTIONS:
             try:
                 validate_program_action(action['action'], args)
+            except ValueError as exc:
+                reject(str(exc))
+        if action['action'] in RECOVERY_ACTIONS:
+            try:
+                validate_recovery(action['action'], args)
+            except ValueError as exc:
+                reject(str(exc))
+        if action['action'] == 'read_artifacts':
+            try:
+                read_arguments(args)
             except ValueError as exc:
                 reject(str(exc))
         if len(canonical(args).encode("utf-8")) > 100_000:

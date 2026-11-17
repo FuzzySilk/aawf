@@ -54,6 +54,13 @@ Propose non-invasive tests"></textarea>
             <textarea id="team-approaches" rows="3">Construct a solution
 Seek counterexamples and alternatives</textarea>
             <p class="field-note">Each line creates one worker tackling the full goal. Distinct instructions do not guarantee different reasoning.</p>
+            <label class="sandbox-toggle" for="investigation-outcomes"><input id="investigation-outcomes" type="checkbox"> Allow partial and unsuccessful investigation reports</label>
+            <p class="field-note">Requires Artifacts only. Every worker accounts for its investigation; the final solution still needs verification. Reserves at least one final-review slot.</p>
+            <label class="sandbox-toggle" for="work-ledger"><input id="work-ledger" type="checkbox"> Track work with host progress cards</label>
+            <p class="field-note">Includes investigation reports above and requires Artifacts only. Tracks obligations and checks without automatically restarting agents.</p>
+            <label class="sandbox-toggle" for="lead-recovery"><input id="lead-recovery" type="checkbox"> Allow bounded lead recovery decisions</label>
+            <label class="sandbox-toggle" for="simple-recovery"><input id="simple-recovery" type="checkbox"> Use simplified recovery actions (experimental; includes lead recovery)</label>
+            <p class="field-note">Includes progress cards; Artifacts only. Up to 3 decisions, with up to 4 lead actions per follow-up within existing budgets. Workers are never restarted or replaced automatically.</p>
           </div>
         </div>
         <label class="sandbox-toggle" for="artifact-only"><input id="artifact-only" type="checkbox"> Artifacts only · no file, Python or web tools</label>
@@ -159,6 +166,7 @@ Seek counterexamples and alternatives</textarea>
         <button class="tab active" id="tab-timeline" role="tab" aria-selected="true" aria-controls="content-panel" data-tab="timeline">Timeline <span id="timeline-count">0</span></button>
         <button class="tab" id="tab-messages" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="messages">Messages <span id="messages-count">0</span></button>
         <button class="tab" id="tab-artifacts" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="artifacts">Artifacts <span id="artifacts-count">0</span></button>
+        <button class="tab" id="tab-progress" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="progress">Progress</button>
         <button class="tab" id="tab-verification" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="verification">Verification <span id="verification-count">0</span></button>
         <button class="tab" id="tab-report" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="report">Report</button>
         <button class="tab" id="tab-result" role="tab" aria-selected="false" aria-controls="content-panel" data-tab="result">Result</button>

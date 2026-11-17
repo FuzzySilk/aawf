@@ -108,7 +108,7 @@ Both a deliberate stop and a budget pause retain work without rerunning complete
 workers. Test providers and execution events are deterministic controls; synthetic
 token/cost entries exercise accounting and are not actual API spending.
 
-**API spending for this implementation: $0.** No live model or Docker trial was
+**API spending for this implementation: [amount omitted].** No live model or Docker trial was
 run. These tests establish the execution path and boundaries, not actual model
 diversity, swarm effectiveness or reliable synthesis on arbitrary tasks. A capped
 live trial remains separate work; usable presets followed on November 4.
