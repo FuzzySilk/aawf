@@ -39,12 +39,18 @@ def provider_factory(args):
 
 def add_provider(parser, default):
     parser.add_argument("--provider", default=default, help="openai, scripted, or trusted module:factory")
+    add_openai_options(parser)
+
+
+def add_openai_options(parser, *, reasoning_effort=None, request_timeout=None):
     parser.add_argument("--model")
     parser.add_argument("--input-price", type=float, help="USD per million input tokens")
     parser.add_argument("--output-price", type=float, help="USD per million output tokens")
     parser.add_argument("--env-file", type=Path, help="Settings file (default: .env in the current directory)")
-    parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, help="Optional; must be supported by the selected model. Default: model default")
-    parser.add_argument('--request-timeout', type=float, help='Socket timeout in seconds (0 < value <= 300); default 30 or AAWF_REQUEST_TIMEOUT')
+    parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, default=reasoning_effort,
+                        help=f"Reasoning effort supported by the selected model. Default: {reasoning_effort or 'configured effort or model default'}")
+    parser.add_argument('--request-timeout', type=float, default=request_timeout,
+                        help=f"Socket timeout in seconds (0 < value <= 300). Default: {request_timeout or 'configured timeout or 30'}")
 
 
 def add_budget(parser):

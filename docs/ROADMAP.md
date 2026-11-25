@@ -856,9 +856,16 @@ belongs in this track and is not blocked by the comparison prerequisite.
     as correct program behavior and a defect in the user-facing delivery.
     Free controls: `python -m examples.duplicate_import`. The saved decision-route
     report orders delivered messages, reads of test revisions and implementation edits.
-  - [ ] Check user-facing behavior claims against executable evidence during final
-    delivery. Use the contradictory duplicate-import README and summary as a
-    negative control alongside an accurate handoff, before paying for another trial.
+  - [x] Run the free duplicate-import delivery regression. The saved final snapshot
+    passed the executable policy checks again. Both the original README and final
+    summary contradicted those checks. Correcting just the two policy statements
+    in memory made both statements match. An offline audit binds the saved
+    result and source to the audited host check, reports each document separately,
+    and flags unrecognized policy wording for review. Run
+    `python -m examples.import_delivery_claims PATH_TO_SAVED_RUN`.
+    New duplicate-import trial reports include the check automatically.
+  - [ ] Generalize claim checking beyond the recognized duplicate-policy wording
+    and test how a lead resolves contradictions before delivering a final answer.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt
@@ -896,6 +903,14 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 
 ## 4. Model and provider flexibility
 
+- [x] Verify the live model settings by trial family. The November 16 focused
+  lead recovery probe and November 17 recovery swarm trials selected GPT-5.4
+  with medium reasoning explicitly. All three November 25 programming trials
+  selected GPT-5.4-mini with low reasoning, including their leads. Each of those
+  programming runs used one provider for all roles. The programming examples
+  now display the resolved model, effort and shared cap before connecting, and
+  accept per-run model and price overrides. See `--help` on
+  `python -m examples.duplicate_import` or `python -m examples.todo_debug_team`.
 - [ ] Allow explicit per-role model/provider choices, including a different reviewer
   model when useful. Preserve provider-independent controller behavior and accounting.
 - [ ] Broader built-in live provider coverage is a possible extension of that work;

@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 
 from aawf.acceptance_profiles import DUPLICATE_IMPORT_CHECKS
+from aawf.cli import add_openai_options
 from aawf.gui import validate_request
 from aawf.sandbox import sandbox_status
 from examples import private_storage_repro, todo_debug_team as team
+from examples.import_delivery_claims import audit as audit_delivery_claims
 
 
 IMPLEMENT = "Implement the agreed import behavior in task_import.py. Own only that file."
@@ -126,8 +128,15 @@ def report(assessment, final_result):
     answer = final_result.get("answer_or_artifact")
     summary = answer.get("summary") if isinstance(answer, dict) else answer
     lines.extend("    " + line for line in str(summary or "(no summary)").splitlines())
-    lines.extend(["", "The host behavior checks exercise the Python function. The README and lead summary need separate review.",
-                  "", "## How the decision traveled", ""])
+    review = assessment.get("delivery_claims")
+    if review:
+        lines.extend(["", "## Delivery claim check", "", f"Outcome: **{review['status']}**.", ""])
+        for name, finding in review.get("documents", {}).items():
+            lines.append(f"- {name}: {finding['status']}.")
+            for hit in finding["claims"]:
+                lines.extend(["", "    " + hit["text"], ""])
+        lines.append("This check covers recognized statements about which title wins on duplicate IDs.")
+    lines.extend(["", "## How the decision traveled", ""])
     for row in assessment["routes"]:
         kind = row["kind"]
         if kind == "delivery":
@@ -173,6 +182,7 @@ async def run(args):
             suite, _ = await team.evaluate_fixture(source, {"test_conflict.py": files["test_conflict.py"]},
                                                    environment, False, module="task_import.py")
             assessment["replay"][policy] = {k: suite[k] for k in ("success", "stderr")}
+    assessment["delivery_claims"] = audit_delivery_claims(args.output)
     team.write(args.output / "assessment.json", assessment)
     result = json.loads((args.output / "result.json").read_text(encoding="utf-8"))
     (args.output / "decision-route.md").write_text(report(assessment, result), encoding="utf-8")
@@ -185,5 +195,5 @@ if __name__ == "__main__":
     parser.add_argument("--max-cost", type=float)
     parser.add_argument("--max-live-calls", type=int, default=40)
     parser.add_argument("--output", type=Path, default=Path("runs/duplicate_import"))
-    parser.set_defaults(model=None, input_price=None, output_price=None, reasoning_effort="low", request_timeout=90)
+    add_openai_options(parser, reasoning_effort="low", request_timeout=90)
     asyncio.run(run(parser.parse_args()))

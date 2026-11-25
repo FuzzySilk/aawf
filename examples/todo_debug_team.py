@@ -7,6 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from aawf.acceptance_profiles import TODO_STORAGE_CHECKS_V2
+from aawf.cli import add_openai_options
 from aawf.config import openai_settings
 from aawf.gui import validate_request
 from aawf.organization import OrganizationV3
@@ -212,6 +213,9 @@ async def run(args):
 
 async def execute_team(args, task, environment, directory, seed_files, enable_brief=None):
     settings = openai_settings(args)
+    print(f"Lead, workers and verifier: {settings['model']} / "
+          f"{settings.get('reasoning_effort', 'model default')} reasoning. "
+          f"Shared limit: {args.max_live_calls} calls, ${task.budget.max_external_cost:g}.", flush=True)
     provider = BoundedProvider(OpenAIProvider(**settings), args.max_live_calls)
     connection_preflight()
     directory.mkdir(parents=True, exist_ok=False)
@@ -251,5 +255,5 @@ if __name__ == "__main__":
     parser.add_argument("--max-live-calls", type=int, default=40)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--private-repro", action="store_true", help="Seed the stale-session bug and brief only the regression worker")
-    parser.set_defaults(model=None, input_price=None, output_price=None, reasoning_effort="low", request_timeout=90)
+    add_openai_options(parser, reasoning_effort="low", request_timeout=90)
     asyncio.run(run(parser.parse_args()))
