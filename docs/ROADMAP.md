@@ -886,6 +886,11 @@ belongs in this track and is not blocked by the comparison prerequisite.
     - [ ] Validate the revised lookup in live independent review and complete a
       delivery using the exact reviewed summary. The verifier still judges prose
       against the execution evidence; reading it alone cannot establish correctness.
+      - [x] Add a free preview and a bounded continuation for the saved handoff.
+        `python -m examples.continue_import_handoff --help` lists the options.
+        The preview checks the source, checkpoint, Docker image and next lead
+        reservation. The continuation preserves prior calls, charges and reviews,
+        and archives the previous result before updating the report.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt

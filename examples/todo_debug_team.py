@@ -235,17 +235,23 @@ async def execute_team(args, task, environment, directory, seed_files, enable_br
         result = await controller.run()
         write(directory / "result.json", result.to_dict())
         export_trace(store, controller.id, directory / "trace.html")
-        files, manifest, digest = source_snapshot(workspace.root)
-        host = [h for h in store.records(controller.id, "host_acceptance") if h["source_snapshot_sha256"] == digest]
-        assessment = dict(status=result.status, verified=result.verified, host_passed=bool(host and host[-1]["status"] == "passed"),
-                          calls=provider.calls, cost=result.cost, integrity=store.verify_integrity(), manifest=manifest)
-        hashes = {row["path"]: row["sha256"] for row in manifest}
-        assessment["handoffs"] = [
-            {"worker": h["from"], "files": {p: bool(d and hashes.get(p) == d) for p, d in h["files"].items()}}
-            for h in store.records(controller.id, "file_handoff")]
+        assessment, files = assess_program(controller, workspace, result, provider.calls)
         return assessment, files, store.events(controller.id), store.records(controller.id, "agent")
     finally:
         store.close()
+
+
+def assess_program(controller, workspace, result, calls):
+    store = controller.store
+    files, manifest, digest = source_snapshot(workspace.root)
+    host = [h for h in store.records(controller.id, "host_acceptance") if h["source_snapshot_sha256"] == digest]
+    assessment = dict(status=result.status, verified=result.verified, host_passed=bool(host and host[-1]["status"] == "passed"),
+                      calls=calls, cost=result.cost, integrity=store.verify_integrity(), manifest=manifest)
+    hashes = {row["path"]: row["sha256"] for row in manifest}
+    assessment["handoffs"] = [
+        {"worker": h["from"], "files": {p: bool(d and hashes.get(p) == d) for p, d in h["files"].items()}}
+        for h in store.records(controller.id, "file_handoff")]
+    return assessment, files
 
 
 if __name__ == "__main__":
