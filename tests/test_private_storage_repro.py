@@ -14,14 +14,25 @@ from aawf.sandbox import DockerPython, enable_program_workflow
 from aawf.store import Store, canonical
 from aawf.tools import FileWorkspace, Registry
 from examples import private_storage_repro as trial
+from examples import duplicate_import
 from examples import todo_debug_team as base
 from tests.test_runtime import IdleProvider
 
 
 class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
     async def test_initial_provider_inputs(self):
-        _, _, task, _ = validate_request(trial.configure(base.request(1)))
         self.assertEqual(PROFILES["storage_incident_v1"]["code"], PROFILES["todo_storage_v2"]["code"])
+        await self.check_inputs(trial, trial.configure(base.request(1)),
+                                {"todo_store.py": base.STALE_RESTORE, "test_roundtrip.py": base.SMOKE},
+                                ["TD-417", "collect parcel"])
+
+    async def test_import_policy_is_private_in_initial_provider_inputs(self):
+        await self.check_inputs(duplicate_import, duplicate_import.request(1),
+                                {"task_import.py": duplicate_import.SEED, "test_disjoint.py": duplicate_import.SMOKE},
+                                ["IM-218", "the incoming title wins", "approved label"])
+
+    async def check_inputs(self, experiment, request, files, private_strings):
+        _, _, task, _ = validate_request(request)
         with tempfile.TemporaryDirectory() as directory:
             workspace = FileWorkspace(Path(directory) / "files")
             store = Store(Path(directory) / "trace.sqlite")
@@ -30,24 +41,26 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
             sandbox = DockerPython(workspace, env["image_id"], env)
             c = Controller(task, IdleProvider(), store, Registry(workspace.tools() + sandbox.tools()))
             try:
-                seed_project(c, workspace, {"todo_store.py": base.STALE_RESTORE, "test_roundtrip.py": base.SMOKE})
+                seed_project(c, workspace, files)
                 enable_program_workflow(c, workspace)
-                trial.enable(c)
+                experiment.enable(c)
                 c.started = time.monotonic()
                 lead = c._new_agent(task.objective, role="lead")
                 c.root_id = lead.id
-                implementer = c._new_agent(trial.IMPLEMENT, lead, files=["todo_store.py"])
-                investigator = c._new_agent(trial.INVESTIGATE, lead, files=["test_damage.py"])
+                impl_files, test_files = request["fixed_file_assignments"]
+                implementer = c._new_agent(experiment.IMPLEMENT, lead, files=impl_files)
+                investigator = c._new_agent(experiment.INVESTIGATE, lead, files=test_files)
                 verifier = c._new_agent("Review program", lead, role="verifier")
                 for agent in (investigator, lead, implementer, verifier):
                     for focused in (False, True):
                         ctx = c._context(agent, deliver_messages=False, focused=focused)
                         wire = canonical(OpenAIProvider._input(ctx))
-                        self.assertEqual("TD-417" in wire, agent == investigator)
-                        self.assertEqual("collect parcel" in wire, agent == investigator)
+                        for marker in private_strings:
+                            self.assertEqual(marker in wire, agent == investigator)
                         if agent != investigator:
                             self.assertNotIn("checks refusal leaves external repairs", wire)
-                self.assertNotIn("TD-417", canonical(store.events()))
+                for marker in private_strings:
+                    self.assertNotIn(marker, canonical(store.events()))
             finally:
                 for runner in c.runners.values():
                     runner.cancel()

@@ -139,16 +139,16 @@ the exact program and obtain independent verification. Explain any peer contribu
                     max_steps_per_agent=48, max_output_tokens=4096, max_tool_calls=150, max_action_retries=0))
 
 
-async def evaluate_fixture(source, tests, environment, check_behavior=True):
+async def evaluate_fixture(source, tests, environment, check_behavior=True, *, module="todo_store.py", checks=TODO_STORAGE_CHECKS_V2):
     with tempfile.TemporaryDirectory(prefix="aawf-todo-") as directory:
         workspace = FileWorkspace(Path(directory))
-        for name, body in {"todo_store.py": source, **tests}.items():
+        for name, body in {module: source, **tests}.items():
             workspace.write(name, body)
         runner = DockerPython(workspace, environment["image_id"], environment)
         suite = await runner.run_tests()
         host = None
         if check_behavior:
-            host = await runner.run_check(TODO_STORAGE_CHECKS_V2 + '\nprint("checks finished")')
+            host = await runner.run_check(checks + '\nprint("checks finished")')
         return suite, host
 
 
@@ -190,10 +190,30 @@ async def run(args):
     await controls(environment)
     if not args.live:
         return
+    directory = args.output or Path("runs/todo_private_repro" if args.private_repro else "runs/todo_debug_team")
+    seed = STALE_RESTORE if args.private_repro else SEED
+    assessment, files, events, agents = await execute_team(
+        args, task, environment, directory, {"todo_store.py": seed, "test_roundtrip.py": SMOKE},
+        private_storage_repro.enable if args.private_repro else None)
+    if args.private_repro:
+        hashes = {row["path"]: row["sha256"] for row in assessment["manifest"]}
+        assessment["peer_timing"] = private_storage_repro.timing(events, agents, hashes.get("todo_store.py"))
+    assessment["original_smoke_retained"] = files.get("test_roundtrip.py") == SMOKE
+    if "test_damage.py" in files:
+        tests = {"test_damage.py": files["test_damage.py"]}
+        for label, source in (("seed", seed), ("reference", REFERENCE)):
+            suite, _ = await evaluate_fixture(source, tests, environment, check_behavior=False)
+            assessment[label + "_regression"] = {k: suite[k] for k in ("success", "stderr")}
+    write(directory / "assessment.json", assessment)
+    if args.private_repro:
+        (directory / "peer-timing.md").write_text(private_storage_repro.report(assessment), encoding="utf-8")
+    print(json.dumps(assessment), flush=True)
+
+
+async def execute_team(args, task, environment, directory, seed_files, enable_brief=None):
     settings = openai_settings(args)
     provider = BoundedProvider(OpenAIProvider(**settings), args.max_live_calls)
     connection_preflight()
-    directory = args.output or Path("runs/todo_private_repro" if args.private_repro else "runs/todo_debug_team")
     directory.mkdir(parents=True, exist_ok=False)
     workspace = FileWorkspace(directory / "files")
     runner = DockerPython(workspace, environment["image_id"], environment)
@@ -202,11 +222,10 @@ async def run(args):
         task.context["execution_environment"] = environment
         controller = Controller(task, provider, store, Registry(workspace.tools() + runner.tools()))
         provider.controller = controller
-        seed = STALE_RESTORE if args.private_repro else SEED
-        seed_project(controller, workspace, {"todo_store.py": seed, "test_roundtrip.py": SMOKE})
+        seed_project(controller, workspace, seed_files)
         enable_program_workflow(controller, workspace)
-        if args.private_repro:
-            private_storage_repro.enable(controller)
+        if enable_brief:
+            enable_brief(controller)
         write(directory / "task.json", asdict(task))
         write(directory / "provider.json", {k: v for k, v in settings.items() if k != "api_key"})
         result = await controller.run()
@@ -217,22 +236,10 @@ async def run(args):
         assessment = dict(status=result.status, verified=result.verified, host_passed=bool(host and host[-1]["status"] == "passed"),
                           calls=provider.calls, cost=result.cost, integrity=store.verify_integrity(), manifest=manifest)
         hashes = {row["path"]: row["sha256"] for row in manifest}
-        if args.private_repro:
-            assessment["peer_timing"] = private_storage_repro.timing(
-                store.events(controller.id), store.records(controller.id, "agent"), hashes.get("todo_store.py"))
         assessment["handoffs"] = [
             {"worker": h["from"], "files": {p: bool(d and hashes.get(p) == d) for p, d in h["files"].items()}}
             for h in store.records(controller.id, "file_handoff")]
-        assessment["original_smoke_retained"] = files.get("test_roundtrip.py") == SMOKE
-        if "test_damage.py" in files:
-            tests = {"test_damage.py": files["test_damage.py"]}
-            for label, source in (("seed", seed), ("reference", REFERENCE)):
-                suite, _ = await evaluate_fixture(source, tests, environment, check_behavior=False)
-                assessment[label + "_regression"] = {k: suite[k] for k in ("success", "stderr")}
-        write(directory / "assessment.json", assessment)
-        if args.private_repro:
-            (directory / "peer-timing.md").write_text(private_storage_repro.report(assessment), encoding="utf-8")
-        print(json.dumps(assessment), flush=True)
+        return assessment, files, store.events(controller.id), store.records(controller.id, "agent")
     finally:
         store.close()
 

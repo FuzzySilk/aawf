@@ -28,13 +28,13 @@ def configure(request):
                            "Integrate the workers' files and independently verify the exact final source."]}
 
 
-def enable(controller):
+def enable(controller, investigator_objective=INVESTIGATE, brief=BRIEF):
     program_context = controller.context_provider
 
     def context(agent):
         workflow = program_context(agent)
-        if agent.role == "worker" and agent.objective == INVESTIGATE:
-            return {**workflow, "user_incident_account": BRIEF}
+        if agent.role == "worker" and agent.objective == investigator_objective:
+            return {**workflow, "user_incident_account": brief}
         return workflow
 
     controller.context_provider = context

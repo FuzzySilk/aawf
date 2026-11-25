@@ -845,9 +845,20 @@ belongs in this track and is not blocked by the comparison prerequisite.
     and check context visibility and timing with `python -m unittest tests.test_private_storage_repro`.
     The optional live command requires `--live --max-cost` with an explicit dollar cap.
     The local run directory contains the human-readable `peer-timing.md` and trace.
-  - [ ] Investigate peer use on a case with two plausible implementations where the
-    regression investigator has a user requirement that distinguishes them. Track
-    whether the implementer received it directly, through the lead or via a shared test.
+  - [x] Run the duplicate-import experiment with two plausible policies. Only the
+    investigator initially received the user's choice. Both implementations passed
+    the public smoke test. The investigator's regression rejected local-wins and
+    passed incoming-wins. The implementer had already written incoming-wins before
+    any policy message or shared regression was available. The investigator's
+    handoff reached the lead. No investigator-to-implementer transfer was observed.
+    Independent review and executable host checks passed, but the implementation
+    handoff, README and final summary incorrectly promised local-wins. Record this
+    as correct program behavior and a defect in the user-facing delivery.
+    Free controls: `python -m examples.duplicate_import`. The saved decision-route
+    report orders delivered messages, reads of test revisions and implementation edits.
+  - [ ] Check user-facing behavior claims against executable evidence during final
+    delivery. Use the contradictory duplicate-import README and summary as a
+    negative control alongside an accurate handoff, before paying for another trial.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt

@@ -113,7 +113,31 @@ with tempfile.TemporaryDirectory() as directory:
             assert path.read_bytes() == replacement, "refused save overwrote external repair"
 '''
 
+DUPLICATE_IMPORT_CHECKS = '''
+from copy import deepcopy
+from task_import import merge_tasks
+
+def check(local, incoming, expected):
+    original = deepcopy((local, incoming))
+    assert merge_tasks(local, incoming) == expected, "merged records do not match the user contract"
+    assert (local, incoming) == original, "input was modified"
+
+def row(key, title):
+    return {"id": key, "title": title}
+
+a, b = row("A", "old A"), row("B", "old B")
+fresh_a, fresh_b = row("A", "edit A"), row("B", "edit B")
+c, d = row("C", "new C"), row("D", "new D")
+check([], [], [])
+check([a, b], [], [a, b])
+check([], [b, a], [b, a])
+check([a], [fresh_a], [fresh_a])
+check([a, b], [c, fresh_b, d, fresh_a], [fresh_a, fresh_b, c, d])
+'''
+
 PROFILES = {
+    "task_import_v1": {"label": "Task import", "code": DUPLICATE_IMPORT_CHECKS,
+        "description": "Checks import behavior against the user's requirements, including ordering and input preservation."},
     "storage_incident_v1": {"label": "Storage incident investigation", "code": TODO_STORAGE_CHECKS_V2,
         "description": "Exercises normal storage operations and the reported data-loss scenario."},
     "todo_storage_v2": {"label": "To-do storage repair with stale sessions", "code": TODO_STORAGE_CHECKS_V2,
