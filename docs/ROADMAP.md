@@ -494,10 +494,11 @@ the broader modularization commitment remains in section 6.
   Validation: 20 focused tests passed; full suite 584 tests, 568 passed and 16
   optional skips. Live effectiveness remains unproven.
   [Behavior and limits](lead-recovery.md#immediate-recovery-guidance).
-- [ ] **Next — Live recovery completion:** with a separate authorized cap,
-  demonstrate retained worker evidence, useful bounded follow-up and strict
-  independent final acceptance. Guidance implementation is not proof of live
-  effectiveness; no automatic rerun or increase of the failed trial's limits.
+- [x] **Live recovery completion with scripted workers:** the November 17 saved
+  recovery finalization below subsequently demonstrated retained worker evidence,
+  useful bounded follow-up and strict independent final acceptance. This resolves
+  the earlier live-lead milestone; actual live-worker recovery remains open below.
+  Earlier failed trials and their limits remain part of the record.
 - [x] **November 16, 2026 — Recovery guidance live trial assessed:** one follow-up
   opened and closed inconclusively after two context reads, but no useful new
   evidence or revised candidate resulted. The lead checked repair plans as though
@@ -615,11 +616,62 @@ the broader modularization commitment remains in section 6.
   diagnosis or general reliability claim. The historical incomplete result is
   preserved; the original strict peer metric still remains false.
   [Outcome and limits](complementary-evidence.md#saved-continuation--november-17-2026).
-- [ ] **Broader peer observation and live recovery coverage:** distinguish
-  shared-workspace discovery, message-driven reads, report-level confirmation and
-  candidate revisions without overwriting historical metrics or asserting causality.
-  Preserve accepted baselines; live recovery remains separate from successful
-  evidence reuse. Isolate model versus effort later if a cheaper configuration is needed.
+- [x] **November 17, 2026 — Broader collaboration observation reporting:** normal
+  reports now distinguish explicit peer reads before/after relevant delivery,
+  report-only citations and changed/unchanged candidate content, with check status
+  and final retention kept separate. New reads record only visible returned IDs;
+  historical experiment events are supported without inventing missing reads.
+  Re-export of the completed complementary trial preserves its audit and strict
+  metric. Confirmation and causality are not inferred from citations or timing.
+  Final full suite: 643 run, 627 passed, 16 optional skips. No API spending.
+  [Reporting scope and controls](collaboration-reporting.md).
+- [ ] **Broader semantic observation and live recovery coverage:** assess whether
+  peer evidence confirms, corrects or challenges a claim without unsupported
+  causal conclusions. Preserve accepted baselines; live recovery from an actual
+  unsuccessful worker remains separate from successful evidence reuse. Isolate
+  model versus effort later if a cheaper configuration is needed.
+- [x] **November 17, 2026 — Restricted-investigation recovery trial prepared:**
+  new opt-in profile lets a live worker investigate a refutable restriction while
+  another supplies useful partial bounds. Structured checks reject false proofs;
+  chronological evidence distinguishes bounded recovery from successful reuse.
+  Final acceptance and independent review remain strict. Nine free test methods
+  pass; full suite 652 run, 636 passed, 16 optional skips. No API spending.
+  Scripted controls are not labeled live evidence.
+  [Experiment and limitations](failed-approach-recovery.md).
+- [x] **November 17, 2026 — First restricted-investigation live trial assessed:**
+  live workers produced checked negative/partial findings; the lead combined both
+  into a valid checked schedule and closed a bounded follow-up. It anchored that
+  follow-up to the partial source and sent its draft directly to review, omitting
+  the requested separate final retaining closure. Review evidence was published
+  but budget admission paused the run before a verdict. Audit and accounting pass;
+  no rerun or increase. The original strict recovery metric remains false.
+  [Outcome and limitations](failed-approach-recovery.md#first-live-trial--november-17-2026).
+- [x] **November 17, 2026 — Host-enforced recovery finalization:** opt-in policy
+  rejects review/completion of old follow-up drafts and finals missing closure
+  evidence, while preserving normal reuse. Saved continuation retains the old
+  reviewer and requires distinct independent review of a new final; workers,
+  charges and original contract survive. Seven free tests pass, including no
+  approval transfer and another pause at a call boundary. Actual saved preflight
+  passes without API calls or changes to the run. Live effectiveness remains open.
+  Full suite: 651 run, 635 passed, 16 optional skips.
+  [Behavior and limitations](recovery-finalization.md).
+- [x] **November 17, 2026 — Live finalization guard and new-final review:** a
+  bounded saved continuation rejected one old-draft completion attempt; the lead
+  then published the required final retaining closure. A distinct verifier passed
+  that exact final, and local host readiness/arithmetic agree. Workers, original
+  audit prefix, contract and accounting remain intact. The run paused before the
+  lead's last completion call because its reservation exceeded remaining allowance.
+  This validates the guard, not completed-run acceptance or the historical strict
+  negative-source metric. No automatic rerun or further increase.
+  [Live outcome](recovery-finalization.md#live-continuation--november-17-2026).
+- [x] **November 25, 2026 — Final completion headroom and reporting.** The
+  resumed request references repeated historical metadata. Preflight estimates
+  its reservation offline. Paused reports identify the artifacts with passing
+  verdicts. One lead call completed the reviewed final within the existing cap.
+  Both worker contributions and the closed follow-up survived final acceptance.
+- [ ] **Recovery anchored directly to a negative worker result.** The completed
+  example combined negative and partial findings. Its formal follow-up selected
+  the partial worker, leaving the original negative-source research question open.
 - [x] **November 16, 2026 — Immediate correction guidance and focused live repair:**
   versioned guidance names the exact failed source and follows plan/publication/
   check states without forcing every worker to solve the objective. A separately

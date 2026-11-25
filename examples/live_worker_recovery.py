@@ -82,7 +82,7 @@ def accept(c, finals):
 
 
 def preflight(profile='baseline'):
-    if profile not in ('baseline','complementary'): raise ValueError('Unknown trial profile')
+    if profile not in ('baseline','complementary','failed-approach'): raise ValueError('Unknown trial profile')
     task = make_task(1)
     if task.context['release_case'] != trial.probe.make_contract().inputs:
         raise ValueError('Candidate contract and task inputs differ')
@@ -92,6 +92,9 @@ def preflight(profile='baseline'):
     if profile=='complementary':
         from examples import complementary_evidence as peer
         checks.update(peer.preflight())
+    if profile=='failed-approach':
+        from examples import failed_approach
+        checks.update(failed_approach.preflight())
     return checks
 
 
@@ -137,6 +140,10 @@ async def run(args, provider=None):
     if profile=='complementary':
         from examples import complementary_evidence as peer
         contract=peer.contract(contract); task=peer.task(task,contract)
+    if profile=='failed-approach':
+        from examples import failed_approach
+        contract=failed_approach.contract(contract); task=failed_approach.task(task,contract)
+        task=replace(task, context={**task.context, 'recovery_finalization': {'version': 1}})
     directory.mkdir(parents=True, exist_ok=False)
     trial.schedule.write(directory/'experiment.json', {'version':1,'kind':'live_worker_recovery','profile':profile,'task':asdict(task),
         'contract':contract.descriptor(),'provider_kind':'live_openai' if settings else 'scripted_test',
@@ -155,6 +162,7 @@ async def run(args, provider=None):
             if c.root_id: print(json.dumps({'usage':c.ledger.totals(c.root_id),'calls':router.calls}),flush=True)
         result=job.result(); outcome=assess(c,result,router)
         if profile=='complementary': outcome.update(peer.assess(c,result))
+        if profile=='failed-approach': outcome.update(failed_approach.assess(c,result,live_provider=settings is not None))
         trial.schedule.write(directory/'result.json',result.to_dict()); trial.schedule.write(directory/'assessment.json',outcome)
         md='# Live-worker recovery trial\n\n'+'\n\n'.join(f'**{k.replace("_"," ")}:** {v}' for k,v in outcome.items())+'\n'
         (directory/'assessment.md').write_text(md,encoding='utf-8')
@@ -174,7 +182,7 @@ async def run(args, provider=None):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live',action='store_true'); parser.add_argument('--max-cost',type=float)
-    parser.add_argument('--profile',choices=('baseline','complementary'),default='baseline')
+    parser.add_argument('--profile',choices=('baseline','complementary','failed-approach'),default='baseline')
     parser.add_argument('--max-live-calls',type=int,help='Required for live execution; shared across all roles, at most 40')
     parser.add_argument('--output',type=Path,default=Path('runs/live_worker_recovery'))
     parser.add_argument('--env-file',type=Path); parser.add_argument('--model')

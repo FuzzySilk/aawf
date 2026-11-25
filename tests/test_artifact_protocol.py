@@ -145,10 +145,15 @@ class ExactArtifactReadTests(unittest.IsolatedAsyncioTestCase):
         c, root, a, b = await self.actors()
         refs = [c._publish(a, 'note', str(i), 'Evidence')['id'] for i in range(23)]
         before = len(self.store.events(c.id))
+        original_artifacts = self.store.records(c.id, 'artifact')
         result = c._read_artifacts(root, [refs[-1], refs[0]])
         self.assertEqual([r['id'] for r in result['artifacts']], [refs[-1], refs[0]])
         self.assertEqual(result['unavailable_ids'], []); self.assertFalse(result['truncated'])
-        self.assertEqual(len(self.store.events(c.id)), before)
+        added = self.store.events(c.id)[before:]
+        self.assertEqual(len(added), 1)
+        self.assertEqual(added[0]['event_type'], 'ARTIFACTS_READ')
+        self.assertEqual(added[0]['payload'], {'action': 'read_artifacts', 'artifact_ids': [refs[-1], refs[0]], 'truncated': False})
+        self.assertEqual(self.store.records(c.id, 'artifact'), original_artifacts)
         self.assertEqual(c._read(root, query=' '.join([refs[-1], refs[0]]))['artifacts'], [])
         for ids in ([], refs, [refs[0], refs[0]], 'not-list', [None]):
             with self.assertRaises(ValueError): c._read_artifacts(root, ids)

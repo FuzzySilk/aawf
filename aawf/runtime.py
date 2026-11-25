@@ -113,6 +113,8 @@ class Controller:
         self.work_ledger = WorkLedger(self)
         from .lead_recovery import LeadRecovery
         self.lead_recovery = LeadRecovery(self)
+        from .recovery_finalization import requirements
+        requirements(self)
         from .recovery_actions import RecoveryActions
         self.recovery_actions = RecoveryActions(self)
 
@@ -797,6 +799,8 @@ class Controller:
         self.communication.require_artifact(agent, artifact)
         self.lead_recovery.require_deliverable([artifact_id])
         self.lead_recovery.require_closed(agent)
+        from .recovery_finalization import require as require_recovery_final
+        require_recovery_final(self, agent, [artifact_id])
         if self.exploration.investigations.enabled and artifact['type'] == 'investigation_report':
             raise PolicyDenied('Investigation reports account for work; request final review of a separate candidate with the reports as evidence')
         if self.communication.restricted and agent.id != self.root_id:
@@ -883,6 +887,8 @@ class Controller:
         from .artifact_protocol import read_arguments
         read_arguments({'artifact_ids': artifact_ids})
         visible = {a['id']: a for a in self._visible_workspace_artifacts(agent)}
+        self.emit('ARTIFACTS_READ', {'action': 'read_artifacts',
+                  'artifact_ids': [ref for ref in artifact_ids if ref in visible], 'truncated': False}, agent)
         return {'artifacts': [visible[ref] for ref in artifact_ids if ref in visible],
                 'unavailable_ids': [ref for ref in artifact_ids if ref not in visible], 'truncated': False,
                 'scope': 'Exact published-artifact lookup under existing visibility. Unavailable means missing or not permitted; it does not establish that a hidden artifact exists.'}
@@ -902,6 +908,8 @@ class Controller:
                 claims = [self.communication.claim_view(r) for r in claims]
             visible_ids = {a['id'] for a in artifacts}
             reviews = [r for r in reviews if r['artifact_id'] in visible_ids]
+        self.emit('ARTIFACTS_READ', {'action': 'read_workspace',
+                  'artifact_ids': [a['id'] for a in matches[:20]], 'truncated': len(matches) > 20}, agent)
         return {"artifacts": matches[:20], "truncated": len(matches) > 20,
                 "scope": "Published artifacts only, not source files. Use call_tool read_file with a saved path to inspect actual code/tests/README; list_files lists paths.",
                 "claims": claims, "verification": reviews}
@@ -1020,6 +1028,8 @@ class Controller:
             self.candidate_checks.require(agent, artifact_ids)
             self.lead_recovery.require_deliverable(artifact_ids)
             self.lead_recovery.require_closed(agent)
+            from .recovery_finalization import require as require_recovery_final
+            require_recovery_final(self, agent, artifact_ids)
             self._completion_preflight(agent, artifact_ids, unresolved)
             if self.acceptance:
                 accepted = self.acceptance(self.task, [self._artifact(id_) for id_ in artifact_ids])

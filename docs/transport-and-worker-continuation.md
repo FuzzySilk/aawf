@@ -30,6 +30,11 @@ added and no validation or permission boundaries were relaxed.
 
 ## Saved finalization
 
+This section describes same-target baseline/complementary finalization. The later
+[restricted-investigation extension](recovery-finalization.md) also handles a
+missing separate final: it retains the old review and requires a distinct
+independent review of the new artifact, without rerunning workers.
+
 The default command performs a read-only preflight without credentials or network:
 
 ```powershell
@@ -91,5 +96,6 @@ the explicit 90-second socket timeout. Prior uncertain accounting remains charge
 This validates one saved continuation. A longer timeout cannot guarantee completion
 or prevent network failures, and the original failure's precise subtype remains
 unknown. The previous strict peer-influence metric and its historical false result
-are unchanged. Broader shared-workspace and report-confirmation metrics remain
-separate planned work.
+are unchanged. [Broader collaboration observations](collaboration-reporting.md)
+now report explicit read order, report citations and candidate changes without
+automatically inferring confirmation or causality.

@@ -49,6 +49,25 @@ def resolve(context, path):
 
 
 class TransportTests(unittest.TestCase):
+    def test_resumed_history_reuses_exact_metadata_and_wait_only(self):
+        context = contract_fixture()
+        objective = context['task']['objective']
+        artifact = {'id': 'a', 'evidence': [], 'content': {'objective': objective}, 'objective': objective}
+        wait = {'findings': 'pending evidence ' * 90}
+        context['recent_history'] = [{'action': 'submit_candidate', 'result': {'artifact': artifact}},
+                                     {'action': 'wait', 'result': wait}]
+        context['last_result'] = {'continuation': True, 'previous_result': copy.deepcopy(wait)}
+        original = copy.deepcopy(context)
+        wire = artifact_transport_context(context)
+        self.assertEqual(context, original)
+        transported = wire['recent_history'][0]['result']['artifact']
+        self.assertEqual(transported['objective_reference'], 'task.objective')
+        self.assertEqual(transported['content'], artifact['content'])
+        self.assertEqual(wire['last_result']['previous_result_reference'], 'recent_history[1].result')
+        self.assertEqual(wire['recent_history'][1]['result'], wait)
+        context['last_result']['previous_result']['findings'] += ' revised'
+        self.assertIn('previous_result', artifact_transport_context(context)['last_result'])
+
     def test_small_requests_do_not_grow(self):
         context = {'task':{'objective':'Small','context':{'artifact_only':True}},
                    'agent':{'objective':'Small'}, 'verification_status':[

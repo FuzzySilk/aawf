@@ -4,6 +4,12 @@ Implemented November 17, 2026. This extends the accepted scripted-worker baselin
 with an entry point that sends every lead, worker and verifier model turn to the
 selected provider. It does not change existing GUI presets or acceptance rules.
 
+The new [restricted-investigation profile](failed-approach-recovery.md) provides
+an explicit recovery opportunity and checks its evidence chain separately from
+final acceptance. Its free controls pass; the first live trial produced useful
+mixed findings and a valid plan but paused before final acceptance. Completed
+live-worker recovery remains open.
+
 Two workers investigate the same small fictional deployment schedule through
 different declared approaches: dependencies, and resource/deadline constraints.
 Direct peer messaging is available; workers should send concrete useful findings
@@ -103,6 +109,7 @@ The subsequent [complementary-evidence trial](complementary-evidence.md) added a
 proposer/auditor exchange and completed with candidate/partial worker outcomes,
 including a saved continuation through independent acceptance. Its observed use
 was shared-workspace discovery and report-level confirmation, not a demonstrated
-message-caused revision. Broader observation categories and live failed-investigation
-recovery remain open; final correctness, reuse, peer influence and recovery are
-assessed separately.
+message-caused revision. [Broader observation reporting](collaboration-reporting.md)
+now separates read order, report citations and candidate content changes. Semantic
+interpretation and live failed-investigation recovery remain open; final
+correctness, reuse, peer influence and recovery are assessed separately.

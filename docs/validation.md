@@ -2,10 +2,18 @@
 
 ## Current summary — November 17, 2026
 
-The latest full suite ran **632 tests: 616 passed, 16 optional skips**, after the
-transport diagnostics and saved-worker continuation changes. The default suite
+The latest full suite ran **651 tests: 635 passed, 16 optional skips**, after the
+host recovery-finalization guard and saved-continuation changes. Seven new free
+controls cover final evidence and separate reviews; the actual saved run passes
+read-only preflight. No API credit was used for this implementation. The preceding
+restricted-investigation live trial remains paused before formal review and final
+acceptance, as recorded below. The default suite
 does not run every optional integration or establish general model reliability.
-The README/documentation refresh did not change runtime code or rerun paid tests.
+The preceding collaboration-reporting suite passed 643 tests including 16 skips.
+The earlier documentation-only refresh used the preceding 632-test result. The
+new reporting work adds 11 controls and uses no paid API calls. Its first full
+run found an older test expecting reads to emit no audit event; that test now
+asserts the exact new event and unchanged artifacts. The complete rerun passed.
 
 | Capability | Evidence and scope |
 | --- | --- |
@@ -15,6 +23,9 @@ The README/documentation refresh did not change runtime code or rerun paid tests
 | Actual live worker synthesis | [Two-worker trial](live-worker-recovery.md) passed; both workers produced candidates; no peer exchange or recovery follow-up |
 | Candidate plus partial-audit synthesis | [Complementary trial](complementary-evidence.md#saved-continuation--november-17-2026) completed with retained evidence and independent review; shared-workspace confirmation was observed, not message-caused correction |
 | Saved review after a transport interruption | [Same-worker/same-reviewer continuation](transport-and-worker-continuation.md) passed with all prior charges retained; original transport subtype remains unknown |
+| Collaboration observation reporting | [Read/citation/candidate/retention controls](collaboration-reporting.md) and a read-only re-export of the completed complementary trial; no inferred confirmation or causal benefit |
+| Restricted-investigation recovery | [First live trial](failed-approach-recovery.md#first-live-trial--november-17-2026) produced correct negative/partial evidence and a checked lead plan, but paused before verdict; separate-final requirement was missed and the original strict recovery metric remains false |
+| Recovery finalization enforcement | [Live continuation](recovery-finalization.md#live-continuation--november-17-2026) rejected old-draft completion and obtained a distinct passing review of the new final; budget admission still paused the last lead completion call |
 
 These are separate small controls and trials, not a combined benchmark proving
 swarm superiority, automatic recovery from arbitrary failures or verifier accuracy.

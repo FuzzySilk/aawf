@@ -202,6 +202,12 @@ not independently validate agent claims or replace the raw Result JSON and audit
 trace. Simple Markdown formatting is supported; raw HTML and active links are
 displayed as text. Source files remain separate in the Files tab / project ZIP.
 
+Runs with at least two workers also show [Collaboration observations](docs/collaboration-reporting.md):
+peer reads before/after message delivery, report-level citations, candidate content
+changes, checks and final evidence retention. These observations do not automatically
+establish confirmation or causal benefit. Trace export additionally writes
+`<trace-name>-collaboration.json`; historical metrics and saved audit records remain unchanged.
+
 Every trace export also writes `<trace-name>-report.html` and
 `<trace-name>-report.md` next to the trace (normally `trace-report.html` and
 `trace-report.md`). The offline trace includes its own Report tab and save
@@ -441,7 +447,7 @@ still a model responsibility; no embedding-based deduplication is claimed.
 
 ### Validation status and limits
 
-The latest full suite ran **632 tests: 616 passed, 16 optional skips**. This is the
+The latest full suite ran **643 tests: 627 passed, 16 optional skips**. This is the
 November 17 validation result, not a fresh run every time this document changes.
 See the [validation index](docs/validation.md) for evidence and dated results.
 
@@ -577,6 +583,8 @@ execution. Use a fresh controller per task and a single writer per database.
 - `aawf/lead_recovery.py`: [V8 lead recovery decisions](docs/lead-recovery.md); use accounted evidence, perform a bounded lead follow-up, or pause without restarting/replacing workers.
 - `aawf/recovery_actions.py`: [V9 simplified recovery](docs/simple-recovery.md); typed lead actions, candidate checks under a host contract and a repeated-action pause. Controlled live-lead recovery passed with scripted workers; general live swarm recovery remains unproven.
 - `examples/live_worker_recovery.py` and `examples/continue_worker_trial.py`: [bounded live-worker trials](docs/live-worker-recovery.md) and [same-reviewer finalization](docs/transport-and-worker-continuation.md); example runners, not general GUI resume replacements.
+- `examples/failed_approach.py`: [restricted-investigation recovery profile](docs/failed-approach-recovery.md), with checked counterexamples and separate recovery evidence; free controls pass, first live trial paused before final acceptance.
+- `aawf/recovery_finalization.py` enforces a separate final artifact after recovery when the task requires it. The live trial resumed from its checkpoint and completed with the independently reviewed final. [Recovery finalization](docs/recovery-finalization.md)
 - `aawf/scheduling.py`: [V2 role capacity and concurrent solver execution](docs/execution-admission.md), with cancellation and continuation checks.
 - [Versioned team configuration](docs/organization.md): V1–V9 contracts and compatibility; presets expose supported configurations. Inspect the original V1 example without API calls using `python -m aawf organization-check examples/organization-team-v1.json`.
 - `aawf/runtime.py`: scheduling, action dispatch, coordination, completion gates
@@ -587,6 +595,7 @@ execution. Use a fresh controller per task and a single writer per database.
 - `aawf/sandbox.py`: bounded Docker execution, source export and program acceptance
 - `aawf/worker_regressions.py`: [preserved worker tests and independent reruns](docs/worker-regressions.md)
 - `aawf/trace.py`, `aawf/viewer.html`: self-contained trace debugger
+- `aawf/collaboration_report.py`: [observed peer reads, citations, candidate changes and retention](docs/collaboration-reporting.md), separate from causal claims and acceptance
 - `aawf/benchmarks.py`, `aawf/evaluation.py`: fixtures, baselines, scoring
 - `tests/`: runtime, policy, persistence, accounting, adapter, and fixture checks
 - `docs/implementation-decisions.md`: amendments and deliberate scope decisions

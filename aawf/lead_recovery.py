@@ -233,7 +233,9 @@ class LeadRecovery:
         active = self.active()
         decisions = sum(a['type'] == DECISION for a in self.records())
         remaining = max(0, self.config.max_recovery_decisions - decisions)
+        from .recovery_finalization import requirements
         return {'version': 1, 'guidance_version': 1, 'remaining_decisions': remaining,
+            'finalization': requirements(self.c),
             'current_decision': self.guidance(agent, active, remaining, sources),
             'max_followup_actions': self.config.max_followup_actions, 'sources': sources[:8], 'omitted_sources': max(0, len(sources)-8),
             'open_followup': {'decision_id': active['id'], 'source_worker_id': active['content']['worker_id'],

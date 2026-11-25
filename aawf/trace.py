@@ -20,6 +20,11 @@ def export_trace(store: Store, task_id: str, output: Path):
     # Companion deliverables are regenerated from the same selected task snapshot.
     output.with_name(output.stem + "-report.html").write_text(report_html(data), encoding="utf-8")
     output.with_name(output.stem + "-report.md").write_text(report_markdown(data), encoding="utf-8")
+    from .collaboration_report import observations
+    collaboration = observations(data)
+    if collaboration['worker_count'] >= 2:
+        output.with_name(output.stem + '-collaboration.json').write_text(
+            json.dumps(collaboration, ensure_ascii=False, indent=2), encoding='utf-8')
     from .research_report import saved_sources, sources_html, sources_markdown
     if saved_sources(data):
         output.with_name(output.stem + '-sources.html').write_text(sources_html(data), encoding='utf-8')

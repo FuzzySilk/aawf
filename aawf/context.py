@@ -37,6 +37,32 @@ def artifact_transport_context(context):
 
     count = refer(result.get('agent', {}), 'objective')
     count += refer(result.get('snapshot', {}), 'task')
+    # Resumed artifact-only runs have no native call/output replay. Their
+    # historical publications repeat host metadata alongside immutable evidence.
+    last = result.get('last_result')
+    if isinstance(last, dict) and last.get('continuation') is True:
+        # A caller may share dictionaries between review status and saved action
+        # results. Editing status metadata must never rewrite those action results.
+        last = result['last_result'] = copy.deepcopy(last)
+        history = copy.deepcopy(result.get('recent_history', []))
+        if 'recent_history' in result:
+            result['recent_history'] = history
+        if history and history[-1].get('action') == 'wait' and 'previous_result' in last:
+            previous = canonical(last['previous_result'])
+            if (len(previous.encode()) > 500 and 'previous_result_reference' not in last
+                    and previous == canonical(history[-1].get('result'))):
+                del last['previous_result']
+                last['previous_result_reference'] = f'recent_history[{len(history)-1}].result'
+                count += 1
+        for entry in history:
+            action, output = entry.get('action'), entry.get('result')
+            if not isinstance(output, dict):
+                continue
+            artifact = output.get('artifact') if action == 'submit_candidate' else output
+            if action in ('publish_artifact', 'submit_candidate', 'finish_followup', 'choose_recovery') and isinstance(artifact, dict) and 'id' in artifact and 'evidence' in artifact:
+                artifact = dict(artifact)
+                count += refer(artifact, 'objective')
+                entry['result'] = {**output, 'artifact': artifact} if action == 'submit_candidate' else artifact
     for row in result.get('validation_requirements', []):
         count += refer(row, 'text')
     # Review verdicts, rationales, findings, evidence and check IDs remain intact.

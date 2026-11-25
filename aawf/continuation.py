@@ -72,6 +72,9 @@ def load_checkpoint(store, task_id):
 def restore_controller(controller, state, budget, *, python_sandbox=None, note=''):
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
+    from .recovery_finalization import validate as validate_finalization
+    if validate_finalization(state['task']['context'].get('recovery_finalization')) != validate_finalization(controller.task.context.get('recovery_finalization')):
+        raise ValueError('Continuation requires the same recovery finalization policy')
     if state['task']['context'].get('candidate_contract') != controller.task.context.get('candidate_contract'):
         raise ValueError('Continuation requires the same candidate-check contract and implementation; old runs cannot acquire a new contract')
     if bool(state['task']['context'].get('artifact_only')) != bool(controller.task.context.get('artifact_only')):

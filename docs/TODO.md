@@ -1,10 +1,68 @@
 # AAWF TODO
 
+November 25, 2026. The saved restricted-investigation run completed on one lead
+call. The check for a formal recovery decision anchored to the negative worker
+remains open. See section 2A of the [roadmap](ROADMAP.md).
+
 Updated November 17, 2026. This is the recommended implementation order, not a
 claim that the original research specification is complete.
 
 For the consolidated current list without the historical progress diary below,
 see [the remaining roadmap](ROADMAP.md).
+
+**Live validation, November 17, 2026 — Finalization guard worked; completion paused:**
+the host rejected an old-draft completion attempt, and the lead corrected it by
+publishing a separate final retaining closure. A distinct independent verifier
+passed the new exact artifact. Local readiness/arithmetic, unchanged workers,
+audit prefix and accounting checks pass. Budget admission prevented the lead's
+last completion call, so the run stays paused and the original strict recovery
+metric remains false. No further run today. Next: reservation/context headroom,
+clear review-versus-completion reporting, then a separately authorized narrow
+continuation without rerunning workers or reviews.
+[Outcome](recovery-finalization.md#live-continuation--november-17-2026).
+
+**Implementation, November 17, 2026 — Host recovery finalization:** an opt-in
+guard blocks review/completion of follow-up drafts and finals missing closed
+recovery evidence. Saved continuation preserves the old review and workers,
+requires independent review of the new exact final, and retains all charges.
+Seven free controls pass; the actual saved run passes read-only preflight. No API
+spending or mutation of that run. Next: separately authorized live continuation;
+the historical strict negative-source metric remains unchanged.
+Full suite: 651 run, 635 passed, 16 optional skips.
+[Details](recovery-finalization.md).
+
+**Live assessment, November 17, 2026 — Restricted investigation paused:**
+actual workers produced checked negative/partial findings, and the lead combined
+both into a correct schedule during a bounded follow-up. It chose the partial
+source and omitted the requested separate final retaining closure. The verifier
+published inspection evidence but did not issue a verdict before budget admission
+paused the run. No overrun, uncertain charge or rerun; audit and usage reconcile.
+The strict recovery metric remains false. Next: an opt-in host finalization guard,
+free controls and a compatible saved continuation before further paid testing.
+[Assessment and limits](failed-approach-recovery.md#first-live-trial--november-17-2026).
+
+**Implementation, November 17, 2026 — Restricted-investigation recovery trial:**
+the new `failed-approach` profile tests a refutable restricted approach while the
+overall task remains solvable. Workers produce their own findings; truthful reuse
+is allowed. Structured proof checks and ordered recovery observations distinguish
+accepted recovery from a correct final answer alone. Nine free test methods pass,
+including false-recovery controls and spending cutoffs. Full suite: 652 run,
+636 passed and 16 optional skips. The separately capped first live trial is
+assessed above; no API spending occurred during implementation. See
+[design, commands and limits](failed-approach-recovery.md).
+
+**Implementation, November 17, 2026 — Collaboration observations:** readable
+reports now separate message delivery, explicit reads, report-only citations,
+candidate content changes, recorded checks and final retention. New host read
+events contain only returned visible IDs; historical experiment read events remain
+usable. Re-exporting the completed complementary trial shows workspace-order
+discovery and report acknowledgment while preserving its false strict peer-chain
+metric and unchanged audit. Confirmation and causal improvement remain human
+interpretations, not automatic approvals. No API spending. See
+[reporting and limits](collaboration-reporting.md).
+
+Validation: 643 tests run, 627 passed and 16 optional skips; the saved live trial
+was re-exported without changing its audit or original strict assessment.
 
 **Live validation, November 17, 2026 — Saved complementary trial completed:**
 four additional calls resumed the same independent verifier and lead. Exact-draft

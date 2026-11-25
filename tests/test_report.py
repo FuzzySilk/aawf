@@ -55,6 +55,16 @@ class ReportTests(unittest.TestCase):
         self.assertIn("No final summary was recorded", report_markdown(self.data))
         self.assertIn("Calculated capacity", report_markdown(self.data))
 
+    def test_paused_report_names_only_artifacts_with_passing_verdicts(self):
+        self.data['results'][0].update(status='paused', verified=False)
+        self.data['verification'] = [{'artifact_id':'final', 'verdict':'passed'},
+                                     {'artifact_id':'work', 'verdict':'passed'},
+                                     {'artifact_id':'work', 'verdict':'unresolved'}]
+        report = report_markdown(self.data)
+        self.assertIn('Passing review on saved artifact** Decision (final)', report)
+        self.assertNotIn('Passing review on saved artifact** Calculation', report)
+        self.assertIn('Run completion is pending', report)
+
     def test_no_active_model_html_and_template_tokens_are_not_replaced(self):
         attack = '<script>alert(1)</script><img src=x onerror=alert(1)> __AAWF_DATA__ __AAWF_REPORT__'
         self.artifact["content"] = attack + '\n\n[click](javascript:alert(1))\n\n```html\n</code><script>bad</script>\n```'

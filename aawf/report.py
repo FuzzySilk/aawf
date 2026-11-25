@@ -41,10 +41,17 @@ def report_markdown(data):
     cost = result.get("cost") or {}
     out = ["# AAWF — Run report", "## Final summary", readable(summary),
            f"**Run status:** {status}",
-           "**Independent verification:** " + ("Reported as passed" if result.get("verified") else "Not recorded as passed")]
+           "**Completed-run verification:** " + ("Reported as passed" if result.get("verified") else "Not recorded as passed")]
     if status != "completed":
         out.append("**Partial results:** This run has not completed. The material below is saved work, not a finished deliverable.")
     recorded_reviews = data.get('verification') or result.get('verification_summary') or []
+    if status == 'paused':
+        for artifact in artifacts:
+            verdicts = [review.get('verdict') for review in recorded_reviews
+                        if review.get('artifact_id') == artifact.get('id')]
+            if verdicts and all(v == 'passed' for v in verdicts):
+                out.append(f"**Passing review on saved artifact** {artifact.get('title', 'Untitled')} "
+                           f"({artifact['id']}). Run completion is pending.")
     if recorded_reviews:
         counts = {verdict: sum(r.get('verdict') == verdict for r in recorded_reviews) for verdict in ('passed', 'failed', 'unresolved')}
         out.append('**Candidate review history:** ' + ', '.join(f'{count} {verdict}' for verdict, count in counts.items())
@@ -61,6 +68,8 @@ def report_markdown(data):
     out.extend(report_rows(data.get('events', [])))
     from .lead_recovery import report_rows as recovery_rows
     out.extend(recovery_rows(data.get('events', [])))
+    from .collaboration_report import report_rows as collaboration_rows
+    out.extend(collaboration_rows(data))
     candidate_checks = [e.get('payload', {}).get('record', {}) for e in data.get('events', [])
                         if e.get('event_type') == 'CANDIDATE_CHECK_COMPLETED']
     if candidate_checks:

@@ -152,4 +152,7 @@ its report. It had already produced a correct candidate and did not revise it.
 The strict delivered-message/read/later-candidate chain remains false even though
 final acceptance now passes. This is a useful successful synthesis of candidate
 and partial work, not demonstrated message-caused correction or live recovery from
-a failed investigation. Broader observation categories are the next local task.
+a failed investigation. [Broader observation reporting](collaboration-reporting.md)
+is now implemented: it separates explicit read order, report-only citations,
+candidate content changes and final retention. Semantic interpretation and live
+failed-investigation recovery remain separate open work.

@@ -1,0 +1,104 @@
+# Reading collaboration observations
+
+Implemented November 17, 2026. The normal **Report** tab and exported HTML/Markdown
+reports now include **Collaboration observations** for runs with at least two
+workers. This is a host-derived view of saved events, requiring no model calls.
+It does not alter acceptance, organization settings, permissions or experiment scores.
+
+## What is distinguished
+
+| Observation | What the host can establish | What it cannot establish |
+| --- | --- | --- |
+| Peer message sent/delivered | Recorded worker-to-worker routing and recipient delivery | That the model understood, agreed with or acted on the message |
+| Read without prior relevant peer delivery | A worker explicitly retrieved another worker's published artifact before any recorded peer delivery referencing it | First exposure of any kind, or a proven discovery mechanism; shared context and summaries may expose information too |
+| Read after relevant peer delivery | Delivery preceded the first recorded explicit read of its referenced artifact by that recipient | That the message caused the read or an improvement |
+| Report-level citation | A later investigation report cites the artifact that the worker read | Whether the report confirms, rejects or correctly interprets it |
+| Report-only acknowledgment | A report cites the peer artifact, with no later candidate publication citing it | Confirmation or disagreement without reading the actual report |
+| Candidate after read | A later candidate cites the read artifact; its content is new, changed or unchanged relative to that worker's latest pre-read candidate | Semantic improvement, a causal revision, or equivalence of behavior |
+| Self-check and final retention | Recorded source check at read time, latest source/candidate check, and membership in the completed final's evidence graph | Truth of all prose, causal benefit or independent correctness from a self-check alone |
+
+The report deliberately does not turn the word “confirmed” in model prose into a
+host-certified confirmation. A worker may confirm a useful constraint without
+republishing an identical plan, or cite evidence to disagree with it. Both deserve
+an observable report-level relationship; their meaning still requires inspection.
+
+Candidate comparison uses the host contract's declared deliverable type. Without
+that contract, publications are not guessed to be candidates. Comparison is of
+the complete content value against the latest candidate before the first read.
+Even a summary-only edit counts as changed content; the report does not call it
+a correct repair. Direct citations establish these relationships; transitive
+citations are used separately to assess final evidence retention.
+
+## Provenance and coverage
+
+New successful `read_artifacts` and `read_workspace` actions emit `ARTIFACTS_READ`
+with only returned artifact IDs, the action name and truncation flag. They do not
+log search queries, artifact contents or unavailable/hidden IDs in this event.
+Existing visibility filtering still applies. A truncated lookup records only the
+returned subset. Invalid actions do not emit a successful-read event. Reads remain
+activity rather than new evidence in host progress cards.
+
+Earlier experimental `PEER_EVIDENCE_READ` records are also understood. The first
+recorded read per worker/artifact determines ordering; repeat reads, duplicate
+legacy/new observations and continuation do not multiply that relationship or
+rewrite a pre-delivery read into a message-driven one. Event order, not timestamps,
+is used. Self-reads, lead reads and verifier reads are outside this peer view.
+Forwarded peer references are eligible; messages from the lead are not counted as
+direct worker-peer delivery.
+
+This is **explicit-read coverage**, not a complete information-flow trace.
+Workspace indexes, forked snapshots, message text, source files and private model
+reasoning are not classified. Old runs lacking read instrumentation display that
+limitation rather than claiming no collaboration. Failed/unchecked observations
+remain visible with their check status; they are not silently promoted to success.
+Paused results have no completed-final retention claim.
+
+## Exports and compatibility
+
+For a trace exported as `trace.html`, the normal report companions contain the
+new section, and runs with at least two workers also produce
+`trace-collaboration.json`. This has `schema_version: 1`, counts, observation rows,
+artifact/message/read references, check status, retention and explicit limitations.
+The readable section shows at most 50 worker/artifact relationships; the JSON
+retains all rows. It contains task identifiers and should be kept private like
+the rest of the trace. No extra API request is involved.
+
+Restart the dashboard to load the new code, then open an existing run's **Report**
+tab. Existing standalone HTML files remain snapshots until re-exported. To create
+a new export from a saved single-task database without running agents:
+
+```powershell
+python -m aawf trace runs/your_run/trace.sqlite --output runs/your_run/collaboration-trace.html
+```
+
+The projection is read-only. It does not rewrite the audit, checkpoints, saved
+assessment JSON or previous exported reports. The original strict complementary
+trial metric still requires its own checked send/delivery/read/later-candidate
+sequence. Its implementation and candidate-contract hash are unchanged.
+
+## Validation and observed example
+
+The completed complementary trial was re-exported under a new filename. Its audit
+hash and original assessment were unchanged. The new projection shows one peer
+message, one worker/artifact read before delivery, a later report-level citation,
+no later citing candidate, and source/report retention in the accepted final.
+The source had no recorded passing check at the time of that read; its later
+self-check passed. The original strict peer-chain metric remains false.
+
+Human inspection of that report supports confirmation of an already-satisfied
+constraint; the automatic report only asserts its recorded citation sequence.
+Causal benefit remains unestablished. No additional live test or spending was
+needed to observe these facts.
+
+Free controls cover ordering, wrong recipients/references, send-only and
+citation-only false positives, repeated reads across continuation, self/verifier
+exclusion, failed/unretained/paused evidence, candidate comparisons, unchanged
+strict metrics, HTML escaping, task isolation, read-only export and visibility-safe
+read instrumentation including truncation. Broader semantic classification,
+information-flow coverage and live failed-investigation recovery remain open.
+
+Validation: 11 new controls pass; the final full suite ran **643 tests, with 627
+passed and 16 optional skips**. One old no-event expectation was updated to assert
+the new successful-read event and unchanged artifacts; the original failing run
+and passing rerun are retained locally. The new report/export was also checked
+against the saved live trial with the original contract hash and audit unchanged.
