@@ -155,6 +155,14 @@ results. Select an agent to filter the activity. It refreshes every second and
 also opens completed CLI runs from the configured runs directory. **Download
 trace** saves an offline HTML report for the selected task.
 
+Open **Timing** during a run to see which agents have a model call or tool in
+flight and which are waiting for a named agent, a solver slot, or budget
+settlement. The chart aligns agents on the same time axis. Select an agent card
+to filter its intervals. The totals above the chart cover the whole team and
+separately show overlap between workers. Pausing overnight adds no time to
+the chart. Saved runs and downloaded reports include interval start/end times
+and recorded wake reasons. Gaps represent activity the host could not classify.
+
 ### Teams and swarms
 
 Use **How should the agents work?** to choose the arrangement:

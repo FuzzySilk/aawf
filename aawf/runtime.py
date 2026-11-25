@@ -374,6 +374,7 @@ class Controller:
                                           'requested_cost': estimate.cost}, agent)
             async with self.admission.suspended(agent):
                 await self._budget_changed.wait()
+                self.emit('MODEL_BUDGET_READY', {}, agent)
             # Rebuild context and estimate before trying again: workers/reviewers
             # may have finished or sent messages while this agent was waiting.
 

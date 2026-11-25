@@ -808,10 +808,16 @@ belongs in this track and is not blocked by the comparison prerequisite.
   requested and realized population, topology, model/reasoning settings, tools,
   budgets, verification/synthesis policy and acceptance criteria. Preserve these
   settings on continuation and separate incomplete runs from completed experiments.
-- [ ] **S3 — Actual population and concurrency accounting:** separately report
+- [x] **S3 — Actual population and concurrency accounting:** separately report
   reasoning workers, coordinators, synthesizers and verifiers; distinguish created,
   runnable/waiting, in-flight model/tool activity and lifetime counts. Measure
   overlap over time, not merely the total number of agent records.
+  The dashboard Timing tab and downloadable reports show lifetime roles,
+  scheduled agents, model/tool intervals, peer and reviewer targets, solver
+  queues, budget waits, and recorded wake reasons. Overlap is wall time with
+  at least two in-flight agents, with separate worker-only totals. Resumed runs
+  omit gaps between sessions. Unobserved activity stays unclassified, and
+  intervals missing an end event are excluded from settled overlap totals.
 - [ ] **S4 — Small controlled comparison:** begin with one-agent and two-agent
   same-problem cases, then introduce isolated, coordinator-mediated and peer
   communication conditions. Hold model, tools, inputs and external acceptance

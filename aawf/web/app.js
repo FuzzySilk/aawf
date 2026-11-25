@@ -236,6 +236,58 @@ function nameOf(id) {
   const sameRole = current.agents.filter(a => a.role === agent.role);
   return human(agent.role).replace(/^./, c => c.toUpperCase()) + (agent.role === 'lead' ? '' : ' ' + (sameRole.findIndex(a => a.id === id) + 1));
 }
+const timingNames = {scheduled: 'Scheduled to run', model: 'Model call', tool: 'Tool execution', peer: 'Waiting for agents',
+  slot: 'Waiting for a solver slot', budget: 'Waiting for budget settlement'};
+function activityLabel(row) {
+  return timingNames[row.kind] + (row.detail ? ' · ' + row.detail : '');
+}
+function renderTiming(panel, query) {
+  const timing = current.agent_timing;
+  if (!timing?.rows.length) {
+    panel.append(el('p', current.integrity === false ? 'Timing is unavailable because the audit integrity check failed.'
+      : 'No timed activity recorded yet.', 'quiet'));
+    return;
+  }
+  const roles = Object.entries(timing.roles).map(([role, n]) => `${human(role)} ${n}`).join(' · ');
+  panel.append(el('h3', 'Parallel activity'),
+    el('p', `${timing.overlap.toFixed(2)} s with two or more agents working · Peak ${timing.peak} · Worker-to-worker overlap ${timing.worker_overlap.toFixed(2)} s`),
+    el('p', 'Lifetime roster · ' + roles, 'quiet'));
+  const rows = timing.rows.filter(row => (!selectedAgent || row.agent_id === selectedAgent) &&
+    (!query || [row.name, activityLabel(row), row.outcome].join(' ').toLowerCase().includes(query)));
+  if (!rows.length) { panel.append(el('p', 'No intervals match this filter.', 'quiet')); return; }
+  const legend = el('div', undefined, 'timing-legend');
+  for (const kind of new Set(rows.map(row => row.kind))) {
+    const item = el('span'); item.append(el('i', undefined, 'timing-color timing-' + kind), document.createTextNode(timingNames[kind]));
+    legend.append(item);
+  }
+  panel.append(legend, el('p', `0 to ${timing.seconds.toFixed(1)} seconds of run time · Pauses between sessions excluded`, 'quiet'));
+  for (const agent of current.agents) {
+    const own = rows.filter(row => row.agent_id === agent.id);
+    if (!own.length) continue;
+    const lane = el('div', undefined, 'timing-lane'), track = el('div', undefined, 'timing-track');
+    for (const row of own) {
+      const bar = el('span', undefined, 'timing-bar timing-' + row.kind);
+      const scale = timing.seconds || 1;
+      bar.style.left = 100 * row.start / scale + '%';
+      bar.style.width = 100 * (row.end - row.start) / scale + '%';
+      if (row.outcome === 'end unrecorded') bar.classList.add('timing-incomplete');
+      bar.title = `${activityLabel(row)} · ${row.start.toFixed(3)}–${row.end.toFixed(3)} s · ${row.outcome}`;
+      track.append(bar);
+    }
+    lane.append(el('strong', nameOf(agent.id)), track); panel.append(lane);
+  }
+  panel.append(el('p', 'Overlap counts simultaneous model calls and tools. Blank spans have no classified activity. Striped spans have no recorded end and are excluded from overlap.', 'quiet'));
+  const table = el('table', undefined, 'timing-table');
+  const head = table.createTHead().insertRow();
+  for (const label of ['Session', 'Run time (s)', 'Agent', 'Activity', 'Outcome']) head.append(el('th', label));
+  const body = table.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const value of [row.segment, `${row.start.toFixed(3)}–${row.end.toFixed(3)}`, row.name, activityLabel(row), row.outcome])
+      tr.append(el('td', String(value)));
+  }
+  const scroll = el('div', undefined, 'timing-scroll'); scroll.append(table); panel.append(scroll);
+}
 function renderAgents() {
   $('agents').replaceChildren();
   if (!current.agents.length) $('agents').append(el('div', 'Preparing the lead agent…', 'agent-placeholder'));
@@ -247,7 +299,9 @@ function renderAgents() {
     const latest = current.events.filter(e => e.agent_id === agent.id).at(-1);
     const activity = agent.status === 'completed' ? 'Agent finished' : latest ? latest.event_type === 'MODEL_COMPLETED' || latest.event_type === 'ACTION_REQUESTED'
       ? human(latest.payload.action) : labels[latest.event_type] || human(latest.event_type) : 'Waiting to start';
-    button.append(el('div', activity, 'agent-action'));
+    const liveActivity = current.agent_timing?.current[agent.id];
+    const between = activeStates.has(current.state) && agent.status === 'running' && current.agent_timing;
+    button.append(el('div', liveActivity ? activityLabel(liveActivity) : between ? 'Between recorded activities' : activity, 'agent-action'));
     const owned = Object.entries(current.file_ownership?.owners || {}).filter(([, owner]) => owner === agent.id);
     if (current.task_context?.python_sandbox) button.append(el('div', agent.role === 'verifier' ? 'Read-only review' : `${owned.length} writable file${owned.length === 1 ? '' : 's'}`, 'agent-action'));
     button.title = agent.objective + (agent.parent_id ? '\nReports to ' + nameOf(agent.parent_id) : '');
@@ -272,8 +326,10 @@ function render() {
   $('tokens').textContent = m.tokens.toLocaleString();
   $('token-detail').textContent = `${Number(budget.max_tokens || 0).toLocaleString()} limit · ${m.reserved_tokens.toLocaleString()} reserved`;
   $('agent-count').textContent = current.agents.length;
-  const activeCount = current.agents.filter(a => ['pending', 'running'].includes(a.status)).length;
-  $('agent-detail').textContent = `${activeCount} active · ${budget.max_agents || '—'} lifetime slots`;
+  const states = Object.values(current.agent_timing?.current || {});
+  const working = states.filter(row => ['model', 'tool'].includes(row.kind)).length;
+  const scheduled = states.filter(row => row.kind === 'scheduled').length;
+  $('agent-detail').textContent = `${working} in model/tools · ${states.length - working - scheduled} waiting · ${scheduled} scheduled · ${budget.max_agents || '—'} lifetime slots`;
   $('elapsed').textContent = clock(m.elapsed);
   $('elapsed-detail').textContent = m.requests_in_flight ? `${m.requests_in_flight} model request${m.requests_in_flight === 1 ? '' : 's'} in flight` : `${m.tool_calls} tool calls`;
   $('audit').textContent = current.integrity === true ? 'Audit chain intact · Verification reviews evidence; it does not guarantee correctness.' : current.integrity === false ? 'Audit integrity check failed.' : 'Recording actions in the audit log · Refreshes every second';
@@ -284,7 +340,8 @@ function render() {
     current.state === 'paused' ? 'Paused with work and accounting saved. Choose Continue run to adjust total limits and carry on.' :
     current.state === 'cancelled' ? 'Stopped. Saved artifacts and accounting are preserved. A request already accepted by the provider may still finish remotely.' : '');
   controls();
-  const key = JSON.stringify([current.event_count, current.state, current.agents, current.artifacts.length, selectedAgent, tab, $('search').value]);
+  const key = JSON.stringify([current.event_count, current.state, current.agents, current.artifacts.length, selectedAgent, tab, $('search').value,
+    tab === 'timing' && activeStates.has(current.state) ? Math.floor(current.agent_timing?.seconds || 0) : null]);
   if (key === renderKey) return;
   renderKey = key;
   renderAgents(); renderPanel();
@@ -329,6 +386,8 @@ function renderPanel() {
         el('span', undefined, 'event-dot'), title, el('span', nameOf(e.agent_id), 'event-who'));
       item.append(summary, el('pre', JSON.stringify(e.payload, null, 2), 'json')); panel.append(item);
     }
+  } else if (tab === 'timing') {
+    renderTiming(panel, query);
   } else if (tab === 'progress') {
     panel.append(el('p', 'Host-observed work, not a quality verdict. Activity and new artifacts do not prove useful progress. Cards do not restart agents or raise budgets.', 'field-note'));
     const cards = (current.work_items || []).filter(item => matches({...item, agent_id: item.owner_id}));

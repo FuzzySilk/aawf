@@ -265,6 +265,8 @@ def report_markdown(data):
                 out.append("Published final deliverable shown above: " + str(artifact.get("title", artifact["id"])))
             else:
                 out.extend(artifact_text(artifact))
+    from .agent_timing import timing_markdown
+    out.extend(timing_markdown(data.get('agent_timing')))
     out.append("## Independent verification findings")
     reviews = data.get("verification") or result.get("verification_summary") or []
     for review in reviews:
@@ -361,6 +363,7 @@ p,li,td{overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-si
 code{font-size:.9em;background:#f1f4f6;padding:2px 4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f4f6;padding:16px}blockquote{border-left:4px solid #54a7a5;padding-left:20px;color:#456}
 .report-tip{font-size:13px;color:#526776}@media(max-width:700px){main{margin:0;padding:22px;border:0;border-radius:0}}
 nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:24px}nav a{color:#145565;font-size:14px}h2:first-of-type{margin-top:1.2em}
+.timing{margin:1em 0}.timing .lane{display:grid;grid-template-columns:minmax(5em,18%) 1fr;gap:8px;align-items:center;font-size:.85em;margin:4px 0}.timing .track{position:relative;height:16px;background:#eee;overflow:hidden}.timing .bar{position:absolute;inset-block:1px;min-width:1px}.timing .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.8em;margin:.5em 0}.timing .legend i{display:inline-block;width:10px;height:10px;margin-right:5px}.timing .model{background:#2874a6}.timing .tool{background:#18785d}.timing .peer{background:#bd791e}.timing .slot{background:#8556a9}.timing .budget{background:#aa4b57}.timing .scheduled{background:#61717e}.timing .incomplete{background-image:repeating-linear-gradient(45deg,transparent 0 3px,#ffffff90 3px 5px)}
 @media print{body{background:white;font-size:11pt}main{max-width:none;margin:0;padding:0;border:0}.report-tip,nav{display:none}h2,h3{break-after:avoid}tr,pre{break-inside:avoid}.table-wrap{overflow:visible}}
 """
 
@@ -369,8 +372,14 @@ def report_html(data):
     completed = bool(data.get("results") and data["results"][-1].get("status") == "completed")
     deliverable = "final-deliverable" if completed else "saved-deliverable-work-in-progress"
     scorecard_link = '<a href="#programming-scorecard">Programming scorecard</a>' if data.get('programming_scorecard') else ''
+    timing_link = '<a href="#agent-timing">Agent timing</a>' if (data.get('agent_timing') or {}).get('rows') else ''
+    body = markdown_html(report_markdown(data))
+    if timing_link:
+        from .agent_timing import timing_chart
+        heading = '<h2 id="agent-timing">Agent timing</h2>'
+        body = body.replace(heading, heading + timing_chart(data['agent_timing']), 1)
     navigation = ('<nav aria-label="Report sections"><a href="#final-summary">Summary</a>'
-                  f'{scorecard_link}<a href="#acceptance-checklist">Acceptance checklist</a>'
+                  f'{scorecard_link}{timing_link}<a href="#acceptance-checklist">Acceptance checklist</a>'
                   f'<a href="#{deliverable}">Deliverable</a><a href="#agent-contributions">All agents</a>'
                   '<a href="#independent-verification-findings">Verification</a>'
                   '<a href="#open-questions-and-next-steps">Open questions</a><a href="#original-goal">Original goal</a></nav>')
@@ -379,4 +388,4 @@ def report_html(data):
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             '<title>AAWF — Run report</title><style>' + STYLE + '</style></head><body><main>'
             '<p class="report-tip">AAWF / Saved run report · Use your browser’s Print command to print or save as PDF.</p>'
-            + navigation + markdown_html(report_markdown(data)) + '</main></body></html>')
+            + navigation + body + '</main></body></html>')

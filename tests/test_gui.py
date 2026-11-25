@@ -85,6 +85,8 @@ class DashboardTests(unittest.TestCase):
         id_ = self.dashboard.start(dict(request_id="live-request-1", objective="Wait for cancellation",
             reasoning_effort="low", budget={"max_external_cost": .5, "max_tokens": 9000}))
         pending = self.wait(id_, lambda s: s["metrics"]["requests_in_flight"] == 1)
+        live_rows = list(pending['agent_timing']['current'].values())
+        self.assertEqual([(r['kind'], r['outcome']) for r in live_rows], [('model', 'in progress')])
         self.assertEqual(pending["metrics"]["reserved_tokens"], 20)
         with self.assertRaises(BusyError):
             self.dashboard.report(id_)
@@ -93,6 +95,7 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(self.dashboard.stop(id_))
         result = self.wait(id_)
         self.assertEqual(result["state"], "paused")
+        self.assertEqual(result['agent_timing']['current'], {})
         self.assertEqual(result["metrics"]["tokens"], 20)
         self.assertAlmostEqual(result["metrics"]["cost"], .02)
         self.assertEqual(result["metrics"]["uncertain_calls"], 1)

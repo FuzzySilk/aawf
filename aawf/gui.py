@@ -483,6 +483,7 @@ class Dashboard:
                      "created": r.created, "kind": r.kind} for r in sorted(self.runs.values(), key=lambda r: r.created, reverse=True)[:150]]
 
     def snapshot(self, id_, *, full_events=False):
+        from .agent_timing import agent_timing
         with self.lock:
             run = self.runs.get(id_)
             if run is None:
@@ -529,6 +530,8 @@ class Dashboard:
         can_resume = (info['state'] not in ACTIVE and info['state'] != 'completed' and info['kind'] != 'demo'
                       and integrity is True and bool(events) and events[-1]['event_type'] in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'})
         info.update(agents=records("agent"), artifacts=records("artifact"), messages=records("message"),
+                    agent_timing=agent_timing(events if integrity is not False else [], records("agent"),
+                                              datetime.now(timezone.utc) if info['state'] in ACTIVE else None),
                     work_items=records('work_item'),
                     file_ownership=next(iter(records('file_ownership')), {'owners': {}, 'scopes': {}}),
                     file_handoffs=records('file_handoff'),
@@ -551,7 +554,7 @@ class Dashboard:
         if snapshot["state"] in ACTIVE:
             raise BusyError("Wait for the run to stop before exporting")
         # Export the selected task, not another task sharing the same database.
-        data = {"task_id": snapshot["task_id"], "events": snapshot["events"],
+        data = {"task_id": snapshot["task_id"], "events": snapshot["events"], "agent_timing": snapshot["agent_timing"],
             "agents": snapshot["agents"], "artifacts": snapshot["artifacts"], "claims": snapshot["claims"],
             "verification": snapshot["verification"],
             "results": [snapshot["result"]] if snapshot["result"] else [], "integrity": snapshot["integrity"]}

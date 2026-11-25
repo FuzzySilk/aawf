@@ -6,6 +6,7 @@ from pathlib import Path
 from .store import Store
 from .report import report_html, report_markdown
 from .programming_scorecard import programming_scorecard
+from .agent_timing import agent_timing
 
 
 def export_trace(store: Store, task_id: str, output: Path):
@@ -17,6 +18,7 @@ def export_trace(store: Store, task_id: str, output: Path):
             "results": store.records(task_id, "result"), "verification": store.records(task_id, "verification"),
             "integrity": store.verify_integrity()}
     data['programming_scorecard'] = programming_scorecard(data, store.path.parent / 'files', store.path.parent.name)
+    data['agent_timing'] = agent_timing(events if data['integrity'] else [], data['agents'])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(render_trace(data), encoding="utf-8")
     # Companion deliverables are regenerated from the same selected task snapshot.
