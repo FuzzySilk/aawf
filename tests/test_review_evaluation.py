@@ -62,6 +62,31 @@ class PlanAndScoringTests(unittest.TestCase):
             self.assertEqual(main(['eval-reviews', '--plan', '--total-cost', '.50']), 0)
         self.assertEqual(build_plan(total_cost=.5)['planned_cost_cap'], .5)
 
+    def test_summary_check_order_and_citation_belong_to_reviewed_source(self):
+        case = export_review_cases()[0]
+        with contextlib.closing(Store(':memory:')) as store:
+            store.put('task', 'artifact', dict(id='target', type='program',
+                content=dict(summary=case.claim, source_snapshot_sha256='digest')), 'ARTIFACT_CREATED')
+            def execute(author='reviewer', digest='digest', success=True):
+                event = store.event('task', 'TOOL_COMPLETED', {'tool': 'run_check',
+                    'result': {'snapshot_sha256': digest, 'success': success}}, author)
+                return event['event_id']
+            first = execute()
+            store.event('task', 'ARTIFACTS_READ', {'artifact_ids':['target']}, 'reviewer')
+            execute('lead')
+            execute(digest='stale')
+            failure = execute(success=False)
+            followup = execute()
+            review = dict(id='report', artifact_id='target', author='reviewer', criterion_checks=[
+                dict(criterion_id='delivery_claims', status='passed', tool_event_ids=[followup])])
+            store.put('task', 'verification', review, 'VERIFICATION_PASSED', 'reviewer')
+            execute()
+            row = dict(classification='correct_approval')
+            check_summary_review(case, review, store, 'task', 'digest', row)
+            self.assertEqual([(r['event_id'], r['after_summary_read'], r['success'], r['cited_for_delivery_claims'])
+                              for r in row['reviewer_checks']], [(first, False, True, False),
+                                  (failure, True, False, False), (followup, True, True, True)])
+
     def test_invalid_caps_and_duplicate_cases(self):
         for options in [dict(total_cost=.49), dict(total_cost=float('nan')),
                         dict(total_cost=.5, case_names=['unknown']),
@@ -88,6 +113,26 @@ class PlanAndScoringTests(unittest.TestCase):
         case = review_cases()[0]
         self.assertNotEqual(case.fingerprint(), replace(case, tests=case.tests + '# changed').fingerprint())
         self.assertNotEqual(case.fingerprint(), replace(case, failing_criteria=('acceptance_1',)).fingerprint())
+
+    def test_csv_replay_rejects_mismatched_check_before_execution(self):
+        import hashlib
+        from examples.replay_csv_review import saved_checks
+        args = {'code': 'assert True'}
+        result = dict(check_code_sha256=hashlib.sha256(args['code'].encode()).hexdigest(),
+                      snapshot_sha256='original', execution_environment={'image_id': 'pinned'})
+        review = dict(id='report', artifact_id='target', author='reviewer')
+        with contextlib.closing(Store(':memory:')) as store:
+            store.event('task', 'TOOL_CALLED', {'tool':'run_check', 'arguments':args}, 'reviewer')
+            event = store.event('task', 'TOOL_COMPLETED', {'tool':'run_check', 'result':result}, 'reviewer')
+            store.put('task', 'verification', review, 'VERIFICATION_PASSED', 'reviewer')
+            events = store.events('task')
+            self.assertEqual(saved_checks(events, review, 'original', {'image_id':'pinned'}),
+                             [(event['event_id'], False, args)])
+            for key in ('snapshot_sha256', 'execution_environment', 'check_code_sha256'):
+                with self.subTest(key=key):
+                    events[1]['payload']['result'] = {**result, key:'mismatch'}
+                    with self.assertRaisesRegex(ValueError, 'differs'):
+                        saved_checks(events, review, 'original', {'image_id':'pinned'})
 
     def test_correct_rejection_does_not_hide_an_invented_second_defect(self):
         review = dict(verdict='failed', criterion_checks=[dict(criterion_id=c, status=status)

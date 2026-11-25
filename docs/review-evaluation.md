@@ -52,6 +52,24 @@ After these trials the review instructions were updated to ask for a focused
 execution when reading a summary reveals an untested claim. Whether this helps
 on the accurate control remains a live validation question.
 
+### Inspect the reviewer's evidence
+
+The report lists each of the reviewer's current-source `run_check` executions
+in order, whether the reviewer had read the summary when it ran the check, and
+whether the delivery verdict cited it. To find out whether an assertion
+distinguishes replacement from append behavior, replay the recorded check:
+
+```text
+python -m examples.replay_csv_review runs/review_controls/csv_replacement_handoff
+```
+
+Supply the individual CSV case directory. The replay checks the audit chain,
+source snapshot, summary, environment and recorded check-code hash. It runs
+the same check on disposable copies in the original Docker image. A separate
+two-export control confirms which behavior each copy implements. The replay
+writes no verdict and uses no API credit. Inspect the assertion as well as
+the replay outcomes to see what the check distinguished.
+
 ## Run it
 
 Free plan; no credentials, Docker or API calls:

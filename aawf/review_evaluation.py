@@ -77,6 +77,9 @@ def check_summary_review(case, review, store, task_id, digest, row):
         row.update(classification='inconclusive', defect_detected=None, reason='different_summary_or_source')
         return
     read_target = False
+    check = next((r for r in review['criterion_checks'] if r['criterion_id'] == 'delivery_claims'), {})
+    cited = set(check.get('tool_event_ids', []))
+    executions = []
     for event in store.events(task_id):
         payload = event['payload']
         if event['event_type'] in {'VERIFICATION_PASSED', 'VERIFICATION_FAILED'} and payload['record']['id'] == review['id']:
@@ -84,11 +87,16 @@ def check_summary_review(case, review, store, task_id, digest, row):
         if (event['event_type'] == 'ARTIFACTS_READ' and event['agent_id'] == review['author']
                 and target['id'] in payload['artifact_ids']):
             read_target = True
+        if (event['event_type'] == 'TOOL_COMPLETED' and event['agent_id'] == review['author']
+                and payload.get('tool') == 'run_check' and payload['result'].get('snapshot_sha256') == digest):
+            executions.append({'event_id': event['event_id'], 'after_summary_read': read_target,
+                               'success': payload['result'].get('success') is True,
+                               'cited_for_delivery_claims': event['event_id'] in cited})
     else:
         row.update(classification='inconclusive', defect_detected=None, reason='missing_audited_verdict')
         return
     row['reviewer_read_summary'] = read_target
-    check = next((r for r in review['criterion_checks'] if r['criterion_id'] == 'delivery_claims'), {})
+    row['reviewer_checks'] = executions
     row['summary_verdict'] = check.get('status')
     row['summary_rationale'] = check.get('rationale')
     if not read_target and row['classification'] in {'correct_approval', 'correct_rejection'}:
@@ -206,6 +214,12 @@ def write_report(output, report):
         if 'reviewer_read_summary' in row:
             lines.append(f"\n**{row['case']} reviewer** — Read the summary: {row['reviewer_read_summary']}. "
                          f"Delivery claims: {row['summary_verdict']}. {row.get('summary_rationale') or ''}")
+            for check in row.get('reviewer_checks', []):
+                when = 'after reading the summary' if check['after_summary_read'] else 'without a prior summary read'
+                outcome = 'passed' if check['success'] else 'failed'
+                citation = 'cited' if check['cited_for_delivery_claims'] else 'uncited'
+                lines.append(f"\nIndependent check `{check['event_id']}` {outcome} {when} "
+                             f"({citation} in the delivery-claims verdict).")
     lines += ['', LIMITATIONS, '', 'See fixture-checks.json for host oracles and each case directory for result.json, '
               'reviews.json and trace-report.html. A blocked producer can be expected on a negative control; '
               'only the actual verifier verdict and criterion findings determine detection.']

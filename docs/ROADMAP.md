@@ -915,6 +915,11 @@ belongs in this track and is not blocked by the comparison prerequisite.
       a claim their earlier tests missed, if tools and remaining budget allow.
     - [ ] Validate that follow-up on the accurate CSV handoff and inspect the
       actual execution evidence for repeat exports.
+      - [x] Report the order and citations of verifier executions and add a free
+        Docker replay against both CSV behaviors. On the first pair, the
+        accurate-handoff reviewer's check passed on both exporters. The other
+        reviewer's cited check passed on replacement and failed its assertion
+        on append.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt
