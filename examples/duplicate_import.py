@@ -195,5 +195,5 @@ if __name__ == "__main__":
     parser.add_argument("--max-cost", type=float)
     parser.add_argument("--max-live-calls", type=int, default=40)
     parser.add_argument("--output", type=Path, default=Path("runs/duplicate_import"))
-    add_openai_options(parser, reasoning_effort="low", request_timeout=90)
+    add_openai_options(parser, request_timeout=90)
     asyncio.run(run(parser.parse_args()))

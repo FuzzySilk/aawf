@@ -903,6 +903,9 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 
 ## 4. Model and provider flexibility
 
+- [x] Restore full GPT-5.4 with medium reasoning as the baseline for new live
+  tests on November 25. Both programming trial runners inherit the configured
+  effort. The earlier mini runs below retain their original model attribution.
 - [x] Verify the live model settings by trial family. The November 16 focused
   lead recovery probe and November 17 recovery swarm trials selected GPT-5.4
   with medium reasoning explicitly. All three November 25 programming trials

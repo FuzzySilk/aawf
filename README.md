@@ -290,18 +290,19 @@ not exist (for example in a new checkout), copy `.env.example` to `.env` first.
 Keep the key local; do not paste it into chat. `.env` and `.env.*` are ignored by
 Git, except the blank-key `.env.example` template.
 
-The template includes an editable `gpt-5.4-mini` preset at $0.75 input / $4.50 output
-per million tokens, checked against the [official model page](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
-on October 14, 2026. These are standard-processing prices; adjust them if your
-account uses a different rate or regional pricing. Model availability depends on
-your account. This is a small connection-test preset, not a claim that it is the
-best model for every task.
+The live test baseline is full `gpt-5.4` with medium reasoning. A programming
+trial uses the same model for the lead, workers and verifier. The template
+uses standard rates of $2.50 per million input tokens and $15.00 per million
+output tokens for prompts up to 272K input tokens. AAWF uses the configured
+rates for accounting. Adjust them for a different pricing tier or longer
+requests. [OpenAI model pricing](https://developers.openai.com/api/docs/models/gpt-5.4)
 
 ```dotenv
 OPENAI_API_KEY=your-api-key
-AAWF_MODEL=gpt-5.4-mini
-AAWF_INPUT_PRICE=0.75
-AAWF_OUTPUT_PRICE=4.50
+AAWF_MODEL=gpt-5.4
+AAWF_INPUT_PRICE=2.50
+AAWF_OUTPUT_PRICE=15.00
+AAWF_REASONING_EFFORT=medium
 ```
 
 From the project directory, check configuration and then run the live smoke test:
@@ -383,8 +384,7 @@ retried. See [transport diagnostics and saved trial continuation](docs/transport
 Optional `--reasoning-effort low` (or `AAWF_REASONING_EFFORT=low` in `.env`) sends
 that setting explicitly. Leave it unset for the model default. Supported values
 vary by model; the API checks the combination, and the adapter does not silently
-change it. GPT-5.4 mini supports `none`, `low`, `medium`, `high`, and `xhigh` per its
-[model documentation](https://developers.openai.com/api/docs/models/gpt-5.4-mini).
+change it. [GPT-5.4 model documentation](https://developers.openai.com/api/docs/models/gpt-5.4)
 Reasoning tokens, when reported, are a subset of output tokens, not an extra charge.
 
 The `MODEL_FAILED` trace event records status, incomplete reason, text/phase counts,
