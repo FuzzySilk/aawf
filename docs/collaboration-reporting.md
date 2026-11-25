@@ -137,3 +137,22 @@ The first two conditions change only what the investigator sends in its reply.
 The third deliberately changes the receiver's policy. These are scripted
 controls for checking the measurement. A live worker could also inspect
 the regression or discover the issue through source inspection.
+
+To run one live team, use the same command with `--live`, an explicit
+`--max-cost` in US dollars, and a fresh `--output` directory. The shared
+`--max-live-calls` allowance defaults to 40 across all roles. The live team
+gets the same starting files, assignments, and private investigator brief as
+the controls. The workers choose their own actions. Open `peer-timing.md` for
+message delivery, edit order, and the worker regression replay on both the
+seed and reference repair. The Report tab includes the full programming scorecard.
+
+In the November 25 live trial, the full GPT-5.4 team used medium reasoning
+throughout. The implementation worker read the seeded component and removed
+the stale write before the investigator published the regression file. The
+investigator contributed two tests covering an externally restored file and a
+deleted file. Each failed its behavioral assertion on the original source and
+passed on the reference in a subsequent Docker replay. The lead and verifier
+both ran the three-test integrated suite. Both worker files reached the accepted
+program byte for byte. All worker handoffs went to the lead. The trace records
+no direct worker-to-worker message. This fixture allowed the implementer to
+discover the repair through source inspection alone.

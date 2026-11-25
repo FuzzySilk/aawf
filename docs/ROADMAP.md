@@ -709,8 +709,16 @@ belongs in this track and is not blocked by the comparison prerequisite.
     and the lead's full suite failed. A source-inspecting worker made the identical
     accepted fix after receiving only a neutral message. The independent verifier
     and host checked both repaired programs. The controls distinguish these routes
-    for a known script. A fresh live debugging test with freely chosen actions
-    remains open. [Reproduction and interpretation](collaboration-reporting.md#peer-debugging-controls).
+    for a known script. [Reproduction and interpretation](collaboration-reporting.md#peer-debugging-controls).
+  - [x] **November 25, 2026 — Matched live debugging trial.** Full GPT-5.4 with
+    medium reasoning ran all four roles on the scripted controls' starting files
+    and private investigator brief. The implementer read the source and fixed it
+    before the investigator saved either regression. Both worker files survived
+    integration unchanged. Independent verification and host acceptance passed.
+    Both regressions failed on the seed and passed on the reference in Docker
+    replay. The workers exchanged zero direct messages. This exercises separate
+    contributions integrated by the lead. S1 stays open for evidence of a peer
+    finding incorporated into a debugging decision.
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,

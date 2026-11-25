@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from aawf.benchmarks import ScriptedProvider
+from aawf.cli import add_openai_options
 from aawf.gui import validate_request
 from aawf.project_inputs import seed_project
 from aawf.runtime import Controller
@@ -159,18 +160,26 @@ def reproduced(result):
             'refusal overwrote external repair' in result['stderr'] and 'FAILED (failures=1)' in result['stderr'])
 
 
+def trial_task(cap):
+    request = incident.configure(storage.request(cap))
+    request['worker_briefs'] = [{'worker': 2, 'text': incident.BRIEF}]
+    return validate_request(request)[2]
+
+
+def seed_files():
+    return {'todo_store.py': storage.STALE_RESTORE, 'test_roundtrip.py': storage.SMOKE,
+            'README.md': 'Use TodoList(path), add(name), and save(). Run python -m unittest.\n'}
+
+
 async def run_case(directory, case, environment):
     directory.mkdir(parents=True, exist_ok=False)
-    request = incident.configure(storage.request(0))
-    request['worker_briefs'] = [{'worker': 2, 'text': incident.BRIEF}]
-    task = validate_request(request)[2]
+    task = trial_task(0)
     task.context['execution_environment'] = environment
     workspace = FileWorkspace(directory / 'files')
     sandbox = DockerPython(workspace, environment['image_id'], environment)
     with closing(Store(directory / 'trace.sqlite')) as store:
         c = Controller(task, DebugScript(case), store, Registry(workspace.tools() + sandbox.tools()))
-        seed_project(c, workspace, {'todo_store.py': storage.STALE_RESTORE, 'test_roundtrip.py': storage.SMOKE,
-                                    'README.md': 'Use TodoList(path), add(name), and save(). Run python -m unittest.\n'})
+        seed_project(c, workspace, seed_files())
         enable_program_workflow(c, workspace)
         result = await c.run()
         events, agents = store.events(c.id), store.records(c.id, 'agent')
@@ -234,7 +243,34 @@ async def run(output):
     (output / 'comparison.md').write_text('\n'.join(lines), encoding='utf-8')
 
 
+async def live_trial(args):
+    if args.max_cost is None or args.max_cost <= 0:
+        raise ValueError('Choose an explicit positive --max-cost for this live trial.')
+    task = trial_task(args.max_cost)
+    sandbox = sandbox_status(task.context['python_profile'])
+    if not sandbox['ready']:
+        raise ValueError(sandbox['message'])
+    environment = sandbox['execution_environment']
+    assessment, files, events, agents = await storage.execute_team(args, task, environment, args.output, seed_files())
+    digest = hashlib.sha256(files['todo_store.py'].encode()).hexdigest() if 'todo_store.py' in files else None
+    assessment['peer_timing'] = incident.timing(events, agents, digest)
+    if 'test_damage.py' in files:
+        for label, source in [('seed', storage.STALE_RESTORE), ('reference', storage.REFERENCE)]:
+            suite, _ = await storage.evaluate_fixture(source, {'test_damage.py': files['test_damage.py']},
+                                                       environment, check_behavior=False)
+            assessment[label + '_regression'] = {k: suite[k] for k in ('success', 'stderr')}
+    storage.write(args.output / 'assessment.json', assessment)
+    (args.output / 'peer-timing.md').write_text(incident.report(assessment), encoding='utf-8')
+    print(assessment['status'], assessment['calls'], assessment['cost'], flush=True)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('runs/peer_debug_control'), help='New output directory')
-    asyncio.run(run(parser.parse_args().output))
+    parser.add_argument('--output', type=Path, help='New output directory')
+    parser.add_argument('--live', action='store_true', help='Run one live team on the same seed and private brief')
+    parser.add_argument('--max-cost', type=float)
+    parser.add_argument('--max-live-calls', type=int, default=40)
+    add_openai_options(parser, request_timeout=90)
+    args = parser.parse_args()
+    args.output = args.output or Path('runs/peer_debug_live' if args.live else 'runs/peer_debug_control')
+    asyncio.run(live_trial(args) if args.live else run(args.output))
