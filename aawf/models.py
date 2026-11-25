@@ -68,6 +68,11 @@ class Task:
                 raise ValueError("Acceptance criteria and constraints need at most 50 nonempty strings each")
         if self.require_verification and (not self.features.verification or self.features.mode == "single"):
             raise ValueError("Independent verification requires a verifier slot and verification enabled")
+        if "reviewed_program_summary" in self.context:
+            enabled = self.context["reviewed_program_summary"]
+            if type(enabled) is not bool or (enabled and not (
+                    self.context.get("python_sandbox") is True and self.require_verification and self.validation_version == 1)):
+                raise ValueError("Reviewed program summary requires verified Python build mode and criterion checks")
         if self.features.mode == "fixed" and not self.fixed_subtasks and not isinstance(self.organization, OrganizationV4):
             raise ValueError("Fixed mode requires explicit fixed_subtasks for a reproducible baseline")
         validate_execution(self)

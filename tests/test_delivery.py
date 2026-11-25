@@ -39,6 +39,55 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
     def delivery(self):
         return self.c.context_provider(self.root)['delivery']
 
+    async def test_reviewed_summary_requires_independent_program_review(self):
+        from aawf.gui import validate_request
+        from examples.import_handoff_repair import request
+        config = request(1.25)
+        task = validate_request(config)[2]
+        self.assertTrue(task.context['reviewed_program_summary'])
+        self.assertEqual(task.organization.worker_slots, 0)
+        for fields in ({'reviewed_program_summary': 'yes'}, {'python_sandbox': False},
+                       {'mode': 'single', 'organization': None}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                validate_request({**config, **fields})
+
+    async def test_reviewed_summary_requires_execution_and_cannot_drift_after_review(self):
+        from dataclasses import replace
+        from aawf.delivery import program_schema
+        self.c.task = replace(self.c.task, context={'python_sandbox': True, 'reviewed_program_summary': True})
+        self.passed_tests(self.root)
+        artifact = await self.publish()
+        reviewer = self.reviewer(artifact)
+        snapshot = self.c._context(reviewer, deliver_messages=False)['snapshot']
+        self.assertNotIn('summary', snapshot['artifact']['content'])
+        lookup = snapshot['read_proposed_summary']
+        self.assertEqual(lookup['arguments'], {'artifact_ids': [artifact['id']]})
+        self.passed_tests(reviewer)
+        for path in source_snapshot(self.files.root)[0]:
+            await self.c._tool(reviewer, 'read_file', {'path': path})
+        evidence = self.evidence(reviewer)
+        checks = inspection_checks(self.c.task, [evidence])
+        with self.assertRaisesRegex(PolicyDenied, 'Read the assigned program artifact'):
+            self.c._report(reviewer, 'passed', ['Reviewed'], [evidence], criterion_checks=checks)
+        returned = await self.c.dispatch(reviewer, lookup['action'], lookup['arguments'])
+        self.assertEqual(returned['artifacts'][0]['content']['summary'], artifact['content']['summary'])
+        with self.assertRaisesRegex(PolicyDenied, 'run_check'):
+            self.c._report(reviewer, 'passed', ['Reviewed'], [evidence], criterion_checks=checks)
+        event = next(e for e in self.store.events(self.c.id) if e['agent_id'] == reviewer.id
+                     and e['event_type'] == 'TOOL_COMPLETED' and e['payload']['tool'] == 'run_check')
+        checks[-1].update(method='execution', tool_event_ids=[event['event_id']])
+        self.c._report(reviewer, 'passed', ['Reviewed'], [evidence], criterion_checks=checks)
+        original = artifact['content']['summary']
+        schema = program_schema('complete_program', {'host_workflow': {'delivery': self.delivery()}})
+        self.assertEqual(schema['properties']['summary']['enum'], [original])
+        for action, selected in [('complete_agent', {'artifacts': [artifact['id']]}),
+                                 ('complete_program', {'artifact_id': artifact['id']})]:
+            with self.assertRaisesRegex(PolicyDenied, 'exact reviewed summary'):
+                await self.c.dispatch(self.root, action, {**selected, 'summary': 'Unreviewed new claim'})
+            self.assertIsNone(self.c.final)
+        await self.c.dispatch(self.root, 'complete_program', {'artifact_id': artifact['id'], 'summary': original})
+        self.assertEqual(self.c.final['summary'], original)
+
     async def test_host_metadata_references_real_full_execution_and_reuses_identical_publication(self):
         self.passed_tests(self.root)
         artifact = await self.publish()

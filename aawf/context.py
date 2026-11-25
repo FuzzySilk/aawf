@@ -219,6 +219,13 @@ def focus_verifier_context(context):
         'The producer completion summary is omitted from this initial view. Review actual saved files '
         'against the task contract. Source hashes, filenames and recorded execution metadata are retained. '
         'The canonical artifact is available through read_workspace if needed; its summary is only a claim.')
+    if context.get('task', {}).get('context', {}).get('reviewed_program_summary'):
+        result['snapshot']['producer_claim_note'] = (
+            'Your review includes the exact proposed public summary. After independently checking the behavior, '
+            'use the action below and read content.summary. Compare it and the README to your own execution '
+            'before reporting on delivery_claims.')
+        result['snapshot']['read_proposed_summary'] = {
+            'action': 'read_artifacts', 'arguments': {'artifact_ids': [context['agent']['verification_target']]}}
     return result
 
 

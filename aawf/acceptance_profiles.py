@@ -135,7 +135,25 @@ check([a], [fresh_a], [fresh_a])
 check([a, b], [c, fresh_b, d, fresh_a], [fresh_a, fresh_b, c, d])
 '''
 
+IMPORT_DELIVERY_CHECKS = DUPLICATE_IMPORT_CHECKS + r'''
+import json
+import re
+from pathlib import Path
+
+readme = Path("README.md").read_text(encoding="utf-8")
+blocks = re.findall(r"^```json[ \t]*\n(.*?)^```[ \t]*$", readme, re.MULTILINE | re.DOTALL)
+assert len(blocks) == 1, "README must include one fenced JSON conflict example"
+example = json.loads(blocks[0])
+assert isinstance(example, dict) and set(example) == {"local_title", "incoming_title", "result_title"}, "invalid conflict example fields"
+assert all(isinstance(value, str) and value.strip() for value in example.values()), "example titles must be nonempty strings"
+assert example["local_title"] != example["incoming_title"], "choose two different titles"
+observed = merge_tasks([row("doc", example["local_title"])], [row("doc", example["incoming_title"])])
+assert observed == [row("doc", example["result_title"])], "README example conflicts with executed merge behavior"
+'''
+
 PROFILES = {
+    "task_import_delivery_v1": {"label": "Task import delivery", "code": IMPORT_DELIVERY_CHECKS,
+        "description": "Checks the import contract and executes the conflict example published in README.md."},
     "task_import_v1": {"label": "Task import", "code": DUPLICATE_IMPORT_CHECKS,
         "description": "Checks import behavior against the user's requirements, including ordering and input preservation."},
     "storage_incident_v1": {"label": "Storage incident investigation", "code": TODO_STORAGE_CHECKS_V2,

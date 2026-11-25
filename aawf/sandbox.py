@@ -622,6 +622,10 @@ class ProgramWorkflow:
         if any(not isinstance(a["content"], dict) or a["content"].get("source_snapshot_sha256") != digest for a in artifacts):
             return "Publish a NEW program manifest with content.source_snapshot_sha256 set to the current host_workflow.source_snapshot_sha256, filenames and actual test results. Review applies to those exact source bytes."
         for artifact in artifacts:
+            if self.controller.task.context.get('reviewed_program_summary'):
+                summary = artifact['content'].get('summary')
+                if not isinstance(summary, str) or not summary.strip() or len(summary) > 8000:
+                    return 'Publish a program with a nonempty user-facing summary of at most 8000 characters for independent review.'
             claimed = artifact['content'].get('filenames')
             if (not isinstance(claimed, list) or any(not isinstance(p, str) for p in claimed)
                     or len(claimed) != len(set(claimed)) or set(claimed) != set(files)):
@@ -681,6 +685,13 @@ class ProgramWorkflow:
                 {'action': 'call_tool', 'arguments': {'name': 'read_file', 'arguments': {'path': unread[0]}}})
         if self.controller.task.validation_version and not self.independent_checks(agent, digest):
             add('independent_assertions', "Execute your own run_check assertions on the current source before passing; the producer's suite alone is insufficient. Design meaningful checks from the task requirements; only the lead may fix source.")
+        if self.controller.task.context.get('reviewed_program_summary') and not any(
+                event['agent_id'] == agent.id and event['event_type'] == 'ARTIFACTS_READ'
+                and artifact['id'] in event['payload'].get('artifact_ids', ())
+                for event in self.controller.store.events(self.controller.id)):
+            add('delivery_summary_read', 'Read the assigned program artifact explicitly to inspect its complete '
+                'proposed user-facing summary. Compare it and the README with your executed checks.',
+                {'action': 'read_artifacts', 'arguments': {'artifact_ids': [artifact['id']]}})
         check = self.worker_regressions.gate(agent)
         if check is not True:
             add('worker_regressions', check)

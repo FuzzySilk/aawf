@@ -866,6 +866,26 @@ belongs in this track and is not blocked by the comparison prerequisite.
     New duplicate-import trial reports include the check automatically.
   - [ ] Generalize claim checking beyond the recognized duplicate-policy wording
     and test how a lead resolves contradictions before delivering a final answer.
+    - [x] Add an opt-in reviewed program summary. The verifier must inspect the
+      current README, read the selected manifest and cite an independent sandbox
+      check for its delivery-claims verdict. Both completion actions bind the
+      public summary to the selected independently approved artifact. Existing
+      runs keep their original contracts.
+    - [x] Exercise a misleading README in a focused lead and reviewer trial.
+      Three free Docker controls distinguish a stale example, an example with no
+      real title conflict, and an accurate example. The live lead corrected the
+      prose and example; the reviewer confirmed the behavior but returned unresolved
+      because it had not inspected the proposed summary. The run paused at its
+      call limit with the replacement manifest saved. A separate Docker replay
+      passed on the paused files. Final acceptance remains open.
+    - [x] Make the manifest lookup explicit in the verifier context and require
+      a recorded read of the target before a pass. A free replay on a temporary
+      checkpoint copy returned the saved summary with that lookup. The live
+      trial preceded this lookup guidance. Run free documentation controls with
+      `python -m examples.import_handoff_repair`.
+    - [ ] Validate the revised lookup in live independent review and complete a
+      delivery using the exact reviewed summary. The verifier still judges prose
+      against the execution evidence; reading it alone cannot establish correctness.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt

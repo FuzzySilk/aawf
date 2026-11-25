@@ -12,7 +12,11 @@ def requirements(task):
     return ([{'id': 'objective', 'text': task.objective}]
             + [{'id': f'acceptance_{i+1}', 'text': value} for i, value in enumerate(task.acceptance_criteria)]
             + [{'id': f'constraint_{i+1}', 'text': value} for i, value in enumerate(task.constraints)]
-            + questions(task) + question_requirements(task))
+            + questions(task) + question_requirements(task)
+            + ([{'id': 'delivery_claims', 'text': 'Read the README and the proposed final program summary. '
+                 'Identify their user-facing behavior claims and independently exercise the behavior on '
+                 'this snapshot. Explain agreement or discrepancies and cite your own successful run_check '
+                 'event for a passing verdict.'}] if task.context.get('reviewed_program_summary') else []))
 
 
 def contract_hash(task):
@@ -72,6 +76,9 @@ def validate_checks(controller, agent, verdict, checks, report_evidence):
                     raise PolicyDenied('A failed execution cannot support a passed criterion')
         elif row['tool_event_ids']:
             raise ValueError('Only execution checks may cite tool_event_ids')
+        if id_ == 'delivery_claims' and status == 'passed' and not any(
+                events[ref]['payload']['tool'] == 'run_check' for ref in row['tool_event_ids']):
+            raise PolicyDenied('Delivery claims require your own current-source run_check evidence')
         rows[id_] = {**row, 'criterion': criteria[id_]['text']}
     missing = [r['id'] for r in expected if r['id'] not in rows]
     if verdict == 'passed' and (missing or any(r['status'] != 'passed' for r in rows.values())):

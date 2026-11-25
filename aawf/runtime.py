@@ -1031,6 +1031,13 @@ class Controller:
             from .recovery_finalization import require as require_recovery_final
             require_recovery_final(self, agent, artifact_ids)
             self._completion_preflight(agent, artifact_ids, unresolved)
+            if self.task.context.get("reviewed_program_summary"):
+                candidate = self._artifact(artifact_ids[0]) if len(artifact_ids) == 1 else {}
+                if (not self.program_delivery or candidate.get("type") != "program"
+                        or candidate.get("author") != agent.id or not isinstance(candidate.get("content"), dict)
+                        or candidate["content"].get("summary") != summary):
+                    raise PolicyDenied("Use the exact reviewed summary from the selected program in "
+                                       "host_workflow.delivery.candidates. To change it, publish and review a new program artifact.")
             if self.acceptance:
                 accepted = self.acceptance(self.task, [self._artifact(id_) for id_ in artifact_ids])
                 if inspect.isawaitable(accepted):

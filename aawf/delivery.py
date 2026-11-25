@@ -22,9 +22,15 @@ def program_schema(action, context):
     properties = {k: {'type': 'string', 'minLength': 1, 'maxLength': limit}
                   for k, limit in PROGRAM_ACTIONS[action].items()}
     if action == 'complete_program':
-        eligible = context.get('host_workflow', {}).get('delivery', {}).get('eligible_artifact_ids', [])
+        delivery = context.get('host_workflow', {}).get('delivery', {})
+        eligible = delivery.get('eligible_artifact_ids', [])
         if eligible:
             properties['artifact_id']['enum'] = eligible
+        if len(eligible) == 1:
+            exact = next((r.get('reviewed_summary') for r in delivery.get('candidates', [])
+                          if r['artifact_id'] == eligible[0]), None)
+            if exact:
+                properties['summary']['enum'] = [exact]
     return {'type': 'object', 'properties': properties,
             'required': list(properties), 'additionalProperties': False}
 
@@ -110,8 +116,12 @@ class ProgramDelivery:
             candidates.append({'artifact_id': artifact['id'], 'title': artifact['title'],
                                'review_status': self.c._review_status(artifact['id'])['status'],
                                'eligible': not blockers, 'blockers': blockers})
+            if self.c.task.context.get('reviewed_program_summary') and not blockers:
+                candidates[-1]['reviewed_summary'] = content.get('summary')
         return {'source_snapshot_sha256': digest, 'candidates': candidates,
                 'eligible_artifact_ids': [r['artifact_id'] for r in candidates if r['eligible']],
                 'note': 'Current-source candidates only. Eligibility is mechanical, not proof of correctness. '
-                        'Choose the artifact and summary yourself; completion rechecks all host gates and runs any pending configured host acceptance. '
+                        + ('Use the selected candidate’s exact reviewed_summary. ' if
+                           self.c.task.context.get('reviewed_program_summary') else 'Choose the artifact and summary yourself; ')
+                        + 'completion rechecks all host gates and runs any pending configured host acceptance. '
                         'Publish with publish_program(title, summary); never reconstruct hashes or filenames.'}
