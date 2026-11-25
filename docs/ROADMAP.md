@@ -952,6 +952,13 @@ belongs in this track and is not blocked by the comparison prerequisite.
     demonstrates a working communication route. Its benefit relative to routing
     the same requirement through the lead remains unmeasured.
     Run the free Docker controls with `python -m examples.customer_csv_team`.
+  - [x] Include the programming scorecard in the dashboard’s final report and
+    offline HTML and Markdown exports. Match receipts to the recipient's next
+    changed file using the model request start as the cutoff. Show per-file
+    retention, exact-version readers, artifact receipts and per-agent costs.
+    Saved runs can be inspected without another model call. Paused runs and
+    workspaces that no longer match the delivered source leave retention
+    unconfirmed.
 - [ ] **S7 — Progressive small-population validation:** expand from 1 and 2 toward
   3, 5 and 8 reasoning agents with repeats and uncertainty reporting as resources
   permit. The full population/topology matrix is a target, not an automatic paid

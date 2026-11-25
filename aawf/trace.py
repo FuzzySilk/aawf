@@ -5,6 +5,7 @@ from html import escape
 from pathlib import Path
 from .store import Store
 from .report import report_html, report_markdown
+from .programming_scorecard import programming_scorecard
 
 
 def export_trace(store: Store, task_id: str, output: Path):
@@ -15,6 +16,7 @@ def export_trace(store: Store, task_id: str, output: Path):
             "artifacts": store.records(task_id, "artifact"), "claims": store.records(task_id, "claim"),
             "results": store.records(task_id, "result"), "verification": store.records(task_id, "verification"),
             "integrity": store.verify_integrity()}
+    data['programming_scorecard'] = programming_scorecard(data, store.path.parent / 'files', store.path.parent.name)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(render_trace(data), encoding="utf-8")
     # Companion deliverables are regenerated from the same selected task snapshot.

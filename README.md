@@ -219,6 +219,14 @@ Every trace export also writes `<trace-name>-report.html` and
 buttons, so a downloaded trace remains self-contained. Historical runs can be
 read through the dashboard Report tab or re-exported without rerunning agents.
 
+For a saved Python build, open **Report → Programming scorecard**. Each worker’s
+handoff lists which files reached the final program and who read that exact
+version. **Messages received before file changes** pairs a delivered message
+with the recipient’s first later edit whose model request began after delivery.
+The same section appears in the HTML and Markdown downloads. If the saved
+project no longer matches the completed program, file retention is marked
+**unconfirmed**.
+
 **Pause run** stops controller work and saves a continuation checkpoint and accounting. A model
 request already accepted remotely may still finish; unknown usage is charged at
 the reserved amount. Closing the browser tab does not stop the task. Press Ctrl+C

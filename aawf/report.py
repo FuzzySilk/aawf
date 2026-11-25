@@ -62,6 +62,9 @@ def report_markdown(data):
             "This report presents the agents’ recorded conclusions. Verification is a review, not a guarantee. Recommendations and claimed tests are not proof that an action was executed; consult the trace and saved test evidence.",
             "## Final deliverable" if status == "completed" else "## Saved deliverable / work in progress"]
     deliverable_heading = out.pop()
+    if data.get('programming_scorecard'):
+        from .programming_scorecard import detail_markdown
+        out.extend(['## Programming scorecard', detail_markdown(data['programming_scorecard']).rstrip()])
     from .diagnostics import report_diagnostics
     out.extend(report_diagnostics(data.get('events', [])))
     from .work_ledger import report_rows
@@ -365,8 +368,9 @@ nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:24px}nav a{color:#145
 def report_html(data):
     completed = bool(data.get("results") and data["results"][-1].get("status") == "completed")
     deliverable = "final-deliverable" if completed else "saved-deliverable-work-in-progress"
+    scorecard_link = '<a href="#programming-scorecard">Programming scorecard</a>' if data.get('programming_scorecard') else ''
     navigation = ('<nav aria-label="Report sections"><a href="#final-summary">Summary</a>'
-                  '<a href="#acceptance-checklist">Acceptance checklist</a>'
+                  f'{scorecard_link}<a href="#acceptance-checklist">Acceptance checklist</a>'
                   f'<a href="#{deliverable}">Deliverable</a><a href="#agent-contributions">All agents</a>'
                   '<a href="#independent-verification-findings">Verification</a>'
                   '<a href="#open-questions-and-next-steps">Open questions</a><a href="#original-goal">Original goal</a></nav>')

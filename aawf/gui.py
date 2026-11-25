@@ -482,7 +482,7 @@ class Dashboard:
             return [{"id": r.id, "objective": r.objective[:160], "state": r.state,
                      "created": r.created, "kind": r.kind} for r in sorted(self.runs.values(), key=lambda r: r.created, reverse=True)[:150]]
 
-    def snapshot(self, id_):
+    def snapshot(self, id_, *, full_events=False):
         with self.lock:
             run = self.runs.get(id_)
             if run is None:
@@ -533,7 +533,7 @@ class Dashboard:
                     file_ownership=next(iter(records('file_ownership')), {'owners': {}, 'scopes': {}}),
                     file_handoffs=records('file_handoff'),
                     verification=records("verification"), claims=records("claim"), result=result,
-                    events=events[-200:], event_count=len(events), integrity=integrity,
+                    events=events if full_events else events[-200:], event_count=len(events), integrity=integrity,
                     budget=task.get('budget', {}), task_context=task.get('context', {}), execution_mode=task.get('features', {}).get('mode'), can_resume=can_resume,
                     metrics={"tokens": tokens, "cost": cost, "uncertain_calls": uncertain, "tool_calls": tools,
                              "reserved_cost": sum(p["reserved_cost"] for p in reservations.values()),
@@ -546,14 +546,18 @@ class Dashboard:
         return render_trace(self.report_data(id_))
 
     def report_data(self, id_):
-        snapshot = self.snapshot(id_)
+        from .programming_scorecard import programming_scorecard
+        snapshot = self.snapshot(id_, full_events=True)
         if snapshot["state"] in ACTIVE:
             raise BusyError("Wait for the run to stop before exporting")
         # Export the selected task, not another task sharing the same database.
-        return {"task_id": snapshot["task_id"], "events": self._all_events(id_),
+        data = {"task_id": snapshot["task_id"], "events": snapshot["events"],
             "agents": snapshot["agents"], "artifacts": snapshot["artifacts"], "claims": snapshot["claims"],
             "verification": snapshot["verification"],
             "results": [snapshot["result"]] if snapshot["result"] else [], "integrity": snapshot["integrity"]}
+        directory = self.runs[id_].directory
+        data['programming_scorecard'] = programming_scorecard(data, directory / 'files', directory.name)
+        return data
 
     def report(self, id_, markdown=False):
         from .report import report_html, report_markdown
@@ -594,11 +598,6 @@ class Dashboard:
                 reader = Store.__new__(Store)
                 reader.db = db
                 return (changes_zip if archive else changes)(reader, run.task_id, run.directory / 'files')
-
-    def _all_events(self, id_):
-        run = self.runs[id_]
-        with closing(self._database(run.directory)) as db:
-            return [json.loads(row[0]) for row in db.execute("SELECT body FROM events WHERE task_id=? ORDER BY seq", (run.task_id,))]
 
     def close(self):
         with self.lock:
