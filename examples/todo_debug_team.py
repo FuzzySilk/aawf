@@ -20,6 +20,7 @@ from aawf.trace import export_trace
 from examples.live_worker_recovery import BoundedProvider
 from examples.log_report_team import write
 from examples.swarm_schedule import connection_preflight
+from examples import private_storage_repro
 
 
 SEED = '''import json
@@ -151,11 +152,13 @@ async def evaluate_fixture(source, tests, environment, check_behavior=True):
         return suite, host
 
 
-async def controls(environment):
-    stale_restore = REFERENCE.replace("self.damaged = True",
+STALE_RESTORE = REFERENCE.replace("self.damaged = True",
                                       "self.damaged = True\n            self.original = self.path.read_bytes()").replace(
         'raise ValueError("Damaged storage")', 'self.path.write_bytes(self.original)\n            raise ValueError("Damaged storage")')
-    for label, source in (("seed", SEED), ("stale restore", stale_restore), ("repair", REFERENCE)):
+
+
+async def controls(environment):
+    for label, source in (("seed", SEED), ("stale restore", STALE_RESTORE), ("repair", REFERENCE)):
         suite, host = await evaluate_fixture(source, {"test_roundtrip.py": SMOKE, "test_damage.py": REGRESSION}, environment)
         if label == "seed":
             ordinary_passed = any(line.startswith("test_roundtrip ") and line.endswith(" ... ok")
@@ -176,7 +179,10 @@ async def controls(environment):
 async def run(args):
     if args.live and args.max_cost is None:
         raise ValueError("--live requires an explicit --max-cost")
-    _, _, task, _ = validate_request(request(1.0 if args.max_cost is None else args.max_cost))
+    settings_request = request(1.0 if args.max_cost is None else args.max_cost)
+    if args.private_repro:
+        settings_request = private_storage_repro.configure(settings_request)
+    _, _, task, _ = validate_request(settings_request)
     sandbox = sandbox_status(task.context["python_profile"])
     if not sandbox["ready"]:
         raise RuntimeError(sandbox["message"])
@@ -187,7 +193,7 @@ async def run(args):
     settings = openai_settings(args)
     provider = BoundedProvider(OpenAIProvider(**settings), args.max_live_calls)
     connection_preflight()
-    directory = args.output
+    directory = args.output or Path("runs/todo_private_repro" if args.private_repro else "runs/todo_debug_team")
     directory.mkdir(parents=True, exist_ok=False)
     workspace = FileWorkspace(directory / "files")
     runner = DockerPython(workspace, environment["image_id"], environment)
@@ -196,8 +202,11 @@ async def run(args):
         task.context["execution_environment"] = environment
         controller = Controller(task, provider, store, Registry(workspace.tools() + runner.tools()))
         provider.controller = controller
-        seed_project(controller, workspace, {"todo_store.py": SEED, "test_roundtrip.py": SMOKE})
+        seed = STALE_RESTORE if args.private_repro else SEED
+        seed_project(controller, workspace, {"todo_store.py": seed, "test_roundtrip.py": SMOKE})
         enable_program_workflow(controller, workspace)
+        if args.private_repro:
+            private_storage_repro.enable(controller)
         write(directory / "task.json", asdict(task))
         write(directory / "provider.json", {k: v for k, v in settings.items() if k != "api_key"})
         result = await controller.run()
@@ -208,16 +217,21 @@ async def run(args):
         assessment = dict(status=result.status, verified=result.verified, host_passed=bool(host and host[-1]["status"] == "passed"),
                           calls=provider.calls, cost=result.cost, integrity=store.verify_integrity(), manifest=manifest)
         hashes = {row["path"]: row["sha256"] for row in manifest}
+        if args.private_repro:
+            assessment["peer_timing"] = private_storage_repro.timing(
+                store.events(controller.id), store.records(controller.id, "agent"), hashes.get("todo_store.py"))
         assessment["handoffs"] = [
             {"worker": h["from"], "files": {p: bool(d and hashes.get(p) == d) for p, d in h["files"].items()}}
             for h in store.records(controller.id, "file_handoff")]
         assessment["original_smoke_retained"] = files.get("test_roundtrip.py") == SMOKE
         if "test_damage.py" in files:
             tests = {"test_damage.py": files["test_damage.py"]}
-            for label, source in (("seed", SEED), ("reference", REFERENCE)):
+            for label, source in (("seed", seed), ("reference", REFERENCE)):
                 suite, _ = await evaluate_fixture(source, tests, environment, check_behavior=False)
                 assessment[label + "_regression"] = {k: suite[k] for k in ("success", "stderr")}
         write(directory / "assessment.json", assessment)
+        if args.private_repro:
+            (directory / "peer-timing.md").write_text(private_storage_repro.report(assessment), encoding="utf-8")
         print(json.dumps(assessment), flush=True)
     finally:
         store.close()
@@ -228,6 +242,7 @@ if __name__ == "__main__":
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--max-cost", type=float)
     parser.add_argument("--max-live-calls", type=int, default=40)
-    parser.add_argument("--output", type=Path, default=Path("runs/todo_debug_team"))
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--private-repro", action="store_true", help="Seed the stale-session bug and brief only the regression worker")
     parser.set_defaults(model=None, input_price=None, output_price=None, reasoning_effort="low", request_timeout=90)
     asyncio.run(run(parser.parse_args()))

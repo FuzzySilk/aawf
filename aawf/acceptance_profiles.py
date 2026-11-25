@@ -114,6 +114,8 @@ with tempfile.TemporaryDirectory() as directory:
 '''
 
 PROFILES = {
+    "storage_incident_v1": {"label": "Storage incident investigation", "code": TODO_STORAGE_CHECKS_V2,
+        "description": "Exercises normal storage operations and the reported data-loss scenario."},
     "todo_storage_v2": {"label": "To-do storage repair with stale sessions", "code": TODO_STORAGE_CHECKS_V2,
         "description": "Includes storage v1 and checks refusal leaves external repairs and deletions intact."},
     "todo_storage_v1": {"label": "To-do JSON storage repair", "code": TODO_STORAGE_CHECKS,

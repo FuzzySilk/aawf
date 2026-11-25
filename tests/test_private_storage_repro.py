@@ -1,0 +1,83 @@
+import asyncio
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from aawf.acceptance_profiles import PROFILES
+from aawf.dependencies import environment
+from aawf.gui import validate_request
+from aawf.project_inputs import seed_project
+from aawf.providers import OpenAIProvider
+from aawf.runtime import Controller
+from aawf.sandbox import DockerPython, enable_program_workflow
+from aawf.store import Store, canonical
+from aawf.tools import FileWorkspace, Registry
+from examples import private_storage_repro as trial
+from examples import todo_debug_team as base
+from tests.test_runtime import IdleProvider
+
+
+class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_initial_provider_inputs(self):
+        _, _, task, _ = validate_request(trial.configure(base.request(1)))
+        self.assertEqual(PROFILES["storage_incident_v1"]["code"], PROFILES["todo_storage_v2"]["code"])
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = FileWorkspace(Path(directory) / "files")
+            store = Store(Path(directory) / "trace.sqlite")
+            env = environment("stdlib", "sha256:" + "a" * 64)
+            task.context["execution_environment"] = env
+            sandbox = DockerPython(workspace, env["image_id"], env)
+            c = Controller(task, IdleProvider(), store, Registry(workspace.tools() + sandbox.tools()))
+            try:
+                seed_project(c, workspace, {"todo_store.py": base.STALE_RESTORE, "test_roundtrip.py": base.SMOKE})
+                enable_program_workflow(c, workspace)
+                trial.enable(c)
+                c.started = time.monotonic()
+                lead = c._new_agent(task.objective, role="lead")
+                c.root_id = lead.id
+                implementer = c._new_agent(trial.IMPLEMENT, lead, files=["todo_store.py"])
+                investigator = c._new_agent(trial.INVESTIGATE, lead, files=["test_damage.py"])
+                verifier = c._new_agent("Review program", lead, role="verifier")
+                for agent in (investigator, lead, implementer, verifier):
+                    for focused in (False, True):
+                        ctx = c._context(agent, deliver_messages=False, focused=focused)
+                        wire = canonical(OpenAIProvider._input(ctx))
+                        self.assertEqual("TD-417" in wire, agent == investigator)
+                        self.assertEqual("collect parcel" in wire, agent == investigator)
+                        if agent != investigator:
+                            self.assertNotIn("checks refusal leaves external repairs", wire)
+                self.assertNotIn("TD-417", canonical(store.events()))
+            finally:
+                for runner in c.runners.values():
+                    runner.cancel()
+                await asyncio.gather(*c.runners.values(), return_exceptions=True)
+                store.close()
+
+    async def test_timing_uses_delivery_before_model_call_and_actual_edits(self):
+        def event(kind, actor, **payload):
+            return dict(event_type=kind, agent_id=actor, payload=payload)
+
+        def write(changed, digest):
+            return event("TOOL_COMPLETED", "impl", tool="edit_file",
+                         result=dict(path="todo_store.py", changed=changed, sha256=digest))
+
+        agents = [dict(objective=trial.INVESTIGATE, id="test", role="worker"),
+                  dict(objective=trial.IMPLEMENT, id="impl", role="worker")]
+        record = {"from": "test", "to": "impl", "id": "m", "message": "Reproduction"}
+        events = [event("MESSAGE_SENT", "test", record=record), event("MESSAGES_DELIVERED", "other", ids=["m"]),
+                  event("MODEL_REQUESTED", "impl"), write(False, "old"), event("MESSAGES_DELIVERED", "impl", ids=["m"]),
+                  write(True, "partial"), event("MODEL_REQUESTED", "impl"), write(True, "final"),
+                  event("TOOL_COMPLETED", "test", tool="write_file",
+                        result=dict(path="test_damage.py", changed=True))]
+        result = trial.timing(events, agents, "final")
+        first, last = result["implementation_writes"]
+        self.assertFalse(first["matches_final"])
+        self.assertTrue(last["matches_final"])
+        self.assertEqual(first["direct_messages_delivered_before_request"], [])
+        self.assertEqual(last["direct_messages_delivered_before_request"], ["m"])
+        self.assertEqual(result["direct_messages"]["m"]["delivered"], 5)
+        self.assertEqual(result["regression_test_writes"], [9])
+        rendered = trial.report(dict(peer_timing=result, status="completed", verified=True, host_passed=True))
+        self.assertIn("delivered at 5", rendered)
+        self.assertIn("first saved the regression test at event 9", rendered)

@@ -834,8 +834,20 @@ belongs in this track and is not blocked by the comparison prerequisite.
     overwrote a newer external repair before raising. Add a separate v2 profile
     covering external repair and deletion. Free Docker controls reject the stale
     rewrite and accept the reference repair. Historical v1 results keep their contract.
-  - [ ] Demonstrate an independently accepted live repair under the stronger contract
-    and investigate peer use on a task where workers have complementary evidence.
+  - [x] Demonstrate an independently accepted live repair under the stronger contract.
+    In the private-reproduction trial only the regression worker initially received the
+    user's incident account. Its test reproduced the external-repair overwrite on the
+    seed and passed on the reference. The implementer removed the stale write before
+    the regression was published. Both contributions survived integration. Independent
+    review and the host's restore/deletion checks passed. No direct worker message
+    was recorded. The seed itself exposed the defect to source inspection.
+    Run the free controls with `python -m examples.todo_debug_team --private-repro`
+    and check context visibility and timing with `python -m unittest tests.test_private_storage_repro`.
+    The optional live command requires `--live --max-cost` with an explicit dollar cap.
+    The local run directory contains the human-readable `peer-timing.md` and trace.
+  - [ ] Investigate peer use on a case with two plausible implementations where the
+    regression investigator has a user requirement that distinguishes them. Track
+    whether the implementer received it directly, through the lead or via a shared test.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt
