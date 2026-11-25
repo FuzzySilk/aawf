@@ -54,7 +54,70 @@ with tempfile.TemporaryDirectory() as folder:
 
 '''
 
+TODO_STORAGE_CHECKS = r'''
+import json
+import tempfile
+from pathlib import Path
+from todo_store import TodoList
+
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "tasks.json"
+    store = TodoList(path)
+    assert store.tasks == []
+    store.add("buy milk")
+    store.save()
+    assert json.loads(path.read_bytes()) == ["buy milk"]
+    path.write_text('["caf\\u00e9"]', encoding="utf-8")
+    store = TodoList(path)
+    assert store.tasks == ["caf\u00e9"]
+    store.add("call")
+    store.save()
+    assert TodoList(path).tasks == ["caf\u00e9", "call"]
+    for damaged in (b'["unfinished"', b'\xff', b'{}', b'[1]', b''):
+        path.write_bytes(damaged)
+        store = TodoList(path)
+        assert store.tasks == []
+        store.add("exercise the normal save path")
+        for attempt in range(2):
+            refused = False
+            try:
+                store.save()
+            except ValueError:
+                refused = True
+            assert path.read_bytes() == damaged, "damaged bytes were overwritten"
+            assert refused, "save must report refusal"
+'''
+
+TODO_STORAGE_CHECKS_V2 = TODO_STORAGE_CHECKS + r'''
+
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "tasks.json"
+    path.write_bytes(b'["unfinished"')
+    stale = TodoList(path)
+    stale.add("new task")
+    recovered = b'["restored by another session"]\n'
+    for replacement in (recovered, None):
+        if replacement is None:
+            path.unlink()
+        else:
+            path.write_bytes(replacement)
+        try:
+            stale.save()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("damaged session must refuse save")
+        if replacement is None:
+            assert not path.exists(), "refused save recreated deleted file"
+        else:
+            assert path.read_bytes() == replacement, "refused save overwrote external repair"
+'''
+
 PROFILES = {
+    "todo_storage_v2": {"label": "To-do storage repair with stale sessions", "code": TODO_STORAGE_CHECKS_V2,
+        "description": "Includes storage v1 and checks refusal leaves external repairs and deletions intact."},
+    "todo_storage_v1": {"label": "To-do JSON storage repair", "code": TODO_STORAGE_CHECKS,
+        "description": "Checks TodoList creation, valid updates and repeated saves after loading damaged storage."},
     "log_report_v1": {"label": "Log report CLI", "code": LOG_REPORT_CHECKS,
         "description": "Requires log_reader.parse_logs, log_summary.summarize and log_report.py with the JSONL contract in examples/log_report_team.json. Checks parsing, counts, CLI filtering/error handling and input preservation."}
 }

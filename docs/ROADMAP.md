@@ -821,6 +821,21 @@ belongs in this track and is not blocked by the comparison prerequisite.
   with hidden causes, evidence-based research synthesis and component programming.
   Keep decomposition results distinct from same-problem exploration. Begin with
   tasks whose scoring is trustworthy; research-quality limitations stay visible.
+  - [x] Add a two-worker Python storage repair case with direct peer communication.
+    In the free Docker controls, the seed passes an ordinary save and fails the
+    byte-preservation regression. The reference repair passes both the regression
+    and independent host checks. Reproduce with `python -m examples.todo_debug_team`.
+    Only the seeded component and its ordinary save test enter the agent workspace.
+  - [x] Run one live debugging team. The implementation and regression workers both
+    handed off files retained in the final program. The regression failed on the seed
+    and passed on the reference. Direct worker messages recorded: zero. The lead
+    integrated the files and independent review and the v1 host checks approved.
+  - [x] Reproduce a missed data-loss case on that approved source: a damaged session
+    overwrote a newer external repair before raising. Add a separate v2 profile
+    covering external repair and deletion. Free Docker controls reject the stale
+    rewrite and accept the reference repair. Historical v1 results keep their contract.
+  - [ ] Demonstrate an independently accepted live repair under the stronger contract
+    and investigate peer use on a task where workers have complementary evidence.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt
