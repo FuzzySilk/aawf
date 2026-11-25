@@ -910,11 +910,15 @@ belongs in this track and is not blocked by the comparison prerequisite.
       The reviewer that received the false preservation promise ran two exports
       to one file and correctly rejected it. The other reviewer found its own
       checks had missed repeat exports and left the accurate summary unresolved.
-      Both read their exact targets. The positive control still needs a pass.
+      Both read their exact targets. The accurate handoff was retested below.
     - [x] Prompt program reviewers to run a focused check when a summary reveals
       a claim their earlier tests missed, if tools and remaining budget allow.
-    - [ ] Validate that follow-up on the accurate CSV handoff and inspect the
-      actual execution evidence for repeat exports.
+    - [x] Retest the accurate CSV handoff with revised guidance. A fresh
+      GPT-5.4/medium reviewer read the proposed summary, exported twice to the
+      same path and cited the assertion that only the second set of rows survived.
+      It approved the summary. Replaying its check passed on replacement and
+      failed on append. Its first independent check already covered the claim,
+      so this run leaves recovery from an initially missed check unmeasured.
       - [x] Report the order and citations of verifier executions and add a free
         Docker replay against both CSV behaviors. On the first pair, the
         accurate-handoff reviewer's check passed on both exporters. The other
@@ -925,6 +929,19 @@ belongs in this track and is not blocked by the comparison prerequisite.
   message volume, duplication and contribution provenance. Log message receipt
   and subsequent use; distinguish observed influence from causal claims supported
   by controlled comparisons. Track premature convergence and useful dissent.
+  - [x] Build a read-only scorecard for saved programming runs. It shows exact
+    worker file retention, readers of those versions, handoff message receipts,
+    explicit artifact reads, cost per agent, and model cost for decisions selecting
+    messaging, waiting or requesting review. Generate HTML, Markdown and JSON with
+    `python -m examples.programming_scorecard RUN_A RUN_B --output NEW_DIRECTORY`.
+    In three saved two-worker runs all six handed-off files survived byte for byte.
+    Each lead received both handoff references. No worker-to-worker message was
+    recorded. In one run a worker read its peer's handed-off file version.
+    The original acceptance contracts and their known limitations still apply.
+  - [ ] Exercise the scorecard on a programming task where one worker receives a
+    caller-specific interface requirement and another implements it. Trace which
+    route carries the requirement, when it arrives, and whether the delivered
+    code satisfies an independent integration test.
 - [ ] **S7 — Progressive small-population validation:** expand from 1 and 2 toward
   3, 5 and 8 reasoning agents with repeats and uncertainty reporting as resources
   permit. The full population/topology matrix is a target, not an automatic paid

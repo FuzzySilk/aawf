@@ -49,8 +49,13 @@ with turns left. Both audit chains verified. The trials used different reviewers
 and do not establish that read order caused the difference.
 
 After these trials the review instructions were updated to ask for a focused
-execution when reading a summary reveals an untested claim. Whether this helps
-on the accurate control remains a live validation question.
+execution when reading a summary reveals an untested claim. On a fresh run of
+the accurate control, the reviewer read the summary, wrote to one CSV twice,
+and asserted that only the second set of rows remained. It cited this check and
+approved the handoff. The recorded check passed on replacement and failed on
+append in a separate Docker replay. This reviewer covered the claim on its
+first independent check. Whether the prompt helps a reviewer recover after
+it already missed a claim remains open.
 
 ### Inspect the reviewer's evidence
 
