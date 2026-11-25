@@ -504,6 +504,8 @@ function renderPanel() {
         actions.append(button);
       }
       panel.append(actions, frame);
+      const settings = el('button', 'Save run settings (JSON)', 'button demo'); settings.type = 'button';
+      settings.onclick = () => downloadReport(runId, 'json', 'manifest'); actions.append(settings);
       if (current.task_context?.web_research) {
         const sources = el('button', 'Save source snapshots', 'button demo'); sources.type = 'button';
         sources.onclick = () => downloadReport(runId, 'html', 'sources'); actions.append(sources);
@@ -722,9 +724,10 @@ async function downloadReport(runId, format, kind = 'report') {
   const popup = format === 'open' ? window.open('about:blank', '_blank') : null;
   if (popup) popup.opener = null;
   try {
-    const extension = format === 'md' ? 'md' : 'html';
+    const extension = format === 'open' ? 'html' : format;
     const content = await fetchReport(runId, extension, kind);
-    const url = URL.createObjectURL(new Blob([content], {type: extension === 'md' ? 'text/markdown' : 'text/html'}));
+    const mime = {md: 'text/markdown', html: 'text/html', json: 'application/json'};
+    const url = URL.createObjectURL(new Blob([content], {type: mime[extension]}));
     if (popup) popup.location.replace(url);
     else { const link = el('a'); link.href = url; link.download = 'aawf-' + kind + '.' + extension; link.click(); }
     setTimeout(() => URL.revokeObjectURL(url), 60000);

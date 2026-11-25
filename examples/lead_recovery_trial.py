@@ -82,6 +82,11 @@ class TrialProvider:
             raise ValueError('Focused probes allow one to three live lead calls')
         self.max_live_lead_calls, self.live_lead_calls = max_live_lead_calls, 0
 
+    def manifest_routes(self):
+        reviewer = self.selected if self.max_live_lead_calls is None else None
+        return {'lead after workers finish': self.selected, 'worker and initial lead': None,
+                'verifier': reviewer}, self.max_live_lead_calls
+
     def live_role(self, context):
         if context['agent']['role'] == 'verifier': return self.max_live_lead_calls is None
         if self.max_live_lead_calls is not None and self.live_lead_calls >= self.max_live_lead_calls:

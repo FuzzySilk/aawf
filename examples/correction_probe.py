@@ -57,6 +57,9 @@ class ProbeProvider:
                 and context['exploration']['assignment']['approach_index'] == 0
                 and context['agent']['step'] >= 2)
 
+    def manifest_routes(self):
+        return {'first approach worker from step 2': self.selected, 'other turns': None}, None
+
     def estimate(self, context, max_output_tokens):
         return self.selected.estimate(context, max_output_tokens) if self.routed(context) else Usage()
 

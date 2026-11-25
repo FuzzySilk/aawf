@@ -491,6 +491,11 @@ class Controller:
         self.started = time.monotonic() - self._elapsed_before
         if self._resuming:
             self.emit('TASK_RESUMED', {'task': asdict(self.task), 'elapsed_before': self._elapsed_before})
+        else:
+            self.emit("TASK_STARTED", asdict(self.task))
+        from .run_manifest import session_configuration
+        self.emit('SESSION_CONFIGURED', session_configuration(self))
+        if self._resuming:
             root = self.agents[self.root_id]
             # Publish the whole restored roster before any model request. Restore
             # itself is read-only because the dashboard also uses it for preflight.
@@ -502,7 +507,6 @@ class Controller:
             for agent in self.agents.values():
                 self.runners[agent.id] = asyncio.create_task(self._run_agent(agent) if agent.status == 'pending' else finished())
         else:
-            self.emit("TASK_STARTED", asdict(self.task))
             root = self._new_agent(self.task.objective, role="lead")
             self.root_id = root.id
         try:

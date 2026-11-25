@@ -62,6 +62,8 @@ def report_markdown(data):
             "This report presents the agents’ recorded conclusions. Verification is a review, not a guarantee. Recommendations and claimed tests are not proof that an action was executed; consult the trace and saved test evidence.",
             "## Final deliverable" if status == "completed" else "## Saved deliverable / work in progress"]
     deliverable_heading = out.pop()
+    from .run_manifest import manifest_markdown
+    out.extend(manifest_markdown(data.get('run_manifest')))
     if data.get('programming_scorecard'):
         from .programming_scorecard import detail_markdown
         out.extend(['## Programming scorecard', detail_markdown(data['programming_scorecard']).rstrip()])
@@ -374,12 +376,13 @@ def report_html(data):
     scorecard_link = '<a href="#programming-scorecard">Programming scorecard</a>' if data.get('programming_scorecard') else ''
     timing_link = '<a href="#agent-timing">Agent timing</a>' if (data.get('agent_timing') or {}).get('rows') else ''
     body = markdown_html(report_markdown(data))
+    settings_link = '<a href="#run-settings">Run settings</a>' if (data.get('run_manifest') or {}).get('sessions') else ''
     if timing_link:
         from .agent_timing import timing_chart
         heading = '<h2 id="agent-timing">Agent timing</h2>'
         body = body.replace(heading, heading + timing_chart(data['agent_timing']), 1)
     navigation = ('<nav aria-label="Report sections"><a href="#final-summary">Summary</a>'
-                  f'{scorecard_link}{timing_link}<a href="#acceptance-checklist">Acceptance checklist</a>'
+                  f'{settings_link}{scorecard_link}{timing_link}<a href="#acceptance-checklist">Acceptance checklist</a>'
                   f'<a href="#{deliverable}">Deliverable</a><a href="#agent-contributions">All agents</a>'
                   '<a href="#independent-verification-findings">Verification</a>'
                   '<a href="#open-questions-and-next-steps">Open questions</a><a href="#original-goal">Original goal</a></nav>')

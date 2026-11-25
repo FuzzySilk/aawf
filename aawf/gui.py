@@ -378,6 +378,9 @@ class Dashboard:
                 delay = self.demo_delay
 
                 class AnimatedDemo:
+                    def manifest_routes(self):
+                        return {'all agents': base}, None
+
                     def estimate(self, context, max_output_tokens):
                         return base.estimate(context, max_output_tokens)
 
@@ -550,6 +553,7 @@ class Dashboard:
 
     def report_data(self, id_):
         from .programming_scorecard import programming_scorecard
+        from .run_manifest import run_manifest
         snapshot = self.snapshot(id_, full_events=True)
         if snapshot["state"] in ACTIVE:
             raise BusyError("Wait for the run to stop before exporting")
@@ -559,6 +563,7 @@ class Dashboard:
             "verification": snapshot["verification"],
             "results": [snapshot["result"]] if snapshot["result"] else [], "integrity": snapshot["integrity"]}
         directory = self.runs[id_].directory
+        data['run_manifest'] = run_manifest(data)
         data['programming_scorecard'] = programming_scorecard(data, directory / 'files', directory.name)
         return data
 
@@ -673,6 +678,8 @@ def make_server(dashboard, port=8765):
                     self.send(200, dashboard.snapshot(path.rsplit("/", 1)[1]))
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/export", path):
                     self.send(200, dashboard.export(path.split("/")[3]), "text/html; charset=utf-8", download=True)
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/manifest\.json", path):
+                    self.send(200, dashboard.report_data(path.split('/')[3])['run_manifest'], download="aawf-manifest.json")
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/sources\.(html|md)", path):
                     from .research_report import sources_html, sources_markdown
                     markdown = path.endswith('.md')

@@ -43,6 +43,9 @@ class BoundedProvider:
         self.selected, self.limit, self.controller = selected, limit, None
         self.calls = {'lead': 0, 'worker': 0, 'verifier': 0}
 
+    def manifest_routes(self):
+        return {role: self.selected for role in self.calls}, self.limit
+
     @property
     def total(self): return sum(self.calls.values())
 

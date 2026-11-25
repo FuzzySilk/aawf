@@ -167,6 +167,9 @@ class ReviewProvider:
         self.case = case
         self.writes = [(name, content) for name, content in case.files().items() if content != case.baseline[name]]
 
+    def manifest_routes(self):
+        return {'lead': None, 'verifier': self.live}, None
+
     def estimate(self, context, limit):
         return self.live.estimate(context, limit) if context['agent']['role'] == 'verifier' else Usage()
 

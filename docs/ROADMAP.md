@@ -804,10 +804,16 @@ belongs in this track and is not blocked by the comparison prerequisite.
   Original uncertain accounting and trace are retained. The example now checks
   reachability before creating agents; seven focused tests pass. This is a local
   launch correction, not successful live collaboration. S1 remains open.
-- [ ] **S2 — Reproducible experiment manifests:** record goal/inputs, work strategy,
+- [x] **S2 — Reproducible experiment manifests:** record goal/inputs, work strategy,
   requested and realized population, topology, model/reasoning settings, tools,
   budgets, verification/synthesis policy and acceptance criteria. Preserve these
   settings on continuation and separate incomplete runs from completed experiments.
+  The dashboard Report tab and offline exports include run settings and a
+  downloadable JSON manifest. Each start and continuation records its provider
+  routes, model, reasoning setting, tool registry and host callbacks. The report
+  pairs these with the task contract, input fingerprints, cumulative budget,
+  actual roster and session outcome. Historical sessions expose gaps in the
+  original record. Checked against both new and resumed traces offline.
 - [x] **S3 — Actual population and concurrency accounting:** separately report
   reasoning workers, coordinators, synthesizers and verifiers; distinguish created,
   runnable/waiting, in-flight model/tool activity and lifetime counts. Measure

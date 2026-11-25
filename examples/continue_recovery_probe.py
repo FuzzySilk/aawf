@@ -30,6 +30,9 @@ class FinalizationProvider:
     @property
     def live_lead_calls(self): return self.calls['lead']
 
+    def manifest_routes(self):
+        return {role: self.selected for role in self.calls}, self.limit
+
     @property
     def total_calls(self): return sum(self.calls.values())
 

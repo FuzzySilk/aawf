@@ -227,6 +227,20 @@ Every trace export also writes `<trace-name>-report.html` and
 buttons, so a downloaded trace remains self-contained. Historical runs can be
 read through the dashboard Report tab or re-exported without rerunning agents.
 
+Open **Report → Run settings** to see the requested team, the agents that actually
+participated, and the budget and model settings for each session. Choose **Save
+run settings (JSON)** in the dashboard or the offline trace to keep the full record.
+CLI trace exports also write `<trace-name>-manifest.json`. A continuation adds a
+session that identifies changed settings and preserves the outcome of the earlier
+session. Older traces identify runtime settings that were never recorded.
+
+The manifest includes the goal, acceptance criteria, assignments, registered
+tools, and per-agent tool grants. Imported source, worker briefs and custom
+context can be matched using SHA-256 fingerprints. Keep the original inputs if
+you want to repeat the experiment. Custom providers can identify their routes
+with `manifest_routes()`; otherwise the report identifies only the adapter.
+Model output may vary between runs with the same settings.
+
 For a saved Python build, open **Report → Programming scorecard**. Each worker’s
 handoff lists which files reached the final program and who read that exact
 version. **Messages received before file changes** pairs a delivered message

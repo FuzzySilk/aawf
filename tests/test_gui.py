@@ -491,6 +491,16 @@ class DashboardHTTPTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("attachment", headers["Content-Disposition"])
         self.assertIn("<html", body)
+        path = "/api/runs/" + id_ + "/manifest.json"
+        self.assertEqual(self.request("GET", path)[0], 403)
+        code, headers, body = self.request("GET", path, authenticated=True)
+        self.assertEqual(code, 200)
+        self.assertIn("aawf-manifest.json", headers["Content-Disposition"])
+        manifest = json.loads(body)
+        saved = self.dashboard.runs[id_].directory / "trace-manifest.json"
+        self.assertEqual(manifest, json.loads(saved.read_text(encoding="utf-8")))
+        self.assertEqual(manifest["sessions"][0]["runtime"]["routes"]["all agents"]["kind"], "scripted")
+        self.assertNotIn(SETTINGS["api_key"], body)
         for extension in ("html", "md"):
             path = "/api/runs/" + id_ + "/report." + extension
             self.assertEqual(self.request("GET", path)[0], 403)

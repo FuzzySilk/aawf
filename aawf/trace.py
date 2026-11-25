@@ -7,6 +7,7 @@ from .store import Store
 from .report import report_html, report_markdown
 from .programming_scorecard import programming_scorecard
 from .agent_timing import agent_timing
+from .run_manifest import run_manifest
 
 
 def export_trace(store: Store, task_id: str, output: Path):
@@ -17,11 +18,14 @@ def export_trace(store: Store, task_id: str, output: Path):
             "artifacts": store.records(task_id, "artifact"), "claims": store.records(task_id, "claim"),
             "results": store.records(task_id, "result"), "verification": store.records(task_id, "verification"),
             "integrity": store.verify_integrity()}
+    data['run_manifest'] = run_manifest(data)
     data['programming_scorecard'] = programming_scorecard(data, store.path.parent / 'files', store.path.parent.name)
     data['agent_timing'] = agent_timing(events if data['integrity'] else [], data['agents'])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(render_trace(data), encoding="utf-8")
     # Companion deliverables are regenerated from the same selected task snapshot.
+    output.with_name(output.stem + "-manifest.json").write_text(
+        json.dumps(data['run_manifest'], ensure_ascii=False, indent=2), encoding="utf-8")
     output.with_name(output.stem + "-report.html").write_text(report_html(data), encoding="utf-8")
     output.with_name(output.stem + "-report.md").write_text(report_markdown(data), encoding="utf-8")
     from .collaboration_report import observations
