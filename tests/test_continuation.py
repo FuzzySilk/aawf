@@ -26,6 +26,37 @@ class SequenceProvider:
 
 
 class ContinuationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_verifier_receives_only_designated_original_briefs_after_restore(self):
+        from types import SimpleNamespace
+        from aawf.continuation import save_checkpoint, task_from_dict
+        from aawf.providers import OpenAIProvider
+        task = Task("Review exports", fixed_subtasks=("Implement", "Test"), features=Features(mode="fixed"),
+                    context={"python_sandbox": True}, worker_briefs=[
+                        {"worker": 1, "text": "worker_only_case"}, {"worker": 2, "text": "verifiable_layout",
+                         "share_with_verifiers": True}])
+        first = Controller(task, SequenceProvider([]), self.store)
+        lead = first._new_agent(task.objective, role="lead")
+        first.root_id = lead.id
+        reviewer = first._new_agent("Review", lead, role="verifier")
+        try:
+            save_checkpoint(first, SimpleNamespace(status='paused', elapsed_time=1))
+            state = load_checkpoint(self.store, first.id)
+            resumed = Controller(task_from_dict(state['task']), SequenceProvider([]), self.store)
+            restore_controller(resumed, state, task.budget)
+            for controller in (first, resumed):
+                agent = controller.agents[reviewer.id]
+                for view in (controller._context(agent), controller._read_context(agent, ['task'])):
+                    payload = OpenAIProvider._input(view)
+                    self.assertIn("verifiable_layout", payload)
+                    self.assertNotIn("worker_only_case", payload)
+            changed = replace(task, worker_briefs=[{"worker": 1, "text": "worker_only_case", "share_with_verifiers": True}])
+            with self.assertRaisesRegex(ValueError, "same worker briefs"):
+                restore_controller(Controller(changed, SequenceProvider([]), self.store), state, task.budget)
+        finally:
+            for runner in first.runners.values():
+                runner.cancel()
+            await asyncio.gather(*first.runners.values(), return_exceptions=True)
+
     async def test_recovery_labels_history_and_refreshes_capacity_after_first_action(self):
         import copy
         c, _, state = await self.paused()

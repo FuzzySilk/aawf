@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated November 17, 2026. This consolidates the open work in the detailed TODO,
+Updated November 25, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -967,11 +967,14 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 
 ## 3. Broader useful tools and task types
 
-- [ ] Let a user attach a brief to a specific worker on a fixed programming
+- [x] Let a user attach a brief to a specific worker on a fixed programming
   team. Preserve its recipient and any designated verifier access on resume.
   Expose it through the CLI and dashboard, and test which agents actually
   receive the brief in their initial model requests and after a checkpoint.
-  The CSV experiment currently supplies its sheet through an example-specific hook.
+  The CSV experiment uses the same numbered brief and verifier-copy option
+  available to users. A dashboard restart test uses identical worker assignments
+  and checks the actual model inputs by agent ID before and after continuation.
+  See [worker briefs](team-presets.md#worker-briefs).
 - [ ] Validate optional Brave Search with a real configured key. URL reading already
   works without it; this is waiting on the owner's key, not an implementation blocker.
 - [ ] Add curated Python package profiles when concrete tasks need them, retaining

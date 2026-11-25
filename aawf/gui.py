@@ -60,7 +60,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
+    if not isinstance(data, dict) or set(data) - {"reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -69,6 +69,8 @@ def validate_request(data):
     if kind not in ("live", "demo"):
         raise ValueError("Choose a live run or the scripted demo")
     if kind == "demo":
+        if data.get('worker_briefs'):
+            raise RunSettingsError('Worker briefs require a live Python build request')
         if data.get('reviewed_program_summary'):
             raise RunSettingsError('Reviewed program summaries require a live Python build request.')
         if data.get('organization') is not None or data.get('preset') is not None or data.get('team') or data.get('artifact_only'):
@@ -161,7 +163,7 @@ def validate_request(data):
     try:
         validate_artifact_only(context)
         task = Task(goal.strip(), tuple(x.strip() for x in acceptance), budget=budget,
-                    context=context,
+                    context=context, worker_briefs=data.get('worker_briefs', ()),
                     features=Features(mode=mode, verification=mode != "single"), require_verification=mode != "single",
                     fixed_subtasks=tuple(s.strip() for s in subtasks), organization=organization)
     except ValueError as exc:
@@ -316,6 +318,7 @@ class Dashboard:
                            'organization': state['task'].get('organization'),
                            'artifact_only': state['task']['context'].get('artifact_only', False),
                            'fixed_subtasks': state['task'].get('fixed_subtasks', []),
+                           'worker_briefs': state['task'].get('worker_briefs', []),
                            'fixed_file_assignments': state['task']['context'].get('fixed_file_assignments'),
                            'required_files': state['task']['context'].get('required_files', []),
                            'python_profile': state['task']['context'].get('python_profile', 'stdlib'),

@@ -66,6 +66,33 @@ and web settings before selecting it; incompatible settings are rejected, not
 silently discarded. The controller enforces this boundary as well as the form.
 Restricted programming/research workspace isolation remains C4 work.
 
+## Worker briefs
+
+For a fixed Python team with separate assignments, enable **Build & test a
+Python program**, enter the assignments in **Advanced settings**, then open
+**Worker briefs (optional)**. Enter up to 8,000 characters for the worker that
+needs the information. Select **Give independent verifiers a copy** if reviewers
+should check the result against the original requirements.
+
+For example, Worker 1 can implement an exporter while Worker 2 has the customer's
+column layout and writes a regression test. The brief reaches Worker 2 directly.
+How the implementer learns the layout depends on the team's communication policy
+and the agents' decisions. Verifiers with access receive the user's original text.
+Agents may quote it in messages, files and artifacts. The local run database and
+full trace contain task inputs, including the briefs.
+
+The CLI numbers workers in the order of the repeated `--worker` options. This
+example previews the settings without spending API credit:
+
+```text
+python -m aawf run "Build a CSV exporter" --preset coordinated_team --python-sandbox --worker "Implement the exporter" --worker "Test the customer layout" --worker-brief 2 "Columns must be Queue, Title, ID in that order." --review-brief 2 --preview
+```
+
+Remove `--preview` to start the run with the configured provider and budget.
+Briefs and reviewer access survive continuation with the original assignments,
+even when two workers have the same objective. Unsubmitted brief text stays in
+the current dashboard page and clears on refresh.
+
 ## Command line
 
 Preview the resolved configuration without credentials, model calls, Docker checks

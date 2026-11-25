@@ -53,8 +53,8 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
                 lead = c._new_agent(task.objective, role="lead")
                 c.root_id = lead.id
                 impl_files, test_files = request["fixed_file_assignments"]
-                implementer = c._new_agent(experiment.IMPLEMENT, lead, files=impl_files)
-                investigator = c._new_agent(experiment.INVESTIGATE, lead, files=test_files)
+                implementer = c._new_agent(experiment.IMPLEMENT, lead, files=impl_files, fixed_worker_number=1)
+                investigator = c._new_agent(experiment.INVESTIGATE, lead, files=test_files, fixed_worker_number=2)
                 verifier = c._new_agent("Review program", lead, role="verifier")
                 for agent in (investigator, lead, implementer, verifier):
                     for focused in (False, True):

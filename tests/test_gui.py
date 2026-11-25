@@ -133,6 +133,39 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(after['metrics']['uncertain_calls'], 1)
         self.assertEqual(len(self.dashboard.history()), 1)
 
+    def test_worker_briefs_follow_worker_ids_across_dashboard_restart(self):
+        from aawf.providers import OpenAIProvider
+        seen = {}
+        class Recording(WaitingProvider):
+            async def next(self, context, max_output_tokens):
+                agent = context['agent']
+                seen[agent['display_name']] = (agent['id'], OpenAIProvider._input(context))
+                return await super().next(context, max_output_tokens)
+        def configure():
+            self.dashboard.live_factory = lambda **kw: Recording()
+            self.dashboard.sandbox_probe = lambda **kw: {'ready': True, 'image_id': 'sha256:' + 'a'*64}
+        configure()
+        id_ = self.dashboard.start(dict(request_id='brief-start-1', objective='Compare two cases', mode='fixed',
+            python_sandbox=True, fixed_subtasks=['Investigate', 'Investigate'],
+            worker_briefs=[{'worker': 1, 'text': 'case_alpha_private'}, {'worker': 2, 'text': 'case_beta_private',
+                           'share_with_verifiers': True}]))
+        def inspect():
+            self.wait(id_, lambda s: len(seen) == 3)
+            self.dashboard.stop(id_)
+            self.assertTrue(self.wait(id_)['integrity'])
+            for name, (_, payload) in seen.items():
+                self.assertEqual('case_alpha_private' in payload, name == 'Worker 1')
+                self.assertEqual('case_beta_private' in payload, name == 'Worker 2')
+            return {name: agent_id for name, (agent_id, _) in seen.items()}
+        before = inspect()
+        self.dashboard.close()
+        self.dashboard = Dashboard(self.root, settings_loader=lambda: dict(SETTINGS))
+        configure()
+        seen.clear()
+        id_ = self.dashboard.history()[0]['id']
+        self.dashboard.resume(id_, {'request_id': 'brief-resume-1'})
+        self.assertEqual(inspect(), before)
+
     def test_resume_preserves_numbered_research_requirements(self):
         from aawf import Decision
         seen=[]

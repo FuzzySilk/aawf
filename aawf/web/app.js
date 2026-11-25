@@ -10,6 +10,7 @@ let projectChanges = null, changesLoading = false;
 let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion = 0, inputError = false;
 let pendingResume = null, sandboxReady = false;
 let pythonProfiles = [];
+let briefRows = [];
 const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
 preferenceIds.push('team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
 preferenceIds.push('investigation-outcomes');
@@ -39,6 +40,7 @@ function syncTeam() {
   $('reserve-final-review').disabled = !exploration;
   for (const id of ['solver-limit', 'verifier-slots']) $(id).disabled = !preset || preset === 'solo';
   $('fixed-team-fields').hidden = effectiveMode() !== 'fixed';
+  $('worker-brief-options').hidden = exploration || !workerObjectives().length;
   for (const id of ['subtasks-label', 'fixed-subtasks', 'fixed-count-note']) $(id).hidden = exploration;
   const workers = effectiveMode() === 'fixed' ? workerObjectives().length : 0;
   const reviewers = preset === 'solo' ? 0 : Number($('verifier-slots').value);
@@ -54,6 +56,7 @@ function syncTeam() {
     'Preserves the existing execution mode below. Choose a preset to configure a team explicitly.';
 }
 function syncFileAssignments() {
+  syncWorkerBriefs();
   let saved = [];
   try { saved = JSON.parse($('fixed-files-json').value); } catch (_) {}
   if (!Array.isArray(saved)) saved = [];
@@ -74,6 +77,26 @@ function syncFileAssignments() {
       rows[index].files = input.value; $('fixed-files-json').value = JSON.stringify(rows); savePreferences();
     });
     box.append(label, el('p', row.objective, 'field-note'), input); $('worker-file-inputs').append(box);
+  });
+}
+function syncWorkerBriefs() {
+  const objectives = $('fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (objectives.length === briefRows.length && objectives.every((value, i) => value === briefRows[i].objective)) return;
+  briefRows = objectives.map((objective, i) => briefRows[i]?.objective === objective
+    ? briefRows[i] : {objective, text: '', review: false});
+  const panel = $('worker-brief-inputs');
+  panel.replaceChildren();
+  briefRows.forEach((row, i) => {
+    const box = el('div', undefined, 'worker-file-assignment');
+    const input = el('textarea');
+    input.id = 'worker-brief-' + (i + 1); input.rows = 3; input.maxLength = 8000; input.value = row.text;
+    const label = el('label', `Worker ${i + 1} · ${row.objective}`); label.htmlFor = input.id;
+    const review = el('input'); review.type = 'checkbox'; review.checked = row.review;
+    const share = el('label', undefined, 'sandbox-toggle');
+    share.append(review, document.createTextNode(' Give independent verifiers a copy'));
+    input.addEventListener('input', () => { row.text = input.value; });
+    review.addEventListener('change', () => { row.review = review.checked; });
+    box.append(label, input, share); panel.append(box);
   });
 }
 try {
@@ -467,7 +490,11 @@ function settings() {
   const teamSettings = preset ? {preset, team} : {mode: $('mode').value};
   const fileSettings = effectiveMode() === 'fixed' && $('python-sandbox').checked && $('explicit-files').checked
     ? {fixed_file_assignments: JSON.parse($('fixed-files-json').value).map(row => row.files.split('\n').map(s => s.trim()).filter(Boolean))} : {};
+  const briefs = effectiveMode() === 'fixed' && !explorationPreset() && $('python-sandbox').checked
+    ? briefRows.flatMap((row, index) => row.text.trim()
+      ? [{worker: index + 1, text: row.text, share_with_verifiers: row.review}] : []) : [];
   return {kind: 'live', objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+    ...(briefs.length ? {worker_briefs: briefs} : {}),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     ...teamSettings, artifact_only: $('artifact-only').checked, fixed_subtasks: effectiveMode() === 'fixed' && !explorationPreset() ? workerObjectives() : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
     required_files: $('required-files').value.split('\n').map(s => s.trim()).filter(Boolean),

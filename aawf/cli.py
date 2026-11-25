@@ -116,7 +116,14 @@ def run_task(args):
     org = Organization.from_dict(request['organization']) if request.get('organization') else None
     if org and org.version >= 3 and org.communication != 'direct_peer' and not args.artifact_only:
         raise ValueError('Restricted communication requires --artifact-only; shared tools are not isolated')
-    task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context=context,
+    review_briefs = set(args.review_brief)
+    briefs = []
+    for number, brief_text in args.worker_brief:
+        worker = int(number)
+        briefs.append({'worker': worker, 'text': brief_text, 'share_with_verifiers': worker in review_briefs})
+    if review_briefs - {b['worker'] for b in briefs}:
+        raise ValueError('--review-brief needs a corresponding --worker-brief for that worker')
+    task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context=context, worker_briefs=briefs,
                 features=Features(mode=mode, verification=mode != 'single'), require_verification=mode != 'single',
                 fixed_subtasks=tuple(args.worker), organization=org)
     if args.worker_files and len(args.worker_files) != org.workers:
@@ -332,6 +339,10 @@ def main(argv=None):
     from .presets import NAMES
     run.add_argument('--preset', choices=NAMES, help='Explicit team strategy; omitted preserves legacy adaptive behavior')
     run.add_argument('--worker', action='append', default=[], help='Decomposed worker assignment, repeat once per worker')
+    run.add_argument('--worker-brief', nargs=2, metavar=('N', 'TEXT'), action='append', default=[],
+                     help='Give numbered worker N an initial brief in a fixed Python team (first worker is 1)')
+    run.add_argument('--review-brief', metavar='N', type=int, action='append', default=[],
+                     help='Also give independent verifiers the original brief assigned to worker N')
     run.add_argument('--approach', action='append', default=[], help='Full-problem exploration approach, repeat once per worker; default two approaches')
     run.add_argument('--solver-limit', type=int, help='Maximum active lead/worker turns for a team preset (default 2)')
     run.add_argument('--verifier-slots', type=int, help='Lifetime verifier pool for a team preset (default 2)')

@@ -59,6 +59,7 @@ class ExportSmoke(unittest.TestCase):
 def request(cap):
     return {**team.request(cap), 'request_id':'customer-csv-team', 'objective':OBJECTIVE,
             'fixed_subtasks':[IMPLEMENT, INVESTIGATE], 'fixed_file_assignments':[['task_csv.py'], ['test_layout.py']],
+            'worker_briefs':[{'worker': 2, 'text': BRIEF, 'share_with_verifiers': True}],
             'required_files':['task_csv.py', 'test_layout.py', 'test_smoke.py'], 'acceptance_profile':'customer_csv_v1',
             'acceptance':['Match the customer sheet exactly for header names, order and values.',
                 'Keep the public test and add executable customer-layout regression coverage.',
@@ -71,14 +72,7 @@ def has_labels(value):
 
 
 def enable(controller):
-    base_context = controller.context_provider
     original_observer = controller.action_observer
-
-    def context(agent):
-        workflow = base_context(agent)
-        if agent.role == 'verifier' or (agent.role == 'worker' and agent.objective == INVESTIGATE):
-            return {**workflow, 'customer_interface_sheet':BRIEF}
-        return workflow
 
     def observe(agent, action, arguments, result):
         if action in ('read_workspace', 'read_artifacts', 'read_context', 'read_message', 'query_agents',
@@ -89,7 +83,6 @@ def enable(controller):
                 'path':path}, agent)
         return original_observer(agent, action, arguments, result)
 
-    controller.context_provider = context
     controller.action_observer = observe
 
 

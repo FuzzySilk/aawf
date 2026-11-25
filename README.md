@@ -144,6 +144,11 @@ settings. Fixed-team continuation retains existing workers rather than recreatin
 them. Exactly five slots leave no spare slot for a second fresh verifier if a
 revision requires one.
 
+For a fixed Python team, open **Worker briefs (optional)** below the worker
+assignments to give a customer spec or test case to one worker. You can also
+give independent verifiers the original text. A resumed run keeps those choices.
+[GUI instructions and CLI example](docs/team-presets.md#worker-briefs)
+
 The dashboard shows agent activity, messages, published artifacts, independent
 verification, a searchable event timeline, token/cost reservations, and final
 results. Select an agent to filter the activity. It refreshes every second and

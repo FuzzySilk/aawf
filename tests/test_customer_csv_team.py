@@ -11,16 +11,14 @@ class CustomerCsvTests(unittest.TestCase):
         config = trial.request(1.75)
         task = validate_request(config)[2]
         self.assertEqual(task.fixed_subtasks, tuple(config['fixed_subtasks']))
+        self.assertEqual(config.pop('worker_briefs'), [{'worker': 2, 'text': trial.BRIEF, 'share_with_verifiers': True}])
         for label, _ in trial.CUSTOMER_CSV_COLUMNS:
             self.assertNotIn(label, json.dumps(config) + trial.SEED + trial.SMOKE)
         seen = []
         controller = SimpleNamespace(context_provider=lambda a: {'mode':'program'},
             action_observer=lambda *args: 'original feedback', emit=lambda kind, payload, agent: seen.append((kind,payload)))
         trial.enable(controller)
-        for role, objective, expected in [('lead','lead',False), ('worker',trial.IMPLEMENT,False),
-                                          ('worker',trial.INVESTIGATE,True), ('verifier','verify',True)]:
-            agent = SimpleNamespace(role=role, objective=objective)
-            self.assertEqual(trial.has_labels(controller.context_provider(agent)), expected)
+        agent = SimpleNamespace(role='worker', objective=trial.INVESTIGATE)
         self.assertEqual(controller.action_observer(agent, 'call_tool',
             {'name':'read_file','arguments':{'path':'test_layout.py'}}, trial.BRIEF), 'original feedback')
         self.assertEqual(seen[0][1]['path'], 'test_layout.py')

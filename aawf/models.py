@@ -46,6 +46,21 @@ class Features:
 
 
 @dataclass(frozen=True)
+class WorkerBrief:
+    worker: int
+    text: str
+    share_with_verifiers: bool = False
+
+    def __post_init__(self):
+        if type(self.worker) is not int or self.worker < 1:
+            raise ValueError("Choose a worker number starting at 1 for each brief")
+        if not isinstance(self.text, str) or not self.text.strip() or len(self.text) > 8000:
+            raise ValueError("A worker brief needs nonempty text up to 8,000 characters")
+        if type(self.share_with_verifiers) is not bool:
+            raise ValueError("Verifier access to a brief must be true or false")
+
+
+@dataclass(frozen=True)
 class Task:
     objective: str
     acceptance_criteria: tuple[str, ...] = ()
@@ -57,6 +72,7 @@ class Task:
     fixed_subtasks: tuple[str, ...] = ()
     validation_version: int = 1  # 0 only for historical tasks / explicit legacy fixtures.
     organization: Organization | None = None  # None preserves the original mode/feature contract.
+    worker_briefs: tuple[WorkerBrief, ...] = ()
 
     def __post_init__(self):
         if not self.objective.strip():
@@ -75,6 +91,22 @@ class Task:
                 raise ValueError("Reviewed program summary requires verified Python build mode and criterion checks")
         if self.features.mode == "fixed" and not self.fixed_subtasks and not isinstance(self.organization, OrganizationV4):
             raise ValueError("Fixed mode requires explicit fixed_subtasks for a reproducible baseline")
+        if not isinstance(self.worker_briefs, (list, tuple)):
+            raise ValueError("Worker briefs must be a list")
+        briefs = []
+        for entry in self.worker_briefs:
+            if isinstance(entry, dict) and {'worker', 'text'} <= entry.keys() <= {'worker', 'text', 'share_with_verifiers'}:
+                entry = WorkerBrief(**entry)
+            if not isinstance(entry, WorkerBrief):
+                raise ValueError("Each worker brief needs a worker number and text, with optional verifier access")
+            briefs.append(entry)
+        if briefs:
+            if self.features.mode != 'fixed' or not self.fixed_subtasks or self.context.get('python_sandbox') is not True:
+                raise ValueError("Worker briefs require fixed-team Python build mode with explicit worker assignments")
+            recipients = {brief.worker for brief in briefs}
+            if max(recipients) > len(self.fixed_subtasks) or len(recipients) != len(briefs):
+                raise ValueError("Assign at most one brief per worker and use an existing worker number")
+        object.__setattr__(self, 'worker_briefs', tuple(sorted(briefs, key=lambda b: b.worker)))
         validate_execution(self)
 
 
@@ -96,6 +128,7 @@ class Agent:
     verification_target: str | None = None
     turns_used: int = 0
     display_name: str = ''  # Host-only label; empty in historical checkpoints.
+    fixed_worker_number: int | None = None  # Bound by the host at fixed-team startup.
 
 
 @dataclass(frozen=True)

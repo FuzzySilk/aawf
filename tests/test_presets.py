@@ -110,8 +110,27 @@ class PresetTests(unittest.TestCase):
                 self.assertEqual(parsed['task']['organization'], json.loads(json.dumps(asdict(gui.organization))))
                 self.assertFalse(output.exists())
 
+    def test_cli_and_dashboard_parse_the_same_worker_briefs(self):
+        assignment = ['Implement', 'Check']
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            code = main(['run', 'Export CSV', '--preset', 'coordinated_team', '--worker', assignment[0],
+                         '--worker', assignment[1], '--python-sandbox', '--worker-brief', '2', 'Caller layout',
+                         '--review-brief', '2', '--preview'])
+        self.assertEqual(code, 0)
+        raw = request('coordinated_team', fixed_subtasks=assignment, python_sandbox=True,
+                      worker_briefs=[{'worker': 2, 'text': 'Caller layout', 'share_with_verifiers': True}])
+        self.assertEqual(json.loads(stream.getvalue())['task']['worker_briefs'],
+                         [asdict(b) for b in validate_request(raw)[2].worker_briefs])
+        for briefs in ([{'worker': 3, 'text': 'other'}], [{'worker': True, 'text': 'x'}],
+                       [{'worker': 2, 'text': '  '}], [raw['worker_briefs'][0]] * 2,
+                       [{'worker': 1, 'text': 'x', 'share_with_verifiers': 'false'}]):
+            with self.subTest(briefs=briefs), self.assertRaises(ValueError):
+                validate_request({**raw, 'worker_briefs': briefs})
+
     def test_cli_invalid_preview_never_loads_provider(self):
-        for args in (['--preset', 'controlled_experiment'], ['--single', '--preset', 'collaborative_swarm'],
+        for args in (['--worker-brief','1','a'], ['--review-brief','2'],
+                     ['--preset', 'controlled_experiment'], ['--single', '--preset', 'collaborative_swarm'],
                      ['--solver-limit', '2'], ['--preset', 'collaborative_swarm', '--max-agents', '3'],
                      ['--artifact-only', '--web-url', 'https://example.com/'],
                      ['--artifact-only', '--project-dir', '.']):

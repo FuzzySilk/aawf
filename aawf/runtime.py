@@ -152,7 +152,7 @@ class Controller:
         self.work_ledger.sync()
 
     def _new_agent(self, objective, parent=None, role="worker", snapshot=None,
-                   tools=None, budget=None, verification_target=None, files=None):
+                   tools=None, budget=None, verification_target=None, files=None, fixed_worker_number=None):
         self.admission.check_spawn(role, parent)
         if len(self.agents) >= self.task.budget.max_agents:
             raise PolicyDenied("Lifetime agent cap reached (includes verifiers); reuse existing workers or stop")
@@ -176,7 +176,7 @@ class Controller:
             raise ValueError("Child budget accepts max_tokens and max_external_cost only")
         agent = Agent(identifier("agent"), self.id, parent.id if parent else None,
                       text(objective, "objective"), role, depth, selected, copy.deepcopy(snapshot or {}),
-                      verification_target=verification_target)
+                      verification_target=verification_target, fixed_worker_number=fixed_worker_number)
         agent.display_name = role_label(role, 1 + sum(a.role == role for a in self.agents.values()))
         self.ledger.add(agent.id, agent.parent_id, budget.get("max_tokens"), budget.get("max_external_cost"))
         self.agents[agent.id] = agent
@@ -262,6 +262,11 @@ class Controller:
                            "remaining_agent_turns": self.task.budget.max_steps_per_agent - agent.turns_used,
                            "remaining_seconds": max(0, self.task.budget.max_wall_time - (time.monotonic() - self.started))},
                 "tools": self.tools.describe(agent.tools)}
+        briefs = [{'worker': b.worker, 'text': b.text} for b in self.task.worker_briefs
+                  if (agent.role == 'worker' and agent.fixed_worker_number == b.worker)
+                  or (agent.role == 'verifier' and b.share_with_verifiers)]
+        if briefs:
+            context['task']['worker_briefs'] = briefs
         if self.candidate_checks.contract:
             context['candidate_checks'] = self.candidate_checks.context(agent)
             if agent.id == self.root_id and self.candidate_checks.contract.completed_attempts_required:
@@ -508,7 +513,7 @@ class Controller:
                     snapshot = {"task": self.task.objective}
                     if self.exploration.config:
                         snapshot['exploration'] = self.exploration.assignment(index)
-                    worker = self._new_agent(objective, root, snapshot=snapshot,
+                    worker = self._new_agent(objective, root, snapshot=snapshot, fixed_worker_number=index + 1,
                                              files=assignments[index] if assignments is not None else None)
                     if self.exploration.config:
                         self.emit('EXPLORATION_ASSIGNED', {'agent_id': worker.id, **snapshot['exploration']}, worker)

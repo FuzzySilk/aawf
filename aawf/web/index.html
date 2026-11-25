@@ -110,6 +110,11 @@ Seek counterexamples and alternatives</textarea>
           <label id="mode-label" for="mode">Execution mode</label><select id="mode"><option value="adaptive">Adaptive · independent verification</option><option value="fixed">Fixed team · assigned workers + verifier</option><option value="single">Single agent · no independent verification</option></select>
           <div id="fixed-team-fields" hidden><label id="subtasks-label" for="fixed-subtasks">Worker assignments · one per line</label><textarea id="fixed-subtasks" rows="5" placeholder="Each line creates one worker. Describe its responsibility."></textarea><p class="field-note" id="fixed-count-note">Additional workers cannot be spawned in fixed mode. Agent slots must cover the lead, every worker and the configured verifier pool.</p>
             <div id="file-assignment-options" hidden>
+              <details id="worker-brief-options" hidden>
+                <summary>Worker briefs (optional)</summary>
+                <p class="field-note">Each brief goes to its assigned worker. You can also give independent verifiers a copy. Workers can share what they learn. Changing an assignment clears the brief at that position.</p>
+                <div id="worker-brief-inputs"></div>
+              </details>
               <label class="sandbox-toggle" for="explicit-files"><input id="explicit-files" type="checkbox"> Assign writable files to each worker</label>
               <p class="field-note">Optional. Give each worker separate relative file paths, one per line. With this enabled, an empty file list means investigation only. Otherwise, the first writer claims each file. The lead can create unassigned integration files.</p>
               <p class="field-note">Editing a worker's assignment text clears its file list; confirm the lists before starting.</p>
