@@ -151,7 +151,28 @@ observed = merge_tasks([row("doc", example["local_title"])], [row("doc", example
 assert observed == [row("doc", example["result_title"])], "README example conflicts with executed merge behavior"
 '''
 
+CUSTOMER_CSV_COLUMNS = (('Q7_ROUTE', 'queue'), ('T2_CAPTION', 'title'), ('R9_REF', 'id'))
+CUSTOMER_CSV_CHECKS = 'columns = ' + repr(CUSTOMER_CSV_COLUMNS) + '''
+import csv
+import tempfile
+from pathlib import Path
+from task_csv import export_tasks
+
+with tempfile.TemporaryDirectory() as directory:
+    for index, records in enumerate(([], [
+        {"id":"006", "title":"Book, then confirm", "queue":"East"},
+        {"id":"014", "title":'Attach "café"', "queue":"West"}])):
+        path = Path(directory) / f"batch{index}.csv"
+        export_tasks(path, records)
+        with path.open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.reader(stream))
+        assert rows and rows[0] == [label for label, key in columns], "Customer header names or order differ"
+        assert rows[1:] == [[record[key] for label, key in columns] for record in records], "Customer column values or row order differ"
+'''
+
 PROFILES = {
+    "customer_csv_v1": {"label": "Customer CSV interface", "code": CUSTOMER_CSV_CHECKS,
+        "description": "Checks the customer's exact header, field mapping and data rows, including an empty batch."},
     "task_import_delivery_v1": {"label": "Task import delivery", "code": IMPORT_DELIVERY_CHECKS,
         "description": "Checks the import contract and executes the conflict example published in README.md."},
     "task_import_v1": {"label": "Task import", "code": DUPLICATE_IMPORT_CHECKS,

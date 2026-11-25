@@ -14,7 +14,7 @@ from aawf.sandbox import DockerPython, enable_program_workflow
 from aawf.store import Store, canonical
 from aawf.tools import FileWorkspace, Registry
 from examples import private_storage_repro as trial
-from examples import duplicate_import
+from examples import customer_csv_team, duplicate_import
 from examples import todo_debug_team as base
 from tests.test_runtime import IdleProvider
 
@@ -31,7 +31,12 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
                                 {"task_import.py": duplicate_import.SEED, "test_disjoint.py": duplicate_import.SMOKE},
                                 ["IM-218", "the incoming title wins", "approved label"])
 
-    async def check_inputs(self, experiment, request, files, private_strings):
+    async def test_customer_sheet_reaches_only_investigator_and_verifier(self):
+        trial = customer_csv_team
+        await self.check_inputs(trial, trial.request(1), {"task_csv.py": trial.SEED, "test_smoke.py": trial.SMOKE},
+                                [label for label, _ in trial.CUSTOMER_CSV_COLUMNS], verifier_has_copy=True)
+
+    async def check_inputs(self, experiment, request, files, private_strings, verifier_has_copy=False):
         _, _, task, _ = validate_request(request)
         with tempfile.TemporaryDirectory() as directory:
             workspace = FileWorkspace(Path(directory) / "files")
@@ -56,7 +61,7 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
                         ctx = c._context(agent, deliver_messages=False, focused=focused)
                         wire = canonical(OpenAIProvider._input(ctx))
                         for marker in private_strings:
-                            self.assertEqual(marker in wire, agent == investigator)
+                            self.assertEqual(marker in wire, agent == investigator or (verifier_has_copy and agent == verifier))
                         if agent != investigator:
                             self.assertNotIn("checks refusal leaves external repairs", wire)
                 for marker in private_strings:

@@ -938,10 +938,20 @@ belongs in this track and is not blocked by the comparison prerequisite.
     Each lead received both handoff references. No worker-to-worker message was
     recorded. In one run a worker read its peer's handed-off file version.
     The original acceptance contracts and their known limitations still apply.
-  - [ ] Exercise the scorecard on a programming task where one worker receives a
+  - [x] Exercise the scorecard on a programming task where one worker receives a
     caller-specific interface requirement and another implements it. Trace which
     route carries the requirement, when it arrives, and whether the delivered
-    code satisfies an independent integration test.
+    code satisfies an independent integration test. In the CSV exporter trial the
+    implementer asked the investigator directly for the customer's layout. The
+    reply supplied the exact header order and field mapping. The implementer's
+    next model call produced the exporter delivered to the user. Both workers'
+    files survived integration byte for byte. Independent review and the host's
+    CSV check passed. Replayed against four exporters, the worker's regression
+    tests caught generic headings, reversed columns and correct headings over
+    the wrong values. They passed the reference exporter. This single run
+    demonstrates a working communication route. Its benefit relative to routing
+    the same requirement through the lead remains unmeasured.
+    Run the free Docker controls with `python -m examples.customer_csv_team`.
 - [ ] **S7 — Progressive small-population validation:** expand from 1 and 2 toward
   3, 5 and 8 reasoning agents with repeats and uncertainty reporting as resources
   permit. The full population/topology matrix is a target, not an automatic paid
@@ -957,6 +967,11 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 
 ## 3. Broader useful tools and task types
 
+- [ ] Let a user attach a brief to a specific worker on a fixed programming
+  team. Preserve its recipient and any designated verifier access on resume.
+  Expose it through the CLI and dashboard, and test which agents actually
+  receive the brief in their initial model requests and after a checkpoint.
+  The CSV experiment currently supplies its sheet through an example-specific hook.
 - [ ] Validate optional Brave Search with a real configured key. URL reading already
   works without it; this is waiting on the owner's key, not an implementation blocker.
 - [ ] Add curated Python package profiles when concrete tasks need them, retaining
