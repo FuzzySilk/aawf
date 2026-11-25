@@ -93,6 +93,7 @@ def http_error(exc):
     """Classify API errors without exposing free-form response text or secrets."""
     code = "http_5xx" if 500 <= exc.code < 600 else f"http_{exc.code}"
     details = []
+    diagnostics = {'http_status': exc.code}
     try:
         body = exc.read(16_385)
         data = json.loads(body) if len(body) <= 16_384 else {}
@@ -103,9 +104,14 @@ def http_error(exc):
         parameter = error.get("param")
         if parameter in ("input", "model", "text.format", "text.format.type", "max_output_tokens", "reasoning.effort"):
             details.append(f"Parameter: {parameter}.")
+            diagnostics['parameter_category'] = parameter
+        elif isinstance(parameter, str) and parameter.startswith(('tools[', 'tools.')):
+            diagnostics['parameter_category'] = 'tools'
         api_code = error.get("code")
-        if api_code in ("invalid_value", "unsupported_value", "unsupported_parameter", "invalid_json_schema", "model_not_found", "insufficient_quota"):
+        if api_code in ("invalid_value", "unsupported_value", "unsupported_parameter", "invalid_json_schema",
+                        "invalid_function_parameters", "model_not_found", "insufficient_quota"):
             details.append(f"API code: {api_code}.")
+            diagnostics['api_code'] = api_code
         message = error.get("message", "")
         if exc.code == 400 and isinstance(message, str):
             message = message.lower()
@@ -115,7 +121,7 @@ def http_error(exc):
                 code = "format_unsupported"
     except (OSError, ValueError, TypeError):
         pass
-    return ProviderError(f"OpenAI HTTP {exc.code}", code=code, details=" ".join(details))
+    return ProviderError(f"OpenAI HTTP {exc.code}", code=code, details=" ".join(details), diagnostics=diagnostics)
 
 
 ACTION_NAMES = ("publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
@@ -526,7 +532,7 @@ class OpenAIProvider:
                 functions.append({'type': 'function', 'name': 'aawf_' + action, 'strict': True,
                                   'description': ('Publish the integrated program. Host assembles exact source metadata and real test evidence; does not approve or complete it.'
                                                   if action == 'publish_program' else
-                                                  'Complete with an explicitly chosen eligible program artifact and your final summary. All host gates are rechecked.'),
+                                                  'Select an eligible program. When only the ID is requested, its exact reviewed summary is delivered. All host gates are rechecked.'),
                                   'parameters': program_schema(action, context)})
         if verifier and ('artifact_index' not in context or any(a.get('author') == context['agent']['id'] for a in context['artifact_index'])):
             functions.append({'type': 'function', 'name': 'aawf_verification_report', 'strict': True,
@@ -610,6 +616,10 @@ class OpenAIProvider:
                 name, parameters = 'aawf_record_repairs', arguments
             elif action in PROGRAM_ACTIONS and program_lead:
                 name, parameters = 'aawf_' + action, arguments
+                if action == 'complete_program' and context.get('task', {}).get('context', {}).get('reviewed_program_summary'):
+                    # Prior calls may have supplied a rejected or superseded summary.
+                    # Replay the recorded arguments faithfully in the general envelope.
+                    name, parameters = 'aawf_action', {'action': action, 'arguments_json': canonical(arguments)}
             elif (action == 'call_tool' and 'aawf_' + str(arguments.get('name')) in
                   {f['name'] for f in research_tool_functions(advertised)}):
                 name, parameters = 'aawf_' + arguments['name'], arguments['arguments']
@@ -654,9 +664,9 @@ class OpenAIProvider:
             raise ProviderError('OpenAI transport failure', code='transport',
                 diagnostics={**diagnostics(), 'transport_failure_category': category},
                 details=f'Transport category: {category}; phase: {phase}.') from None
-        return self._parse_response(data)
+        return self._parse_response(data, context)
 
-    def _parse_response(self, data):
+    def _parse_response(self, data, context=None):
         """Reject before dispatch; diagnostics contain only host categories and counts."""
         data = data if isinstance(data, dict) else {}
         status = data.get("status")
@@ -889,6 +899,14 @@ class OpenAIProvider:
         if not isinstance(args, dict):
             reject("arguments_not_object")
         if action['action'] in PROGRAM_ACTIONS:
+            if (action['action'] == 'complete_program' and functions and functions[0]['name'] == 'aawf_complete_program'
+                    and set(args) == {'artifact_id'} and (context or {}).get('task', {}).get('context', {}).get('reviewed_program_summary')):
+                delivery = context.get('host_workflow', {}).get('delivery', {})
+                selected = args['artifact_id']
+                if selected not in delivery.get('eligible_artifact_ids', []):
+                    reject('ineligible_reviewed_program')
+                candidate = next((r for r in delivery.get('candidates', []) if r['artifact_id'] == selected), {})
+                args = {'artifact_id': selected, 'summary': candidate.get('reviewed_summary')}
             try:
                 validate_program_action(action['action'], args)
             except ValueError as exc:

@@ -78,14 +78,25 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         checks[-1].update(method='execution', tool_event_ids=[event['event_id']])
         self.c._report(reviewer, 'passed', ['Reviewed'], [evidence], criterion_checks=checks)
         original = artifact['content']['summary']
-        schema = program_schema('complete_program', {'host_workflow': {'delivery': self.delivery()}})
-        self.assertEqual(schema['properties']['summary']['enum'], [original])
+        context = {'task': {'context': self.c.task.context}, 'host_workflow': {'delivery': self.delivery()}}
+        schema = program_schema('complete_program', context)
+        self.assertEqual(schema['required'], ['artifact_id'])
+        self.assertNotIn(original, json.dumps(schema))
+        provider = OpenAIProvider('fixture', 1, 1, api_key='offline')
+        def choose(ref):
+            return provider._parse_response(response(output=[
+                {'type': 'function_call', 'name': 'aawf_complete_program',
+                 'arguments': json.dumps({'artifact_id': ref})}]), context)
+        with self.assertRaises(ProviderError):
+            choose('unreviewed')
+        decision = choose(artifact['id'])
+        self.assertEqual(decision.arguments['summary'], original)
         for action, selected in [('complete_agent', {'artifacts': [artifact['id']]}),
                                  ('complete_program', {'artifact_id': artifact['id']})]:
             with self.assertRaisesRegex(PolicyDenied, 'exact reviewed summary'):
                 await self.c.dispatch(self.root, action, {**selected, 'summary': 'Unreviewed new claim'})
             self.assertIsNone(self.c.final)
-        await self.c.dispatch(self.root, 'complete_program', {'artifact_id': artifact['id'], 'summary': original})
+        await self.c.dispatch(self.root, decision.action, decision.arguments)
         self.assertEqual(self.c.final['summary'], original)
 
     async def test_host_metadata_references_real_full_execution_and_reuses_identical_publication(self):
@@ -243,6 +254,16 @@ class DeliveryProtocolTests(unittest.TestCase):
             names = [t['name'] for t in self.p._payload(context, 2048)['tools']]
             self.assertNotIn('aawf_publish_program', names)
             self.assertNotIn('aawf_complete_program', names)
+
+    def test_reviewed_delivery_history_preserves_rejected_text(self):
+        previous = {'artifact_id': 'artifact_passed', 'summary': 'Different wording'}
+        context = {**self.context, 'task': {'context': {'reviewed_program_summary': True}},
+                   'recent_history': [{'action': 'complete_program', 'arguments': previous,
+                                       'result': {'error': 'Summary differs from approved wording'}}]}
+        history = self.p._payload(context, 2048)['input'][1]
+        recorded = json.loads(history['arguments'])
+        self.assertEqual(history['name'], 'aawf_action')
+        self.assertEqual(json.loads(recorded['arguments_json']), previous)
 
     def test_native_and_wrapper_validation_usage_and_history(self):
         args = {'title': 'Small program', 'summary': 'Implemented with tests.'}

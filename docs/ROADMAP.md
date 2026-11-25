@@ -877,20 +877,29 @@ belongs in this track and is not blocked by the comparison prerequisite.
       prose and example; the reviewer confirmed the behavior but returned unresolved
       because it had not inspected the proposed summary. The run paused at its
       call limit with the replacement manifest saved. A separate Docker replay
-      passed on the paused files. Final acceptance remains open.
+      passed on the paused files. The later continuation is recorded below.
     - [x] Make the manifest lookup explicit in the verifier context and require
       a recorded read of the target before a pass. A free replay on a temporary
       checkpoint copy returned the saved summary with that lookup. The live
       trial preceded this lookup guidance. Run free documentation controls with
       `python -m examples.import_handoff_repair`.
-    - [ ] Validate the revised lookup in live independent review and complete a
-      delivery using the exact reviewed summary. The verifier still judges prose
-      against the execution evidence; reading it alone cannot establish correctness.
+    - [x] Validate the revised lookup in live independent review and complete a
+      delivery using the exact reviewed summary. The new verifier read the saved
+      program manifest, exercised the conflicting titles and approved the README
+      and proposed summary against the current source.
       - [x] Add a free preview and a bounded continuation for the saved handoff.
         `python -m examples.continue_import_handoff --help` lists the options.
         The preview checks the source, checkpoint, Docker image and next lead
         reservation. The continuation preserves prior calls, charges and reviews,
         and archives the previous result before updating the report.
+      - [x] Deliver the approved candidate by ID. The first final lead request
+        received HTTP 400 after review. The saved error did not identify the
+        rejected field. The revised tool takes only the selected artifact ID and
+        resolves the exact approved text from the lead's eligible candidates.
+        A checkpoint replay and a single live lead call each completed through
+        the ordinary Docker host check. The live trace confirmed that the
+        delivered text matched the approved manifest and its audit chain verified.
+        Broader checking of arbitrary prose remains open.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt

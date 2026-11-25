@@ -26,11 +26,8 @@ def program_schema(action, context):
         eligible = delivery.get('eligible_artifact_ids', [])
         if eligible:
             properties['artifact_id']['enum'] = eligible
-        if len(eligible) == 1:
-            exact = next((r.get('reviewed_summary') for r in delivery.get('candidates', [])
-                          if r['artifact_id'] == eligible[0]), None)
-            if exact:
-                properties['summary']['enum'] = [exact]
+        if context.get('task', {}).get('context', {}).get('reviewed_program_summary'):
+            del properties['summary']
     return {'type': 'object', 'properties': properties,
             'required': list(properties), 'additionalProperties': False}
 
@@ -121,7 +118,7 @@ class ProgramDelivery:
         return {'source_snapshot_sha256': digest, 'candidates': candidates,
                 'eligible_artifact_ids': [r['artifact_id'] for r in candidates if r['eligible']],
                 'note': 'Current-source candidates only. Eligibility is mechanical, not proof of correctness. '
-                        + ('Use the selected candidate’s exact reviewed_summary. ' if
+                        + ('Choose the artifact ID. The completion tool uses its exact reviewed_summary. ' if
                            self.c.task.context.get('reviewed_program_summary') else 'Choose the artifact and summary yourself; ')
                         + 'completion rechecks all host gates and runs any pending configured host acceptance. '
                         'Publish with publish_program(title, summary); never reconstruct hashes or filenames.'}

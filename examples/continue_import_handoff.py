@@ -26,11 +26,11 @@ def prepare(store, directory, cap, calls):
     result = json.loads((directory / 'result.json').read_text(encoding='utf-8'))
     state = load_checkpoint(store, result['task_id'])
     task = task_from_dict(state['task'])
-    if (state['status'] != 'paused' or result['status'] != 'paused'
+    if (state['status'] not in ('paused', 'failed') or result['status'] != state['status']
             or not task.context.get('reviewed_program_summary')
             or (task.context.get('host_acceptance') or {}).get('profile') != 'task_import_delivery_v1'
             or task.budget.max_action_retries or getattr(task.organization, 'worker_slots', None) != 0):
-        raise ValueError('Expected a paused, lead-only import handoff with reviewed delivery and no API retries')
+        raise ValueError('Expected a saved, lead-only import handoff with reviewed delivery and no API retries')
     saved = task.context['execution_environment']
     sandbox = sandbox_status(saved['profile'], saved['image_id'])
     if not sandbox['ready']:
@@ -46,6 +46,10 @@ def prepare(store, directory, cap, calls):
     if len(matches) != 1:
         raise ValueError('Expected one lead program manifest matching the saved source')
     target = matches[0]
+    reviews = [r for r in store.records(state['id'], 'verification') if r['artifact_id'] == target]
+    approved = bool(reviews and reviews[-1]['verdict'] == 'passed')
+    if state['status'] == 'failed' and not approved:
+        raise ValueError('A failed trial needs a passing review of the current target before focused finalization')
     runner = DockerPython(workspace, saved['image_id'], saved)
     settings = json.loads((directory / 'provider.json').read_text(encoding='utf-8'))
     saved_settings = {k: settings[k] for k in ('model', 'reasoning_effort', 'input_price', 'output_price', 'timeout')}
@@ -53,9 +57,12 @@ def prepare(store, directory, cap, calls):
     c = Controller(task, provider, store, Registry(workspace.tools() + runner.tools()))
     provider.controller = c
     budget = replace(task.budget, max_external_cost=cap)
-    restore_controller(c, state, budget, note=f'Continue independent review and final delivery of {target}, '
+    note = (f'The current saved program {target} already passed independent review. Select it for final '
+        'delivery if eligible. Host acceptance still runs.' if approved else
+        f'Continue independent review and final delivery of {target}, '
         'the program matching the saved files. The earlier verdict concerns an older snapshot. Use the '
         'review for the current target, then deliver its exact summary if it passes. Report any actual defect.')
+    restore_controller(c, state, budget, note=note)
     enable_program_workflow(c, workspace)
     root = c.agents[c.root_id]
     estimate = provider.estimate(c._context(root, deliver_messages=False), budget.max_output_tokens)
@@ -69,7 +76,8 @@ def prepare(store, directory, cap, calls):
     for e in events:
         if e['event_type'] == 'LIVE_WORKER_MODEL_REQUESTED':
             prior[e['payload']['role']] += 1
-    facts = dict(checkpoint=checkpoint, target=target, model=settings['model'], reasoning=settings['reasoning_effort'],
+    facts = dict(checkpoint=checkpoint, target=target, target_already_reviewed=approved,
+                 model=settings['model'], reasoning=settings['reasoning_effort'],
                  prior_calls=prior, additional_call_cap=calls, cumulative_cost_cap=cap,
                  already_spent=c.ledger.totals(root.id)['external_cost'], next_reservation=estimate.cost)
     return c, workspace, saved_settings, facts

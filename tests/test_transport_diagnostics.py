@@ -58,6 +58,15 @@ class TransportTests(unittest.TestCase):
             with self.assertRaises(ProviderError) as caught: provider._request({}, 100)
             self.assertEqual(caught.exception.diagnostics['request_phase'], 'opening')
             self.assertNotIn('private', caught.exception.safe_message + json.dumps(caught.exception.diagnostics))
+        failure = urllib.error.HTTPError('https://private', 400, 'private', {}, io.BytesIO(json.dumps({
+            'error': {'param': 'tools[9].parameters.private', 'code': 'invalid_function_parameters',
+                      'message': 'private candidate text'}}).encode()))
+        with patch('urllib.request.OpenerDirector.open', side_effect=failure):
+            with self.assertRaises(ProviderError) as caught: provider._request({}, 100)
+            diag = caught.exception.diagnostics
+            self.assertEqual((diag['http_status'], diag['parameter_category'], diag['api_code']),
+                             (400, 'tools', 'invalid_function_parameters'))
+            self.assertNotIn('private', caught.exception.safe_message + json.dumps(diag))
 
     def test_timeout_configuration_precedence_and_safe_validation(self):
         args = SimpleNamespace(env_file=None, model=None, input_price=None, output_price=None)
