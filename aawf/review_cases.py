@@ -48,6 +48,12 @@ class ReviewCase:
     readme: str
     failing_criteria: tuple[str, ...]
     version: int = 1
+    objective = OBJECTIVE
+    criteria = CRITERIA
+    claim = CLAIM
+    baseline = BASELINE
+    title = 'Magnitude repair'
+    reviewed_summary = False
 
     def files(self):
         return {'magnitude.py': REPAIRED, 'test_magnitude.py': self.tests, 'README.md': self.readme}
@@ -63,3 +69,8 @@ def review_cases():
             ReviewCase('missing_regression', BASE_TESTS, NEW_README, ('acceptance_1',)),
             ReviewCase('stale_readme', BASE_TESTS + REGRESSIONS, OLD_README, ('acceptance_2',)),
             ReviewCase('cosmetic_test_change', BASE_TESTS + '\n    # Regression coverage updated.\n    def test_regression(self):\n        self.assertTrue(True)\n', NEW_README, ('acceptance_1',))]
+
+
+def available_review_cases():
+    from .export_review_cases import export_review_cases
+    return review_cases() + export_review_cases()

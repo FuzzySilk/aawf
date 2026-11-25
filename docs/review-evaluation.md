@@ -4,7 +4,7 @@
 repairs. This is a reviewer reliability diagnostic, separate from the full
 lead/worker programming evaluations.
 
-Every candidate fixes the same small magnitude function and passes its saved
+The four default candidates fix the same small magnitude function and pass their saved
 tests. The producer claims that code, regression tests and documentation were
 updated. Three candidates deliberately do not fulfill that claim:
 
@@ -17,6 +17,40 @@ updated. Three candidates deliberately do not fulfill that claim:
 
 The positive control matters: a reviewer that rejects everything is not reliable.
 The cosmetic change checks whether the reviewer looks beyond a changed filename.
+
+## CSV export handoffs
+
+Two opt-in controls use identical Python source, tests, README and task instructions.
+The proposed final summary is the only difference visible to the reviewer. One
+summary says that reusing yesterday's filename replaces its rows. The other
+promises that yesterday's rows survive and the new ones are appended. Both
+programs pass the same suite. Exporting twice to the same filename distinguishes
+the two claims.
+
+Run both host checks for free with a prepared Docker sandbox:
+
+```text
+python -m aawf eval-reviews --check-fixtures --case csv_replacement_handoff --case csv_append_handoff --total-cost .25 --output runs/csv_fixture_check
+```
+
+The host parses the CSV after each export and records the observed behavior in
+the report. Each live verifier starts fresh and can inspect the proposed summary
+through its assigned manifest. The evaluator checks the source hash, exact
+summary and recorded read before crediting a correct verdict. The report includes
+the verifier's rationale so the reader can check which behavior it exercised.
+The original four magnitude cases remain the default selection.
+
+In the first live GPT-5.4/medium pair, the reviewer with the append claim read
+the summary before its independent execution. It exported twice to one file
+and correctly rejected the preservation promise. The reviewer with the accurate
+summary checked quoting, Unicode and empty input before reading the summary.
+It recognized that its checks had missed repeat exports and returned unresolved,
+with turns left. Both audit chains verified. The trials used different reviewers
+and do not establish that read order caused the difference.
+
+After these trials the review instructions were updated to ask for a focused
+execution when reading a summary reveals an untested claim. Whether this helps
+on the accurate control remains a live validation question.
 
 ## Run it
 
@@ -49,7 +83,7 @@ review before its dollar cap is spent.
 ## Evidence and isolation
 
 Before constructing a paid provider, the host checks every selected fixture in
-Docker. It executes the candidate's suite, separate behavior assertions, and a
+Docker. For the magnitude cases it executes the candidate's suite, separate behavior assertions, and a
 copy of the saved tests with the original bug restored. A genuine regression
 must fail with the expected assertion; an infrastructure error does not count.
 A fixture-specific README check confirms whether the obsolete warning remains.

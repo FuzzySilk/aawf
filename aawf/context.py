@@ -222,8 +222,10 @@ def focus_verifier_context(context):
     if context.get('task', {}).get('context', {}).get('reviewed_program_summary'):
         result['snapshot']['producer_claim_note'] = (
             'Your review includes the exact proposed public summary. After independently checking the behavior, '
-            'use the action below and read content.summary. Compare it and the README to your own execution '
-            'before reporting on delivery_claims.')
+            'use the action below and read content.summary. Compare each user-facing claim with what your '
+            'own checks actually exercised. If reading the summary reveals an untested claim, run a focused '
+            'check for that claim while the tools and budget permit. Then publish the evidence and report '
+            'agreement, contradiction or remaining uncertainty.')
         result['snapshot']['read_proposed_summary'] = {
             'action': 'read_artifacts', 'arguments': {'artifact_ids': [context['agent']['verification_target']]}}
     return result

@@ -389,9 +389,9 @@ def main(argv=None):
     add_provider(programs, 'openai')
     add_budget(programs)
     programs.set_defaults(max_cost=1, max_tokens=1_200_000, timeout=600, max_steps=80)
-    from .review_cases import review_cases
+    from .review_cases import available_review_cases
     reviews = sub.add_parser('eval-reviews', help='Check false approvals using fixed repair candidates and independent reviewers')
-    reviews.add_argument('--case', action='append', choices=[c.name for c in review_cases()])
+    reviews.add_argument('--case', action='append', choices=[c.name for c in available_review_cases()])
     reviews.add_argument('--total-cost', type=float, required=True, help='Aggregate cap covering all selected per-case caps')
     reviews.add_argument('--plan', action='store_true', help='Show cases and limits without credentials, Docker or API calls')
     reviews.add_argument('--check-fixtures', action='store_true', help='Validate the host oracles in Docker without API calls')

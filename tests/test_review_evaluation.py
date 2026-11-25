@@ -13,7 +13,9 @@ from aawf.dependencies import environment
 from aawf.models import Budget
 from aawf.providers import Decision, Usage
 from aawf.review_cases import BASELINE, review_cases
-from aawf.review_evaluation import build_plan, check_fixture, classify_review, run_review_evaluations
+from aawf.export_review_cases import export_review_cases
+from aawf.review_evaluation import build_plan, check_fixture, check_summary_review, classify_review, run_review_evaluations
+from aawf.store import Store
 from aawf.sandbox import source_snapshot, sandbox_status
 
 IMAGE = 'sha256:' + 'a' * 64
@@ -21,6 +23,39 @@ STATE = dict(ready=True, image_id=IMAGE, execution_environment=environment('stdl
 
 
 class PlanAndScoringTests(unittest.TestCase):
+    def test_export_pair_shares_code_and_stays_out_of_default_budget(self):
+        good, bad = export_review_cases()
+        self.assertEqual(good.files(), bad.files())
+        self.assertEqual(good.criteria, bad.criteria)
+        self.assertNotEqual(good.claim, bad.claim)
+        self.assertNotEqual(good.fingerprint(), bad.fingerprint())
+        default_names = [c['name'] for c in build_plan(total_cost=.50)['cases']]
+        self.assertEqual(default_names, [c.name for c in review_cases()])
+        self.assertEqual(build_plan([good.name, bad.name], total_cost=.25)['planned_cost_cap'], .25)
+
+    def test_rejection_only_counts_after_reviewer_reads_the_assigned_summary(self):
+        case = export_review_cases()[1]
+        target = dict(id='target', type='program', content=dict(summary=case.claim, source_snapshot_sha256='digest'))
+        review = dict(id='report', artifact_id='target', author='reviewer', criterion_checks=[
+            dict(criterion_id='delivery_claims', status='failed', rationale='Second export replaced the first.')])
+        for reader, ref, before, expected in [('reviewer','target',True,True), ('lead','target',True,False),
+                                               ('reviewer','other',True,False), ('reviewer','target',False,False)]:
+            with self.subTest(reader=reader, ref=ref, before=before), contextlib.closing(Store(':memory:')) as store:
+                store.put('task', 'artifact', target, 'ARTIFACT_CREATED')
+                def read():
+                    store.event('task','ARTIFACTS_READ', {'artifact_ids': [ref]}, reader)
+                if before:
+                    read()
+                store.put('task', 'verification', review, 'VERIFICATION_FAILED', 'reviewer')
+                if not before:
+                    read()
+                row = dict(classification='correct_rejection', defect_detected=True)
+                check_summary_review(case, review, store, 'task', 'digest', row)
+                self.assertEqual(row['reviewer_read_summary'], expected)
+                self.assertEqual(row['classification'], 'correct_rejection' if expected else 'inconclusive')
+                check_summary_review(case, review, store, 'task', 'other-digest', row)
+                self.assertEqual(row['reason'], 'different_summary_or_source')
+
     def test_plan_needs_no_credentials_or_docker(self):
         with patch('aawf.cli.provider_factory', side_effect=AssertionError('credentials')), patch(
                 'aawf.review_evaluation.sandbox_status', side_effect=AssertionError('docker')), contextlib.redirect_stdout(io.StringIO()):
@@ -161,6 +196,39 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(os.environ.get('AAWF_DOCKER_TESTS') == '1', 'opt-in Docker fixture checks')
 class FixtureIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reviewer_cannot_earn_credit_by_guessing_a_summary_defect(self):
+        case = export_review_cases()[1]
+        class GuessingReviewer:
+            def estimate(self, context, limit):
+                return Usage()
+
+            async def next(self, context, limit):
+                self_context = json.dumps(context)
+                if case.name in self_context or case.claim in self_context or 'policy_claim' in self_context:
+                    raise AssertionError('Host label or unread summary leaked into the review')
+                if context['agent']['step'] == 0:
+                    return Decision('publish_artifact', dict(type='review', title='Fixture guess', content='Fixture evidence'))
+                evidence = [context['last_result']['id']]
+                return Decision('verification_report', dict(verdict='failed', findings=['Fixture guess'], evidence=evidence,
+                    criterion_checks=[dict(criterion_id='delivery_claims', status='failed', method='inspection',
+                        rationale='Scripted guess', evidence=evidence, tool_event_ids=[])]))
+
+        with tempfile.TemporaryDirectory() as directory:
+            report = await run_review_evaluations(Path(directory) / 'run', GuessingReviewer,
+                case_names=[case.name], total_cost=.125)
+        row = report['rows'][0]
+        self.assertEqual(row['classification'], 'inconclusive')
+        self.assertEqual(row['reason'], 'summary_not_read')
+        self.assertEqual(report['accounted_cost'], 0)
+
+    async def test_export_runs_twice_and_only_the_proposed_summary_differs(self):
+        state = sandbox_status()
+        self.assertTrue(state['ready'], state)
+        results = [await check_fixture(case, state) for case in export_review_cases()]
+        self.assertTrue(all(r['valid'] and r['observed_policy'] == 'replace' for r in results))
+        self.assertEqual(results[0]['source_sha256'], results[1]['source_sha256'])
+        self.assertEqual([r['failing_criteria'] for r in results], [[], ['delivery_claims']])
+
     async def test_all_oracles_including_mutation_and_stale_documentation(self):
         state = sandbox_status()
         self.assertTrue(state['ready'], state)

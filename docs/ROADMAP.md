@@ -900,6 +900,21 @@ belongs in this track and is not blocked by the comparison prerequisite.
         the ordinary Docker host check. The live trace confirmed that the
         delivered text matched the approved manifest and its audit chain verified.
         Broader checking of arbitrary prose remains open.
+    - [x] Add matched CSV export controls to the independent reviewer evaluation.
+      Both candidates have identical source, tests and README. Only the proposed
+      handoff differs. Free Docker checks confirmed that exporting twice replaces
+      the old rows. One summary describes that correctly and one promises to
+      preserve the old rows. The evaluator checks the reviewer's manifest read
+      and scores the delivery claim separately. See [review controls](review-evaluation.md).
+    - [x] Test both CSV handoffs with fresh independent GPT-5.4/medium reviewers.
+      The reviewer that received the false preservation promise ran two exports
+      to one file and correctly rejected it. The other reviewer found its own
+      checks had missed repeat exports and left the accurate summary unresolved.
+      Both read their exact targets. The positive control still needs a pass.
+    - [x] Prompt program reviewers to run a focused check when a summary reveals
+      a claim their earlier tests missed, if tools and remaining budget allow.
+    - [ ] Validate that follow-up on the accurate CSV handoff and inspect the
+      actual execution evidence for repeat exports.
 - [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt
