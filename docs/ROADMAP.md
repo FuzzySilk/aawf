@@ -702,6 +702,15 @@ belongs in this track and is not blocked by the comparison prerequisite.
   solver to another and trace its incorporation into saved work, a changed approach
   or a diagnostic test. Do not count greetings, message volume or self-reported
   usefulness alone as success. Preserve disagreement and evidence references.
+  - [x] **November 25, 2026 — Scripted peer debugging controls.** A regression
+    worker reproduced a stale save overwriting an external repair in Docker.
+    Delivering its finding to the implementation worker led to a retained fix.
+    Withholding the finding from the same scripted worker left the seed unchanged
+    and the lead's full suite failed. A source-inspecting worker made the identical
+    accepted fix after receiving only a neutral message. The independent verifier
+    and host checked both repaired programs. The controls distinguish these routes
+    for a known script. A fresh live debugging test with freely chosen actions
+    remains open. [Reproduction and interpretation](collaboration-reporting.md#peer-debugging-controls).
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,

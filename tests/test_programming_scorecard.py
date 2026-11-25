@@ -17,9 +17,9 @@ class ProgrammingScorecardTests(unittest.TestCase):
         events = []
         def event(kind, actor, **payload):
             events.append(dict(event_type=kind, agent_id=actor, payload=payload))
-        def write(changed):
+        def write(changed, digest=None):
             event('TOOL_CALLED', 'w', tool='edit_file')
-            event('TOOL_COMPLETED', 'w', tool='edit_file', result=dict(path='main.py', changed=changed))
+            event('TOOL_COMPLETED', 'w', tool='edit_file', result=dict(path='main.py', changed=changed, sha256=digest))
         event('MESSAGE_SENT', 'peer', record={'id':'m', 'from':'peer', 'to':'w', 'message':'Customer layout'})
         event('MESSAGES_DELIVERED', 'other', ids=['m'])
         event('MODEL_REQUESTED', 'w')
@@ -28,7 +28,7 @@ class ProgrammingScorecardTests(unittest.TestCase):
         event('MODEL_REQUESTED', 'w')
         write(False)
         event('MODEL_REQUESTED', 'w')
-        write(True)
+        write(True, 'version-one')
         event('MESSAGES_DELIVERED', 'w', ids=['m'])
         event('MODEL_REQUESTED', 'w')
         write(True)
@@ -36,6 +36,13 @@ class ProgrammingScorecardTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]['delivered'], rows[0]['request'], rows[0]['write']), (4, 10, 12))
         self.assertEqual(rows[0]['excerpt'], 'Customer layout')
+        self.assertEqual(rows[0]['edit_sha256'], 'version-one')
+        self.assertEqual(rows[0]['final_file_version'], 'unconfirmed')
+        for final, status in [({'main.py': 'version-one'}, 'retained exactly'),
+                              ({'main.py': 'later-version'}, 'changed after edit'), ({}, 'absent from final')]:
+            self.assertEqual(edits_after_delivery(events, {}, final)[0]['final_file_version'], status)
+        events[11]['payload']['result'].pop('sha256')
+        self.assertEqual(edits_after_delivery(events, {}, {'main.py': 'later-version'})[0]['final_file_version'], 'unconfirmed')
 
     def test_dashboard_and_offline_exports_select_the_whole_task_from_a_shared_database(self):
         with tempfile.TemporaryDirectory() as temp:

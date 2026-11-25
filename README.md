@@ -245,6 +245,9 @@ For a saved Python build, open **Report → Programming scorecard**. Each worker
 handoff lists which files reached the final program and who read that exact
 version. **Messages received before file changes** pairs a delivered message
 with the recipient’s first later edit whose model request began after delivery.
+It also shows whether those exact file bytes reached the delivered program.
+The [free peer debugging experiment](docs/collaboration-reporting.md#peer-debugging-controls)
+shows how a useful finding and a neutral status message can both precede a successful edit.
 The same section appears in the HTML and Markdown downloads. If the saved
 project no longer matches the completed program, file retention is marked
 **unconfirmed**.

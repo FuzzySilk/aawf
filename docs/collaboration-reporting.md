@@ -102,3 +102,38 @@ passed and 16 optional skips**. One old no-event expectation was updated to asse
 the new successful-read event and unchanged artifacts; the original failing run
 and passing rerun are retained locally. The new report/export was also checked
 against the saved live trial with the original contract hash and audit unchanged.
+
+## Peer debugging controls
+
+Run the free experiment with a prepared standard-library Docker sandbox. Choose
+a fresh output directory each time.
+
+```powershell
+python -m examples.peer_debug_control --output runs/peer-debug-first
+```
+
+Open `comparison.md` in that directory for links to the three run reports.
+Each run uses the controller, direct worker messaging, file ownership, and the
+ordinary Python review and acceptance workflow. A regression worker saves a
+test and executes it against the seeded source before sending any message.
+The test opens damaged storage, restores the file externally, and detects a
+stale session overwriting the restored bytes while reporting a refused save.
+
+| Investigator sends | Implementer policy | Observed result |
+| --- | --- | --- |
+| Reproduction and suggested correction | Requires the finding, then inspects the source | Removes the stale write. The final program passes verification and host acceptance. |
+| Neutral status | Same finding-dependent policy | Leaves the seed in place. The lead executes the full suite and sees the regression fail. |
+| Neutral status | Inspects the source independently | Makes the identical repair. The final program passes the same checks. |
+
+Each `control.json` identifies the failed reproduction, the message, its
+delivery, and any subsequent edit request and write by the recipient.
+The programming scorecard compares the digest of the file at that write with
+the file in the confirmed final snapshot. The two successful runs both show a
+message before a retained edit. Only one message carried the failure diagnosis.
+The separate verifier exercised repeated save refusal after external deletion,
+and the host ran the storage acceptance profile on the delivered files.
+
+The first two conditions change only what the investigator sends in its reply.
+The third deliberately changes the receiver's policy. These are scripted
+controls for checking the measurement. A live worker could also inspect
+the regression or discover the issue through source inspection.

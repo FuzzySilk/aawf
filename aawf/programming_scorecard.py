@@ -36,7 +36,15 @@ def version_readers(events, handoffs):
     return readers
 
 
-def edits_after_delivery(events, names):
+def file_retention(path, digest, final_hashes, changed_label):
+    if not digest or final_hashes is None:
+        return 'unconfirmed'
+    if path not in final_hashes:
+        return 'absent from final'
+    return 'retained exactly' if final_hashes[path] == digest else changed_label
+
+
+def edits_after_delivery(events, names, final_hashes=None):
     """Pair each receipt with the recipient's first later decision that changed a file."""
     sent, pending, requests, writing = {}, {}, {}, {}
     delivered = set()
@@ -75,9 +83,11 @@ def edits_after_delivery(events, names):
                     continue
                 message = sent[ref]
                 excerpt = ' '.join(message.get('message', '').split())
+                retention = file_retention(result['path'], result.get('sha256'), final_hashes, 'changed after edit')
                 rows.append(dict(sender=names.get(message['from'], message['from']), recipient=names.get(actor, actor),
                                  message_id=ref, excerpt=excerpt if len(excerpt) <= 160 else excerpt[:159] + '…',
-                                 delivered=received, request=call[0], write=seq, path=result['path']))
+                                 delivered=received, request=call[0], write=seq, path=result['path'],
+                                 edit_sha256=result.get('sha256'), final_file_version=retention))
             pending[actor] = later
     return rows
 
@@ -155,14 +165,8 @@ def programming_scorecard(data, files_dir, run):
             continue
         actor = agent['id']
         h = handoffs.get(actor, {})
-        files = {}
-        for path, digest in h.get('files', {}).items():
-            if not digest or hashes is None:
-                files[path] = 'unconfirmed'
-            elif path not in hashes:
-                files[path] = 'absent from final'
-            else:
-                files[path] = 'retained exactly' if hashes[path] == digest else 'changed after handoff'
+        files = {path: file_retention(path, digest, hashes, 'changed after handoff')
+                 for path, digest in h.get('files', {}).items()}
         evidence = []
         for ref in h.get('artifact_ids', []):
             evidence.append(dict(artifact=ref, delivered_to=sorted(names[a] for a in receipts.get((actor, ref), set())),
@@ -175,7 +179,7 @@ def programming_scorecard(data, files_dir, run):
                 final_source_matched=hashes is not None, elapsed_seconds=result['elapsed_time'], cost=result['cost'],
                 peer_sent=peer['peer_messages_sent'], peer_delivered=peer['peer_messages_delivered'],
                 workers=workers, accounts=list(costs.values()), coordination_actions=coordination_actions,
-                messages_before_edits=edits_after_delivery(events, names))
+                messages_before_edits=edits_after_delivery(events, names, hashes))
 
 
 def detail_markdown(c):
@@ -203,6 +207,7 @@ def detail_markdown(c):
         for row in c['messages_before_edits']:
             lines.append(f"- {row['sender']} → {row['recipient']} at event {row['delivered']}. "
                          f"Request {row['request']} changed `{row['path']}` at event {row['write']}. "
+                         f"File version in the delivered program: {row.get('final_file_version', 'unconfirmed')}. "
                          f"{row['excerpt']} (`{row['message_id']}`)")
     else:
         lines.append('No message receipt could be paired with a later file change by its recipient.')
