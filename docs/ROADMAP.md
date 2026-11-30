@@ -733,6 +733,12 @@ belongs in this track and is not blocked by the comparison prerequisite.
     program. Independent review and the three unseen host readings passed.
     This meets S1's observable transfer criterion in a team with assigned roles.
     Relative benefit and same-problem exploration remain separate experiments.
+  - [x] **November 30, 2026 — Matched direct and lead-relayed programming controls.**
+    The same counter request and reply took two deliveries directly and four
+    via the lead. Both intact routes preserved the readings, produced identical
+    files and passed review and host acceptance. Dropping a reading blocked
+    the scripted implementer before an edit. Live relay fidelity and recovery
+    remain open. [Experiment and results](collaboration-reporting.md#direct-and-lead-relayed-counter-controls).
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,

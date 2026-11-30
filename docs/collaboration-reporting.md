@@ -218,5 +218,41 @@ reversed byte pairs as an additional check. The host accepted the same snapshot
 against three unseen readings. The investigator's regression failed on the
 original decoder and on the high-byte-first repair, and passed on the low-byte-first
 repair. This documents one transfer of a useful finding in a programming team.
-The effect on cost, time, or success relative to routing the finding through the
-lead remains unmeasured.
+The effect on live model cost, time or success relative to relaying the finding
+through the lead remains unmeasured.
+
+### Direct and lead-relayed counter controls
+
+Run the matched, free experiment from the repository root with Docker ready.
+
+```powershell
+python -m examples.counter_relay --output runs/counter-relay-first
+```
+
+Open `comparison.md` for the side-by-side result. Each row links to its full
+trace. The corresponding `assessment.json` records the exact message delivered
+on each hop, its sender and recipient, and the host event numbers.
+
+Both teams use the live trial's installation B, private investigator brief,
+seed files, file ownership and host acceptance profile. The scripts choose the
+message route. Both teams have the same shared workspace permissions. Only the
+investigator receives the initial capture. The implementer derives byte order
+from the two readings in its inbox. It never reads the investigator's test.
+
+| Scripted route | Request and reply deliveries | Lead forwarding turns | All turns in the observed run | Result |
+|---|---:|---:|---:|---|
+| Workers communicate directly | 2 | 0 | 26 | Accepted |
+| Lead forwards both ways | 4 | 2 | 29 | Accepted |
+| Lead forwards only one of the two readings | 4 | 2 | 16 | Blocked before editing |
+
+Both intact routes preserved the two readings verbatim and produced identical
+files. A separate scripted verifier ran the suite and a reversed-byte check.
+The host then checked the reviewed source against three unseen readings. The
+relay added two forwarding decisions and one wait in this run. Wait counts
+depend on scheduling. Deliveries in the table count the question and its reply
+only. All turns include tool calls, waits, handoffs, review and completion.
+
+With a deliberately shortened reply, the implementer reported the missing
+reading. The run kept the original decoder and received no approval.
+This reproduces loss detection under a scripted policy. Whether a live lead
+summarizes faithfully or a live worker asks for a missing reading is still open.

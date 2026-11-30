@@ -152,6 +152,11 @@ def live_request(cap):
     return config
 
 
+def seed_files():
+    return {'counter.py': SEED, 'test_smoke.py': SMOKE,
+            'README.md': 'Use decode_count(raw) with a two-byte sample. Run python -m unittest.\n'}
+
+
 async def live_trial(args):
     if args.max_cost is None or args.max_cost <= 0:
         raise ValueError('A live trial requires an explicit positive --max-cost.')
@@ -160,9 +165,7 @@ async def live_trial(args):
     if not sandbox['ready']:
         raise RuntimeError(sandbox['message'])
     environment = sandbox['execution_environment']
-    files = {'counter.py': SEED, 'test_smoke.py': SMOKE,
-             'README.md': 'Use decode_count(raw) with a two-byte sample. Run python -m unittest.\n'}
-    assessment, files, events, agents = await team.execute_team(args, task, environment, args.output, files)
+    assessment, files, events, agents = await team.execute_team(args, task, environment, args.output, seed_files())
     routes = route_events(events, agents, investigator=INVESTIGATE, implementer=IMPLEMENT,
                           test_path='test_capture.py', implementation_path='counter.py')
     assessment['routes'] = routes

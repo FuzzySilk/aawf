@@ -14,7 +14,7 @@ from aawf.sandbox import DockerPython, enable_program_workflow
 from aawf.store import Store, canonical
 from aawf.tools import FileWorkspace, Registry
 from examples import private_storage_repro as trial
-from examples import counter_capture, customer_csv_team, duplicate_import
+from examples import counter_capture, counter_relay, customer_csv_team, duplicate_import
 from examples import todo_debug_team as base
 from tests.test_runtime import IdleProvider
 
@@ -61,6 +61,17 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
                         {'success': True, 'exit_code': 0, 'stderr': ''}):
             with self.assertRaises(RuntimeError):
                 counter_capture.probe_passed({**result, **changes})
+
+    def test_counter_relay_derives_order_from_both_delivered_readings(self):
+        for installation, order in [('A', 'big'), ('B', 'little')]:
+            rows, inferred = counter_relay.readings(counter_capture.brief(installation))
+            self.assertEqual(tuple(rows), counter_capture.CAPTURES[installation])
+            self.assertEqual(inferred, order)
+        for body in ['', '0205 => 1282', '0205 => 1282\n0205 => 1282',
+                     '0205 => 1282\n0803 => 2051', '0205 => 1282\n0101 => 257',
+                     '0205 => 1282\n0803 => 776\nbroken row']:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                counter_relay.readings(counter_relay.PREFIX + body)
 
     async def test_counter_live_profile_keeps_holdouts_out_of_provider_inputs(self):
         from aawf.acceptance_profiles import COUNTER_HOLDOUTS_V1

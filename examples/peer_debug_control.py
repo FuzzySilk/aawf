@@ -68,6 +68,14 @@ print("deletion preserved")
 
 class DebugScript(ScriptedProvider):
     """Each generator receives only the context for its own controller turn."""
+    investigator_objective = incident.INVESTIGATE
+    title = 'Storage repair'
+    summary = 'The repaired component preserves later changes when a damaged session refuses a save.'
+    review_probe = REVIEW_CHECK
+    review_marker = 'deletion preserved'
+    review_title = 'Independent storage checks'
+    review_reason = 'Inspected the source and regression, ran the full suite and independently checked repeated refusal after deletion.'
+
     def __init__(self, case):
         super().__init__()
         self.case = case
@@ -81,7 +89,7 @@ class DebugScript(ScriptedProvider):
         if actor['id'] in self.scripts:
             return self.scripts[actor['id']].send(context)
         handlers = {'lead': self.lead, 'verifier': self.review,
-                    'worker': self.investigate if actor['objective'] == incident.INVESTIGATE else self.implement}
+                    'worker': self.investigate if actor['objective'] == self.investigator_objective else self.implement}
         script = handlers[actor['role']](context)
         self.scripts[actor['id']] = script
         return next(script)
@@ -129,25 +137,24 @@ class DebugScript(ScriptedProvider):
         if not ctx['last_result']['success']:
             yield self.decision('report_blocker', reason='The integrated regression still fails.')
             return
-        summary = 'The repaired component preserves later changes when a damaged session refuses a save.'
-        ctx = yield self.decision('publish_program', title='Storage repair', summary=summary)
+        ctx = yield self.decision('publish_program', title=self.title, summary=self.summary)
         artifact = ctx['last_result']['id']
         ctx = yield self.decision('request_verification', artifact_id=artifact)
         yield self.decision('wait', agent_ids=[ctx['last_result']['agent_id']])
-        yield self.decision('complete_program', artifact_id=artifact, summary=summary)
+        yield self.decision('complete_program', artifact_id=artifact, summary=self.summary)
 
     def review(self, ctx):
         for name in ctx['host_workflow']['files']:
             yield self.tool('read_file', path=name)
         ctx = yield self.tool('run_tests')
         suite = ctx['last_result']['success']
-        ctx = yield self.tool('run_check', code=REVIEW_CHECK)
-        if not suite or not ctx['last_result']['success'] or 'deletion preserved' not in ctx['last_result']['stdout']:
+        ctx = yield self.tool('run_check', code=self.review_probe)
+        if not suite or not ctx['last_result']['success'] or self.review_marker not in ctx['last_result']['stdout'].splitlines():
             yield self.decision('report_blocker', reason='Independent execution did not confirm the repair.')
             return
         events = [e['event_id'] for e in ctx['execution_evidence'] if e['success']]
-        reason = 'Inspected the source and regression, ran the full suite and independently checked repeated refusal after deletion.'
-        ctx = yield self.decision('publish_artifact', type='test_result', title='Independent storage checks', content=reason)
+        reason = self.review_reason
+        ctx = yield self.decision('publish_artifact', type='test_result', title=self.review_title, content=reason)
         evidence = [ctx['last_result']['id']]
         checks = [dict(criterion_id=r['id'], status='passed', method='execution', rationale=reason,
                        evidence=evidence, tool_event_ids=events) for r in ctx['validation_requirements']]
