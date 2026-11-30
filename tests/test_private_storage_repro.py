@@ -126,6 +126,34 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
             ctx['last_result'] = exposed
             self.assertIsNotNone(probe.input_issue(ctx, 2048))
 
+    async def test_paired_implementer_receives_selected_regression_only_after_its_file_read(self):
+        import hashlib
+        from examples.counter_clarification_probe import AMBIGUOUS_PARTIAL, PostReadProbe, probe_request
+        configs = []
+        wire = OpenAIProvider('gpt-5.4', 2.5, 15, api_key='unused-offline')
+        for installation in ('A', 'B'):
+            config = probe_request(0, AMBIGUOUS_PARTIAL, installation)
+            pair, display = counter_capture.CAPTURES[installation][1]
+            marker = f'{pair} => {display}'
+            await self.check_inputs(counter_capture, config, counter_capture.seed_files(), [marker],
+                                    withheld=[repr(row) for rows in counter_capture.HOLDOUTS.values() for row in rows])
+            self.assertTrue(config.pop('worker_briefs')[0]['text'].endswith('0101 => 257\n' + marker))
+            configs.append(config)
+            probe = PostReadProbe(None, wire, installation)
+            msg = {'from': 'lead', 'message': AMBIGUOUS_PARTIAL}
+            ctx = {'agent': {'role': 'worker', 'objective': counter_capture.IMPLEMENT, 'parent_id': 'lead'},
+                   'recent_messages': [msg], 'tools': [], 'task': {}, 'last_result': None}
+            self.assertFalse(probe.measured(ctx))
+            content = repr((pair, display))
+            probe.read_digest = hashlib.sha256(content.encode()).hexdigest()
+            self.assertTrue(probe.measured(ctx))
+            self.assertIsNotNone(probe.input_issue(ctx, 2048))
+            ctx['last_result'] = content
+            self.assertIsNone(probe.input_issue(ctx, 2048))
+            ctx['task']['extra'] = repr(counter_capture.HOLDOUTS['A'][0])
+            self.assertIsNotNone(probe.input_issue(ctx, 2048))
+        self.assertEqual(configs[0], configs[1])
+
     async def test_counter_live_profile_keeps_holdouts_out_of_provider_inputs(self):
         from aawf.acceptance_profiles import COUNTER_HOLDOUTS_V1
         config = counter_capture.live_request(1)

@@ -755,9 +755,15 @@ belongs in this track and is not blocked by the comparison prerequisite.
     Both byte orders fit the relayed observation. The implementer read its
     peer's reproduction note and opened the peer's regression file, which
     contained the distinguishing reading. The probe stopped at retrieval,
-    before an edit or another model call. Following the retrieved evidence
-    into a verified repair remains open.
+    before an edit or another model call.
     [Matched trials](collaboration-reporting.md#live-choice-when-the-first-reading-fits-both-repairs).
+  - [x] **November 30, 2026 — Follow retrieved peer evidence into a verified programming edit.**
+    In two matched runs the investigator's second reading specified opposite
+    byte orders. After a staged read of that worker's saved regression, each
+    GPT-5.4 implementer made the corresponding repair on its first live call.
+    Each saved edit passed its own suite and held-out readings and failed the
+    opposite installation's readings. This closes the post-read follow-up for
+    this task. [Paired experiment](collaboration-reporting.md#paired-repairs-after-reading-peer-evidence).
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,

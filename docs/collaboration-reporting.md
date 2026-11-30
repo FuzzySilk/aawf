@@ -345,3 +345,38 @@ To reproduce the free controls for the second condition, use a fresh directory.
 ```powershell
 python -m examples.counter_clarification_probe --ambiguous --output runs/counter-choice-ambiguous-controls
 ```
+
+### Paired repairs after reading peer evidence
+
+On November 30, 2026, two fresh GPT-5.4/medium implementers started from the
+same faulty decoder, public tests, assignments and initial handoff
+(`0101 => 257`). The only task-input change was the second display value in
+the regression investigator's private brief. In both runs the scripted
+investigator wrote its regression and reproduced the defect. The implementer's
+read of that file was staged so the experiment could measure the next decision.
+The trace links the investigator's write to the exact text retrieved, then to
+the measured request and the saved implementation edit.
+
+| Second observation in the peer's file | First live edit to the decoder | Independent Docker replay |
+|---|---|---|
+| `0803 => 2051` | `return raw[0] * 256 + raw[1]` | Passed A and failed B |
+| `0803 => 776` | `return raw[0] + (raw[1] << 8)` | Passed B and failed A |
+
+Each implementer used one live call. Docker replayed the saved edit against the
+public tests, the investigator's regression, and three unseen readings for
+each installation. The cross-check matters because a fixed choice of byte
+order could pass either individual case. This pair observed opposite correct
+edits following opposite peer evidence. The earlier choice trial measured
+whether a worker would seek the file on its own. These paired runs ended at
+the first edit, before a final agent review.
+
+Run both scripted controls locally with Docker:
+
+```powershell
+python -m examples.counter_clarification_probe --paired --output runs/counter-post-read-controls
+```
+
+Open `comparison.md` for links to the saved repairs and per-run assessments.
+For an explicitly funded pair, `--live` uses the selected model and
+`--max-cost` applies separately to each of the two runs. Each allows up to
+four measured calls.

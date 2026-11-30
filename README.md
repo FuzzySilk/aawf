@@ -485,7 +485,7 @@ still a model responsibility; no embedding-based deduplication is claimed.
 
 ### Validation status and limits
 
-On November 30, the full suite ran **696 tests**, with **677 passed and 19 optional
+On November 30, the full suite ran **697 tests**, with **678 passed and 19 optional
 skips**. The counter acceptance integration also passed separately in Docker.
 See the [validation index](docs/validation.md) for evidence and dated results.
 
@@ -506,7 +506,10 @@ its regression and reported the missing input. A [live implementer probe](docs/c
 found that one reading already distinguished the repairs. The worker edited the
 decoder without a follow-up, and the saved edit passed Docker replay. When
 [both repairs fit the first reading](docs/collaboration-reporting.md#live-choice-when-the-first-reading-fits-both-repairs),
-the implementer opened its peer's regression file. That trial stopped at the read. See
+the implementer opened its peer's regression file. In a
+[paired follow-up](docs/collaboration-reporting.md#paired-repairs-after-reading-peer-evidence),
+opposite readings in that file were followed by opposite code edits. Each
+edit passed its own installation's Docker checks and failed the other's. See
 [live-worker trials](docs/live-worker-recovery.md), [complementary evidence](docs/complementary-evidence.md)
 and [saved continuation](docs/transport-and-worker-continuation.md).
 
