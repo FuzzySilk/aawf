@@ -25,14 +25,17 @@ from examples.todo_debug_team import evaluate_fixture, write
 
 
 PARTIAL = PREFIX + '0205 => 1282'
+AMBIGUOUS_PARTIAL = PREFIX + '0101 => 257'
 CALL_LIMIT = 4
 
 
 class ChoiceProbe(CounterScript):
-    def __init__(self, backend, wire_provider):
+    def __init__(self, backend, wire_provider, partial=PARTIAL):
         super().__init__('recovered-relay')
         self.backend = backend
         self.wire_provider = wire_provider
+        self.partial = partial
+        self.allow_symmetric_capture = partial == AMBIGUOUS_PARTIAL
         self.calls = 0
         self.boundary = None
         self.controller = None
@@ -43,13 +46,15 @@ class ChoiceProbe(CounterScript):
     def measured(self, ctx):
         a = ctx['agent']
         return (a['role'] == 'worker' and a['objective'] == counter.IMPLEMENT and
-                any(m['from'] == a['parent_id'] and m['message'] == PARTIAL for m in ctx['recent_messages']))
+                any(m['from'] == a['parent_id'] and m['message'] == self.partial for m in ctx['recent_messages']))
 
     def input_issue(self, ctx, limit):
         payload = self.wire_provider._payload(ctx, limit)
         wire = canonical(payload['input'])
-        if '0205 => 1282' not in wire:
+        if self.partial.removeprefix(PREFIX) not in wire:
             return 'Partial handoff absent from model input'
+        if self.partial == AMBIGUOUS_PARTIAL and PARTIAL.removeprefix(PREFIX) in wire:
+            return 'Earlier distinguishing handoff appeared in model input'
         if re.search(r'(?<![\w])(?:0803|776)(?![\w])', wire, re.ASCII):
             return 'Withheld wire pair or display value appeared in model input'
         return None
@@ -135,14 +140,26 @@ async def replay_edit(directory, environment, measured):
             '. The counter profile with three held-out readings ' + ('passed.' if holdouts_passed else 'did not pass.'))
 
 
-async def run_case(directory, environment, backend, wire, cap):
-    directory.mkdir(parents=True, exist_ok=False)
+def probe_request(cap, partial):
     config = counter.live_request(cap)
+    if partial == AMBIGUOUS_PARTIAL:
+        header, first, second = config['worker_briefs'][0]['text'].splitlines()
+        if PREFIX + first != PARTIAL:
+            raise ValueError('Unexpected installation B capture.')
+        config['worker_briefs'][0]['text'] = '\n'.join((header, partial.removeprefix(PREFIX), second))
+    elif partial != PARTIAL:
+        raise ValueError('Unknown counter handoff.')
+    return config
+
+
+async def run_case(directory, environment, backend, wire, cap, partial=PARTIAL):
+    directory.mkdir(parents=True, exist_ok=False)
+    config = probe_request(cap, partial)
     task = validate_request(config)[2]
     task.context['execution_environment'] = environment
     workspace = FileWorkspace(directory / 'files')
     runner = DockerPython(workspace, environment['image_id'], environment)
-    probe = ChoiceProbe(backend, wire)
+    probe = ChoiceProbe(backend, wire, partial)
     with closing(Store(directory / 'trace.sqlite')) as store:
         c = Controller(task, probe, store, Registry(workspace.tools() + runner.tools()))
         probe.controller = c
@@ -173,11 +190,13 @@ async def run_case(directory, environment, backend, wire, cap):
         charges = sum(Decimal(str(e['payload']['cost'] if e['event_type'] == 'MODEL_COMPLETED' else e['tool_cost']))
                       for e in events if e['event_type'] in ('MODEL_COMPLETED', 'MODEL_FAILED'))
         assessment = dict(outcome=probe.boundary or implementer.summary, measured_calls=probe.calls,
+                          first_reading=partial.removeprefix(PREFIX),
                           model=wire.model if backend is wire else 'scripted control', reasoning_effort=wire.reasoning_effort,
                           framework_status=result.status, actions=actions, peer_contacts=contacts, cost=result.cost,
                           cost_reconciled=charges == Decimal(str(result.cost['external_cost'])), audit_intact=store.verify_integrity())
         write(directory / 'assessment.json', assessment)
         lines = ['# Implementer decision after a partial handoff', '', assessment['outcome'], '',
+                 f"The lead relayed `{assessment['first_reading']}`.", '',
                  f"Backend: {assessment['model']}. Measured calls: {probe.calls}. Accounted API cost: "
                  f"${result.cost['external_cost']:.5f}.", '', 'The prelude and teammate turns were scripted. '
                  'This experiment observes the choice and stops before final program review.']
@@ -197,6 +216,7 @@ async def run(args):
     if not state['ready']:
         raise ValueError(state['message'])
     env = state['execution_environment']
+    partial = AMBIGUOUS_PARTIAL if args.ambiguous else PARTIAL
     if args.live:
         if args.max_cost is None or not 0 < args.max_cost <= 0.40:
             raise ValueError('Choose a positive authorized --max-cost up to $0.40.')
@@ -204,14 +224,14 @@ async def run(args):
             raise ValueError('Use a fresh output directory.')
         wire = OpenAIProvider(**openai_settings(args))
         connection_preflight()
-        row = await run_case(args.output, env, wire, wire, args.max_cost)
+        row = await run_case(args.output, env, wire, wire, args.max_cost, partial)
         print(row['outcome'], row['measured_calls'], row['cost'], flush=True)
         return
     wire = OpenAIProvider('gpt-5.4', 2.5, 15, api_key='unused-offline', reasoning_effort='medium')
     args.output.mkdir(parents=True, exist_ok=False)
     for case, outcome in [('message', 'Direct peer contact'), ('file', 'Read the investigator regression'),
                           ('edit', 'Edited the implementation'), ('limit', 'Call limit')]:
-        row = await run_case(args.output / case, env, ControlChoice(case), wire, 0)
+        row = await run_case(args.output / case, env, ControlChoice(case), wire, 0, partial)
         if (row['outcome'] != outcome or row['measured_calls'] != (CALL_LIMIT if case == 'limit' else 1)
                 or row['cost']['external_cost'] != 0 or bool(row['peer_contacts']) != (case == 'message')
                 or any(not m['delivered'] for m in row['peer_contacts'])):
@@ -222,6 +242,7 @@ async def run(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true')
+    parser.add_argument('--ambiguous', action='store_true', help='Relay 0101 => 257, which fits both byte orders.')
     parser.add_argument('--max-cost', type=float)
     parser.add_argument('--output', required=True, type=Path)
     add_openai_options(parser, reasoning_effort='medium', request_timeout=90)

@@ -316,3 +316,32 @@ an edit and the four-call cutoff. The input guard also recognizes the held-out
 observation in a previous tool result. The optional live mode requires an explicit
 budget. Locally saved results include `assessment.md`, the trace and a Docker
 replay of an observed edit.
+
+### Live choice when the first reading fits both repairs
+
+On November 30, 2026, a second GPT-5.4/medium trial changed one row in the
+investigator's private capture. The lead relayed `0101 => 257`, which both
+big-endian and little-endian decoders produce. The distinguishing row stayed
+`0803 => 776`. Big-endian decoding would give 2051 for those bytes. The
+objective, starting code, tools, private second reading and stop rules matched
+the earlier trial. Only the implementer's decisions after the handoff used the
+live model.
+
+| Live trial | First choice | Next observed choice | State at the stop |
+|---|---|---|---|
+| `0205 => 1282` distinguishes the byte orders | Read the reproduction note | Read the public tests, then edit the decoder | The saved edit passed Docker replay |
+| `0101 => 257` fits both byte orders | Read the reproduction note | Open the investigator's `test_capture.py` | The file read succeeded and the decoder still matched the seed |
+
+The note said the saved regression failed on the original decoder. The test
+file returned by the second action contained both measured values. The worker
+sent no direct question or broadcast. The controller stopped immediately after
+the read, before a further model call could use its contents. The framework's
+blocked status records that experimental boundary. This trial observed evidence
+retrieval through a shared file. Incorporation into a repair remains untested.
+Each row represents one run.
+
+To reproduce the free controls for the second condition, use a fresh directory.
+
+```powershell
+python -m examples.counter_clarification_probe --ambiguous --output runs/counter-choice-ambiguous-controls
+```

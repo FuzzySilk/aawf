@@ -102,6 +102,30 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Withheld', decision.arguments['reason'])
         self.assertEqual(probe.calls, 0)
 
+    async def test_ambiguous_choice_changes_only_the_first_private_reading(self):
+        from examples.counter_clarification_probe import AMBIGUOUS_PARTIAL, PARTIAL, ChoiceProbe, probe_request
+        config = probe_request(0, AMBIGUOUS_PARTIAL)
+        baseline = probe_request(0, PARTIAL)
+        brief = config['worker_briefs'][0]['text']
+        self.assertEqual(brief.replace('0101 => 257', '0205 => 1282'), baseline['worker_briefs'][0]['text'])
+        self.assertEqual({**config, 'worker_briefs': baseline['worker_briefs']}, baseline)
+        rows = counter_relay.capture_rows(brief, allow_symmetric=True)
+        fits = lambda pair: [order for order in ('big', 'little')
+                             if int.from_bytes(bytes.fromhex(pair), order) == rows[pair]]
+        self.assertEqual(fits('0101'), ['big', 'little'])
+        self.assertEqual(fits('0803'), ['little'])
+        await self.check_inputs(counter_capture, config, counter_capture.seed_files(), ['0803 => 776'],
+                                withheld=['0205 => 1282'])
+        wire = OpenAIProvider('gpt-5.4', 2.5, 15, api_key='unused-offline')
+        probe = ChoiceProbe(None, wire, AMBIGUOUS_PARTIAL)
+        ctx = {'agent': {'role': 'worker', 'objective': counter_capture.IMPLEMENT, 'parent_id': 'lead'},
+               'recent_messages': [{'from': 'lead', 'message': AMBIGUOUS_PARTIAL}], 'tools': []}
+        self.assertTrue(probe.measured(ctx))
+        self.assertIsNone(probe.input_issue(ctx, 2048))
+        for exposed in ('0803 => 776', '0205 => 1282'):
+            ctx['last_result'] = exposed
+            self.assertIsNotNone(probe.input_issue(ctx, 2048))
+
     async def test_counter_live_profile_keeps_holdouts_out_of_provider_inputs(self):
         from aawf.acceptance_profiles import COUNTER_HOLDOUTS_V1
         config = counter_capture.live_request(1)

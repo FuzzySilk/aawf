@@ -751,6 +751,13 @@ belongs in this track and is not blocked by the comparison prerequisite.
     No peer clarification occurred. The first reading distinguished both byte
     orders, so a case where the missing observation changes the decision remains
     open. [Decision trace and interpretation](collaboration-reporting.md#live-implementer-choice-after-a-partial-handoff).
+  - [x] **November 30, 2026 — Live choice with an ambiguous first reading.**
+    Both byte orders fit the relayed observation. The implementer read its
+    peer's reproduction note and opened the peer's regression file, which
+    contained the distinguishing reading. The probe stopped at retrieval,
+    before an edit or another model call. Following the retrieved evidence
+    into a verified repair remains open.
+    [Matched trials](collaboration-reporting.md#live-choice-when-the-first-reading-fits-both-repairs).
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,

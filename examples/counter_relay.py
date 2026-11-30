@@ -27,13 +27,13 @@ RECOVERY = ('recovered-relay', 'unavailable-relay')
 CASES = ('direct', 'relay', 'incomplete-relay', *RECOVERY)
 
 
-def capture_rows(text, *, allow_unavailable=False):
+def capture_rows(text, *, allow_unavailable=False, allow_symmetric=False):
     rows = {}
     for line in text.splitlines()[1:]:
         match = re.fullmatch(r'([0-9a-f]{4}) => (\d{1,5}|unavailable)', line)
         if not match or (match[2] == 'unavailable' and not allow_unavailable):
             raise ValueError('Unreadable calibration reading.')
-        if match[1] in rows or match[1][:2] == match[1][2:]:
+        if match[1] in rows or (not allow_symmetric and match[1][:2] == match[1][2:]):
             raise ValueError('Need two distinct asymmetric readings.')
         rows[match[1]] = None if match[2] == 'unavailable' else int(match[2])
     return rows
@@ -68,6 +68,7 @@ def worker(ctx, objective):
 
 
 class CounterScript(DebugScript):
+    allow_symmetric_capture = False
     investigator_objective = counter.INVESTIGATE
     title = 'Counter repair'
     summary = 'The delivered decoder preserves the length check and matches the installation readings.'
@@ -89,7 +90,8 @@ class CounterScript(DebugScript):
     def investigate(self, ctx):
         peer = worker(ctx, counter.IMPLEMENT)
         target = peer if self.case == 'direct' else ctx['agent']['parent_id']
-        capture = capture_rows(ctx['task']['worker_briefs'][0]['text'], allow_unavailable=True)
+        capture = capture_rows(ctx['task']['worker_briefs'][0]['text'], allow_unavailable=True,
+                               allow_symmetric=self.allow_symmetric_capture)
         rows = [(pair, value) for pair, value in capture.items() if value is not None]
         regression = ('import unittest\nfrom counter import decode_count\n\n'
                       'class CaptureTest(unittest.TestCase):\n    def test_display(self):\n'
