@@ -64,6 +64,32 @@ FILES = {'log_reader.py': 'import json\n'
 
 @unittest.skipUnless(os.environ.get('AAWF_DOCKER_TESTS')=='1','Opt-in Docker integration')
 class DockerAcceptanceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_counter_gate_checks_the_settled_source_against_unseen_readings(self):
+        from contextlib import closing
+        from aawf.gui import validate_request
+        from examples.counter_capture import CAPTURES, SEED, candidate_sources, live_request
+        state = sandbox_status()
+        self.assertTrue(state['ready'], state['message'])
+        task = validate_request(live_request(0))[2]
+        task.context['execution_environment'] = state['execution_environment']
+        sources = candidate_sources()
+        table = {bytes.fromhex(pair): count for pair, count in CAPTURES['B']}
+        sources['Memorized B samples'] = SEED.replace('raw[0] * 257', f'{table!r}.get(raw, raw[0] * 257)')
+        with tempfile.TemporaryDirectory() as folder, closing(Store(Path(folder) / 'trace.sqlite')) as store:
+            workspace = FileWorkspace(Path(folder) / 'files')
+            c = Controller(task, IdleProvider(), store)
+            enable_program_workflow(c, workspace)
+            gate = c.program_delivery.program.host_acceptance
+            for label, code in sources.items():
+                with self.subTest(label=label):
+                    workspace.write('counter.py', code)
+                    passed = label == 'Low byte first'
+                    self.assertEqual(await gate.evaluate() is True, passed)
+                    record = gate.latest(gate.key())
+                    self.assertEqual(record['status'], 'passed' if passed else 'failed')
+                    if not passed:
+                        self.assertIn('AssertionError: counter reading mismatch', record['diagnostic'])
+
     async def test_real_completion_blocks_utf8_bug_and_accepts_fixed_source(self):
         state=sandbox_status()
         self.assertTrue(state['ready'],state['message'])

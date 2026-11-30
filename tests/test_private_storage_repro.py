@@ -62,6 +62,18 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(RuntimeError):
                 counter_capture.probe_passed({**result, **changes})
 
+    async def test_counter_live_profile_keeps_holdouts_out_of_provider_inputs(self):
+        from aawf.acceptance_profiles import COUNTER_HOLDOUTS_V1
+        config = counter_capture.live_request(1)
+        self.assertEqual(config['acceptance_profile'], 'counter_capture_v1')
+        self.assertEqual(COUNTER_HOLDOUTS_V1, (('1234', 13330), ('0080', 32768), ('9001', 400)))
+        self.assertEqual(config['budget']['max_external_cost'], 1)
+        await self.check_inputs(counter_capture, config, {'counter.py': counter_capture.SEED,
+                                'test_smoke.py': counter_capture.SMOKE},
+                                ['0205 => 1282', '0803 => 776'],
+                                withheld=['readings = ', 'counter reading mismatch',
+                                          *(repr(pair) for pair in COUNTER_HOLDOUTS_V1)])
+
     async def check_inputs(self, experiment, request, files, private_strings, verifier_has_copy=False, withheld=()):
         _, _, task, _ = validate_request(request)
         with tempfile.TemporaryDirectory() as directory:

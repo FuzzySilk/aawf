@@ -485,8 +485,8 @@ still a model responsibility; no embedding-based deduplication is claimed.
 
 ### Validation status and limits
 
-The latest full suite ran **643 tests: 627 passed, 16 optional skips**. This is the
-November 17 validation result, not a fresh run every time this document changes.
+On November 30, the full suite ran **692 tests**, with **673 passed and 19 optional
+skips**. The counter acceptance integration also passed separately in Docker.
 See the [validation index](docs/validation.md) for evidence and dated results.
 
 Small live trials have completed independent acceptance with two actual workers,
@@ -494,8 +494,11 @@ including a complete proposal plus a useful partial audit. A saved trial also
 completed with the same reviewer after a transport interruption. A controlled
 negative/partial-worker recovery passed with a live lead and reviewer, but its
 workers were scripted. These are distinct results, not broad reliability proof.
-The latest peer exchange showed shared-workspace discovery and confirmation; it
-did not establish that a delivered message caused an improvement. See
+The complementary-evidence trial showed shared-workspace discovery and confirmation.
+In a later [counter debugging trial](docs/collaboration-reporting.md#observed-live-counter-result),
+the investigator sent two private readings and their interpretation directly to
+the implementer. Its next decision produced the accepted fix. How this compares
+with relaying the same evidence through the lead remains open. See
 [live-worker trials](docs/live-worker-recovery.md), [complementary evidence](docs/complementary-evidence.md)
 and [saved continuation](docs/transport-and-worker-continuation.md).
 

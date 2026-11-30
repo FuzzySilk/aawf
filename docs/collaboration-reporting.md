@@ -183,5 +183,40 @@ capture and failed its unseen readings.
 The two task descriptions differ only in the investigator's brief. Initial
 provider-input checks cover the lead, implementer, investigator and verifier
 in both focused and full context. These controls measure whether the incident
-distinguishes two repairs. Measuring how freely acting workers obtain and use
-that evidence requires a live run.
+distinguishes two repairs.
+
+### Running a live counter team
+
+The live runner uses installation B. Its versioned host acceptance profile
+checks three separate instrument readings, the public baseline readings, and
+the length contract on the reviewed source in Docker. Only the investigator
+gets the initial calibration brief. All agents can choose how to communicate.
+To run one paid team, supply an explicit dollar cap and a fresh directory:
+
+```powershell
+python -m examples.counter_capture --live --model gpt-5.4 --reasoning-effort medium --max-cost 1.75 --max-live-calls 40 --output runs/counter-live-first
+```
+
+Open `decision-route.md` for message deliveries, reads of the regression file
+and the request associated with each implementation edit. The same report
+records the worker regression's behavior when replayed against each fixture.
+The ordinary run report records the independent review and the host verdict.
+
+### Observed live counter result
+
+On November 30, 2026, both workers, the lead and the verifier ran full GPT-5.4
+with medium reasoning. The implementer inspected the seed and public tests,
+asked the investigator for the readings, and waited. The investigator sent the
+two pairs and explained the little-endian interpretation. Its test file
+already existed, but the implementer had never read it. The very next model
+request after delivery produced the retained edit. The implementer then
+exercised both values in its own sandbox check. The lead received the worker
+handoffs later.
+
+Both worker files survived integration byte for byte. The verifier tested
+reversed byte pairs as an additional check. The host accepted the same snapshot
+against three unseen readings. The investigator's regression failed on the
+original decoder and on the high-byte-first repair, and passed on the low-byte-first
+repair. This documents one transfer of a useful finding in a programming team.
+The effect on cost, time, or success relative to routing the finding through the
+lead remains unmeasured.

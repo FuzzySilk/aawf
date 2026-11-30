@@ -698,7 +698,7 @@ from at least two workers on the current execution path, and an actual peer
 exchange incorporated into a result. Implementing/validating peer exchange itself
 belongs in this track and is not blocked by the comparison prerequisite.
 
-- [ ] **S1 — Useful peer collaboration:** record a finding sent directly from one
+- [x] **S1 — Useful peer collaboration:** record a finding sent directly from one
   solver to another and trace its incorporation into saved work, a changed approach
   or a diagnostic test. Do not count greetings, message volume or self-reported
   usefulness alone as success. Preserve disagreement and evidence references.
@@ -717,17 +717,22 @@ belongs in this track and is not blocked by the comparison prerequisite.
     integration unchanged. Independent verification and host acceptance passed.
     Both regressions failed on the seed and passed on the reference in Docker
     replay. The workers exchanged zero direct messages. This exercises separate
-    contributions integrated by the lead. S1 stays open for evidence of a peer
-    finding incorporated into a debugging decision.
+    contributions integrated by the lead. A peer finding incorporated into a
+    debugging decision was still pending at that point.
   - [x] **November 30, 2026 — Ambiguous counter repair, free controls.** Two
     installations share the same seed, public tests and wire samples. Changing
     the observed display readings reverses which byte-order repair passes.
     Three unseen readings per installation catch a patch that memorizes the
     investigator's examples. Both initial provider context formats deliver the
     capture only to the investigator. [Control and results](collaboration-reporting.md#ambiguous-counter-repair).
-  - [ ] Run a live team on one counter installation with the unseen readings
-    bound to final host acceptance. Trace the implementer's first repair
-    against delivered messages, regression-file reads and lead handoffs.
+  - [x] **November 30, 2026 — Live counter debugging.** The implementer asked
+    its peer for the calibration data. The investigator replied with both sample
+    pairs and their little-endian interpretation. The next implementer decision
+    made the first and only code edit, before any recorded regression-file read
+    by that worker or handoff to the lead. The exact edit reached the delivered
+    program. Independent review and the three unseen host readings passed.
+    This meets S1's observable transfer criterion in a team with assigned roles.
+    Relative benefit and same-problem exploration remain separate experiments.
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,

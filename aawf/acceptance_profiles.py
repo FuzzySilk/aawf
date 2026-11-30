@@ -170,7 +170,22 @@ with tempfile.TemporaryDirectory() as directory:
         assert rows[1:] == [[record[key] for label, key in columns] for record in records], "Customer column values or row order differ"
 '''
 
+COUNTER_HOLDOUTS_V1 = (('1234', 13330), ('0080', 32768), ('9001', 400))
+COUNTER_CHECKS_V1 = 'readings = ' + repr(COUNTER_HOLDOUTS_V1) + '''
+from counter import decode_count
+for pair, count in readings + (('0000', 0), ('0101', 257), ('ffff', 65535)):
+    assert decode_count(bytes.fromhex(pair)) == count, "counter reading mismatch"
+for raw in (b'', b'x', b'xyz'):
+    try:
+        decode_count(raw)
+    except ValueError:
+        continue
+    raise AssertionError("wrong length must raise ValueError")
+'''
+
 PROFILES = {
+    "counter_capture_v1": {"label": "Installed counter", "code": COUNTER_CHECKS_V1,
+        "description": "Checks the installed counter against independent readings and the public input contract."},
     "customer_csv_v1": {"label": "Customer CSV interface", "code": CUSTOMER_CSV_CHECKS,
         "description": "Checks the customer's exact header, field mapping and data rows, including an empty batch."},
     "task_import_delivery_v1": {"label": "Task import delivery", "code": IMPORT_DELIVERY_CHECKS,

@@ -75,10 +75,11 @@ async def controls(environment):
         print(f"{name}: public test passed, host {'accepted' if host['success'] else 'rejected'}", flush=True)
 
 
-def route_events(events, agents):
+def route_events(events, agents, *, investigator=INVESTIGATE, implementer=IMPLEMENT,
+                 test_path="test_conflict.py", implementation_path="task_import.py"):
     """Explicit deliveries, successful reads and actual edits in host event order."""
-    roles = {a["id"]: ("investigator" if a["objective"] == INVESTIGATE else
-                       "implementer" if a["objective"] == IMPLEMENT else a["role"]) for a in agents}
+    roles = {a["id"]: ("investigator" if a["objective"] == investigator else
+                       "implementer" if a["objective"] == implementer else a["role"]) for a in agents}
     timeline, sent, reads, turns, test_versions = [], {}, {}, {}, {}
     for seq, event in enumerate(events, 1):
         actor = roles.get(event["agent_id"])
@@ -102,14 +103,14 @@ def route_events(events, agents):
         elif kind == "TOOL_COMPLETED":
             path = reads.pop(actor, None)
             result = p["result"]
-            if p["tool"] == "read_file" and path == "test_conflict.py" and isinstance(result, str):
+            if p["tool"] == "read_file" and path == test_path and isinstance(result, str):
                 digest = hashlib.sha256(result.encode()).hexdigest()
                 timeline.append(dict(seq=seq, kind="test_read", actor=actor, matching_investigator_write=test_versions.get(digest)))
             elif p["tool"] in ("edit_file", "write_file") and result.get("changed"):
-                if result["path"] == "test_conflict.py" and actor == "investigator":
+                if result["path"] == test_path and actor == "investigator":
                     test_versions[result["sha256"]] = seq
                     timeline.append(dict(seq=seq, kind="test_write", actor=actor))
-                if result["path"] == "task_import.py":
+                if result["path"] == implementation_path:
                     timeline.append(dict(seq=seq, kind="implementation_write", actor=actor,
                                          request=turns.get(actor), sha256=result["sha256"]))
         elif kind == "ARTIFACTS_READ" and p.get("artifact_ids"):
