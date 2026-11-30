@@ -14,7 +14,7 @@ from aawf.sandbox import DockerPython, enable_program_workflow
 from aawf.store import Store, canonical
 from aawf.tools import FileWorkspace, Registry
 from examples import private_storage_repro as trial
-from examples import customer_csv_team, duplicate_import
+from examples import counter_capture, customer_csv_team, duplicate_import
 from examples import todo_debug_team as base
 from tests.test_runtime import IdleProvider
 
@@ -36,7 +36,33 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
         await self.check_inputs(trial, trial.request(1), {"task_csv.py": trial.SEED, "test_smoke.py": trial.SMOKE},
                                 [label for label, _ in trial.CUSTOMER_CSV_COLUMNS], verifier_has_copy=True)
 
-    async def check_inputs(self, experiment, request, files, private_strings, verifier_has_copy=False):
+    async def test_counter_capture_is_the_only_changed_input_and_only_reaches_investigator(self):
+        configs = []
+        files = {'counter.py': counter_capture.SEED, 'test_smoke.py': counter_capture.SMOKE}
+        capture_pairs = []
+        for installation, capture in counter_capture.CAPTURES.items():
+            config = counter_capture.request(installation)
+            pairs = {pair for pair, _ in capture}
+            unseen = {pair for pair, _ in counter_capture.HOLDOUTS[installation]}
+            self.assertEqual((len(pairs), len(unseen)), (2, 3))
+            self.assertTrue(pairs.isdisjoint(unseen))
+            capture_pairs.append(pairs)
+            await self.check_inputs(counter_capture, config, files, [f'{pair} => {value}' for pair, value in capture],
+                                    withheld=[f'{pair} => {value}' for pair, value in counter_capture.HOLDOUTS[installation]])
+            config.pop('worker_briefs')
+            configs.append(config)
+        self.assertEqual(configs[0], configs[1])
+        self.assertEqual(capture_pairs[0], capture_pairs[1])
+
+    def test_counter_probe_counts_only_the_intended_assertion(self):
+        result = dict(success=False, exit_code=1, stopped_reason=None, stdout='', stderr='AssertionError: counter reading mismatch')
+        self.assertFalse(counter_capture.probe_passed(result))
+        for changes in ({'stopped_reason': 'timeout'}, {'stderr': 'ValueError: bad input'},
+                        {'success': True, 'exit_code': 0, 'stderr': ''}):
+            with self.assertRaises(RuntimeError):
+                counter_capture.probe_passed({**result, **changes})
+
+    async def check_inputs(self, experiment, request, files, private_strings, verifier_has_copy=False, withheld=()):
         _, _, task, _ = validate_request(request)
         with tempfile.TemporaryDirectory() as directory:
             workspace = FileWorkspace(Path(directory) / "files")
@@ -48,7 +74,8 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
             try:
                 seed_project(c, workspace, files)
                 enable_program_workflow(c, workspace)
-                experiment.enable(c)
+                if hasattr(experiment, 'enable'):
+                    experiment.enable(c)
                 c.started = time.monotonic()
                 lead = c._new_agent(task.objective, role="lead")
                 c.root_id = lead.id
@@ -62,6 +89,8 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
                         wire = canonical(OpenAIProvider._input(ctx))
                         for marker in private_strings:
                             self.assertEqual(marker in wire, agent == investigator or (verifier_has_copy and agent == verifier))
+                        for marker in withheld:
+                            self.assertNotIn(marker, wire)
                         if agent != investigator:
                             self.assertNotIn("checks refusal leaves external repairs", wire)
                 for marker in private_strings:

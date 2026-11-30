@@ -156,3 +156,32 @@ both ran the three-test integrated suite. Both worker files reached the accepted
 program byte for byte. All worker handoffs went to the lead. The trace records
 no direct worker-to-worker message. This fixture allowed the implementer to
 discover the repair through source inspection alone.
+
+## Ambiguous counter repair
+
+Two simulated installations use the same two-byte counter API. The seed decodes
+identical bytes correctly and misreads asymmetric byte pairs. The public tests
+cover identical bytes and invalid lengths. Both possible byte orders satisfy
+those tests. The investigator receives two wire samples paired with independent
+display readings. For example, the bytes `02 05` accompany a reading of 517
+in installation A and 1282 in installation B. The investigator must infer what
+these observations say about the defect. No byte order is named in the brief.
+
+Run the free Docker control from the repository root with a fresh output directory.
+
+```powershell
+python -m examples.counter_capture --output runs/counter-capture-first
+```
+
+The command saves `comparison.md` and `results.json`. The original decoder
+passed both public tests and failed both captures. The high-byte-first repair
+passed A's capture and all three unseen readings. The low-byte-first repair
+passed B's capture and all three unseen readings. Each failed the other
+installation's checks. A patch that returned memorized A readings passed A's
+capture and failed its unseen readings.
+
+The two task descriptions differ only in the investigator's brief. Initial
+provider-input checks cover the lead, implementer, investigator and verifier
+in both focused and full context. These controls measure whether the incident
+distinguishes two repairs. Measuring how freely acting workers obtain and use
+that evidence requires a live run.

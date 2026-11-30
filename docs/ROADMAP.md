@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated November 25, 2026. This consolidates the open work in the detailed TODO,
+Updated November 30, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -719,6 +719,15 @@ belongs in this track and is not blocked by the comparison prerequisite.
     replay. The workers exchanged zero direct messages. This exercises separate
     contributions integrated by the lead. S1 stays open for evidence of a peer
     finding incorporated into a debugging decision.
+  - [x] **November 30, 2026 — Ambiguous counter repair, free controls.** Two
+    installations share the same seed, public tests and wire samples. Changing
+    the observed display readings reverses which byte-order repair passes.
+    Three unseen readings per installation catch a patch that memorizes the
+    investigator's examples. Both initial provider context formats deliver the
+    capture only to the investigator. [Control and results](collaboration-reporting.md#ambiguous-counter-repair).
+  - [ ] Run a live team on one counter installation with the unseen readings
+    bound to final host acceptance. Trace the implementer's first repair
+    against delivered messages, regression-file reads and lead handoffs.
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,
