@@ -739,6 +739,12 @@ belongs in this track and is not blocked by the comparison prerequisite.
     files and passed review and host acceptance. Dropping a reading blocked
     the scripted implementer before an edit. Live relay fidelity and recovery
     remain open. [Experiment and results](collaboration-reporting.md#direct-and-lead-relayed-counter-controls).
+  - [x] **November 30, 2026 — Bounded recovery of missing counter evidence.**
+    One direct clarification let the original workers finish the same accepted
+    repair after an incomplete lead handoff. When the investigator's source
+    lacked the value, the team kept its regression and named the precise
+    missing input before review. Both scripted controls used Docker.
+    [Evidence and limits](collaboration-reporting.md#one-follow-up-for-missing-evidence).
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,

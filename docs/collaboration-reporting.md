@@ -256,3 +256,26 @@ With a deliberately shortened reply, the implementer reported the missing
 reading. The run kept the original decoder and received no approval.
 This reproduces loss detection under a scripted policy. Whether a live lead
 summarizes faithfully or a live worker asks for a missing reading is still open.
+
+### One follow-up for missing evidence
+
+The same free command now runs two recovery cases. In both, the implementer
+receives exactly the same partial handoff from the lead, `0205 => 1282`.
+It contacts the original investigator directly, names the sample it already
+has and asks for the other wire pair and its observed display. It gets one
+attempt. The investigator has already saved a regression and reproduced the
+failure on the seed. The assessment records the tested file's SHA-256 digest,
+the publication of the reproduction and the subsequent exchange.
+
+| Investigator's source | Direct reply | Outcome |
+|---|---|---|
+| Both display readings recorded | `0803 => 776` | The implementer combined both readings. Independent review and host acceptance passed on files identical to the complete-handoff baseline. |
+| Second wire pair recorded without its display value | `0803 => unavailable` | The implementer stopped before editing. The lead recorded the exact display reading needed to proceed. The regression for the known reading remained available in the workspace. |
+
+Each recovery used two additional messages, one question and one answer.
+The initial prototype had the workers wait on each other while the lead still
+had a question to forward. The controller rejected that circular wait. In the
+tested sequence the investigator runs its reproduction before taking the
+initial question and publishes the result before waiting for clarification.
+Both cases retain the same two workers throughout. The one-follow-up allowance
+belongs to this scripted experiment. Live recovery behavior remains open.

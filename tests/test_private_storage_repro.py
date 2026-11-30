@@ -73,6 +73,18 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 counter_relay.readings(counter_relay.PREFIX + body)
 
+    def test_counter_followup_combines_two_observations_once(self):
+        for first, second, order in [('0205 => 1282', '0803 => 776', 'little'),
+                                      ('0803 => 2051', '0205 => 517', 'big')]:
+            self.assertEqual(counter_relay.followup_order(counter_relay.PREFIX + first,
+                                                         counter_relay.SUPPLEMENT + second), order)
+        partial = counter_relay.PREFIX + '0205 => 1282'
+        for extra in ('', '0205 => 1282', '0803 => 2051', '0803 => 776\n1234 => 13330', 'broken row'):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                counter_relay.followup_order(partial, counter_relay.SUPPLEMENT + extra)
+        with self.assertRaisesRegex(ValueError, 'decimal display for wire bytes 0803'):
+            counter_relay.followup_order(partial, counter_relay.SUPPLEMENT + '0803 => unavailable')
+
     async def test_counter_live_profile_keeps_holdouts_out_of_provider_inputs(self):
         from aawf.acceptance_profiles import COUNTER_HOLDOUTS_V1
         config = counter_capture.live_request(1)

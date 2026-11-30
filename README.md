@@ -485,7 +485,7 @@ still a model responsibility; no embedding-based deduplication is claimed.
 
 ### Validation status and limits
 
-On November 30, the full suite ran **693 tests**, with **674 passed and 19 optional
+On November 30, the full suite ran **694 tests**, with **675 passed and 19 optional
 skips**. The counter acceptance integration also passed separately in Docker.
 See the [validation index](docs/validation.md) for evidence and dated results.
 
@@ -500,7 +500,9 @@ the investigator sent two private readings and their interpretation directly to
 the implementer. Its next decision produced the accepted fix. In a
 [free matched control](docs/collaboration-reporting.md#direct-and-lead-relayed-counter-controls),
 relaying the request and reply through the lead added two forwarding turns and
-produced the same accepted files. The live-model relay comparison remains open. See
+produced the same accepted files. A [scripted follow-up](docs/collaboration-reporting.md#one-follow-up-for-missing-evidence)
+recovered a dropped reading. When the source lacked that reading, the team kept
+its regression and reported the missing input. Live relay and recovery comparisons remain open. See
 [live-worker trials](docs/live-worker-recovery.md), [complementary evidence](docs/complementary-evidence.md)
 and [saved continuation](docs/transport-and-worker-continuation.md).
 
