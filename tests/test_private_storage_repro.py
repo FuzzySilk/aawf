@@ -85,6 +85,23 @@ class PrivateStorageTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, 'decimal display for wire bytes 0803'):
             counter_relay.followup_order(partial, counter_relay.SUPPLEMENT + '0803 => unavailable')
 
+    async def test_choice_probe_withholds_exposed_input_before_calling_backend(self):
+        from examples.counter_clarification_probe import ChoiceProbe, PARTIAL
+        wire = OpenAIProvider('gpt-5.4', 2.5, 15, api_key='unused-offline', reasoning_effort='medium')
+        probe = ChoiceProbe(None, wire)
+        message = {'from': 'lead', 'message': PARTIAL}
+        ctx = {'agent': {'role': 'worker', 'objective': counter_capture.IMPLEMENT, 'parent_id': 'lead'},
+               'messages': [message], 'recent_messages': [message], 'tools': []}
+        self.assertTrue(probe.measured(ctx))
+        self.assertIsNone(probe.input_issue(ctx, 2048))
+        ctx['recent_history'] = [{'action': 'call_tool', 'arguments': {'name': 'read_file',
+                                  'arguments': {'path': 'counter.py'}}, 'result': '0803 => 776'}]
+        self.assertEqual(probe.estimate(ctx, 2048).cost, 0)
+        decision = await probe.next(ctx, 2048)
+        self.assertEqual(decision.action, 'report_blocker')
+        self.assertIn('Withheld', decision.arguments['reason'])
+        self.assertEqual(probe.calls, 0)
+
     async def test_counter_live_profile_keeps_holdouts_out_of_provider_inputs(self):
         from aawf.acceptance_profiles import COUNTER_HOLDOUTS_V1
         config = counter_capture.live_request(1)

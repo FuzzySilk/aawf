@@ -279,3 +279,40 @@ tested sequence the investigator runs its reproduction before taking the
 initial question and publishes the result before waiting for clarification.
 Both cases retain the same two workers throughout. The one-follow-up allowance
 belongs to this scripted experiment. Live recovery behavior remains open.
+
+### Live implementer choice after a partial handoff
+
+On November 30, 2026, a focused trial switched just the implementer to GPT-5.4
+with medium reasoning after the lead relayed `0205 => 1282`. The earlier request
+for both readings, the investigator's reproduction, and the lead's partial reply
+were scripted. The measured worker still had its ordinary tools and its choice
+of whom to contact. The runner checked the outgoing model input for the withheld
+pair and display value before each call. The experiment ended at the first peer
+contact, successful regression-file read, implementation edit, or four-call limit.
+
+The implementer used three calls. It read the investigator's published note,
+which said the regression failed on the seed. It then read the public smoke tests
+and edited the decoder to return `raw[0] | (raw[1] << 8)`. The trace contains
+no direct question or broadcast from the measured worker, and it did not read
+the investigator's regression. A subsequent offline Docker replay of the exact
+edit passed all three tests and the counter profile's three held-out readings.
+The framework recorded the planned stop at the edit as blocked. No final review
+was performed in this probe.
+
+The first reading already distinguished the two proposed repairs. Hex bytes
+`02 05` give decimal 517 in big-endian order and 1282 in little-endian order.
+This makes the observed edit consistent with the evidence available to the
+worker. The measurement cannot establish how the worker would act if both
+repairs still fit the first reading.
+
+Run the free controls in a fresh directory:
+
+```powershell
+python -m examples.counter_clarification_probe --output runs/counter-choice-controls
+```
+
+The controls distinguish direct contact, a read of the investigator's regression,
+an edit and the four-call cutoff. The input guard also recognizes the held-out
+observation in a previous tool result. The optional live mode requires an explicit
+budget. Locally saved results include `assessment.md`, the trace and a Docker
+replay of an observed edit.

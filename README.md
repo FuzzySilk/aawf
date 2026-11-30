@@ -485,7 +485,7 @@ still a model responsibility; no embedding-based deduplication is claimed.
 
 ### Validation status and limits
 
-On November 30, the full suite ran **694 tests**, with **675 passed and 19 optional
+On November 30, the full suite ran **695 tests**, with **676 passed and 19 optional
 skips**. The counter acceptance integration also passed separately in Docker.
 See the [validation index](docs/validation.md) for evidence and dated results.
 
@@ -502,7 +502,9 @@ the implementer. Its next decision produced the accepted fix. In a
 relaying the request and reply through the lead added two forwarding turns and
 produced the same accepted files. A [scripted follow-up](docs/collaboration-reporting.md#one-follow-up-for-missing-evidence)
 recovered a dropped reading. When the source lacked that reading, the team kept
-its regression and reported the missing input. Live relay and recovery comparisons remain open. See
+its regression and reported the missing input. A [live implementer probe](docs/collaboration-reporting.md#live-implementer-choice-after-a-partial-handoff)
+found that one reading already distinguished the repairs. The worker edited the
+decoder without a follow-up, and the saved edit passed Docker replay. See
 [live-worker trials](docs/live-worker-recovery.md), [complementary evidence](docs/complementary-evidence.md)
 and [saved continuation](docs/transport-and-worker-continuation.md).
 

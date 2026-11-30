@@ -745,6 +745,12 @@ belongs in this track and is not blocked by the comparison prerequisite.
     lacked the value, the team kept its regression and named the precise
     missing input before review. Both scripted controls used Docker.
     [Evidence and limits](collaboration-reporting.md#one-follow-up-for-missing-evidence).
+  - [x] **November 30, 2026 — Live implementer decision after a partial handoff.**
+    GPT-5.4 inspected the reproduction note and public tests, then used the single
+    relayed reading to make a correct edit. A separate Docker replay passed.
+    No peer clarification occurred. The first reading distinguished both byte
+    orders, so a case where the missing observation changes the decision remains
+    open. [Decision trace and interpretation](collaboration-reporting.md#live-implementer-choice-after-a-partial-handoff).
 - [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,

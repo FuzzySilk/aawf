@@ -109,15 +109,18 @@ class CounterScript(DebugScript):
             # still active and its checked regression is durable if the exchange stops.
             ctx = yield self.decision('publish_artifact', type='test_result', title='Calibration reproduction',
                                       content='The saved regression failed on the original decoder.')
-            question = yield from self.receive(ctx, peer, peer, FOLLOWUP)
-            known = question.removeprefix(FOLLOWUP)
-            if known not in capture or len(capture) != 2:
-                yield self.decision('report_blocker', reason='Cannot identify the requested observation.')
-                return
-            pair = next(pair for pair in capture if pair != known)
-            value = capture[pair] if capture[pair] is not None else 'unavailable'
-            yield self.send(peer, SUPPLEMENT + f'{pair} => {value}')
+            yield from self.clarify(ctx, peer, capture)
         yield from self.handoff('Saved a distinguishing regression and reported the readings.')
+
+    def clarify(self, ctx, peer, capture):
+        question = yield from self.receive(ctx, peer, peer, FOLLOWUP)
+        known = question.removeprefix(FOLLOWUP)
+        if known not in capture or len(capture) != 2:
+            yield self.decision('report_blocker', reason='Cannot identify the requested observation.')
+            return
+        pair = next(pair for pair in capture if pair != known)
+        value = capture[pair] if capture[pair] is not None else 'unavailable'
+        yield self.send(peer, SUPPLEMENT + f'{pair} => {value}')
 
     def implement(self, ctx):
         peer = worker(ctx, counter.INVESTIGATE)
