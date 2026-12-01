@@ -451,8 +451,9 @@ the broader modularization commitment remains in section 6.
   assessment for each part. Offline regressions reject missing/failed/unverified
   parts despite overall question approval, and preserve legacy runs and continuation.
   [Usage and limits](research-evidence.md#required-question-details).
-- [ ] Validate explicit question details with a live model and independent acceptance;
+- [x] Validate explicit question details with a live model and independent acceptance;
   measure missed qualifications separately from citation support and report validity.
+  - 2026-12-01: Two focused GPT-5.4/medium publications passed independent host checks for report shape, the observed outcome, the exception and exact source lines. A corrected shipment run with task-specific instructions also completed live independent review and passed independent acceptance. The initial two full trials paused: a fixture newline error made their line keys invalid. The runner now checks extracted line numbering before calls. These are frozen passage tasks; the SQLite result is unchanged.
 - [x] **October 28, 2026 — Required-details trial assessed:** both reviewers assessed
   all six parts and rejected WAL omissions, but incorrectly passed the frequent-write
   limitation. The run paused incomplete; successful end-to-end acceptance above
