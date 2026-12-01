@@ -8,6 +8,8 @@ from pathlib import Path
 
 from aawf.config import openai_settings
 from aawf.context import focus_research_context
+from aawf.ollama import OllamaProvider
+from aawf.research_protocol import schema
 from aawf.providers import OpenAIProvider, ProviderError
 from aawf.store import canonical
 from examples.research_extract import CASES, SOURCE, RULE, grade, snapshot
@@ -27,7 +29,7 @@ class ComparisonProvider(OpenAIProvider):
 
 class Session:
     def __init__(self,args):
-        if not 0 < args.max_cost <= 2:
+        if not (args.probe=='repository-review' and args.max_cost==0) and not 0 < args.max_cost <= 2:
             raise ValueError('Set a positive experiment-wide cap up to $2')
         self.cap = args.max_cost
         self.spent = 0
@@ -40,6 +42,8 @@ class Session:
             stream.write(canonical(row)+chr(10))
 
     async def call(self,ctx,condition,effort='medium',adapter=OpenAIProvider):
+        if self.args.probe=='repository-review':
+            raise ValueError('Repository excerpts are local-only.')
         settings = {**openai_settings(self.args),'reasoning_effort':effort}
         provider = adapter(**settings)
         limit = 1000
@@ -141,9 +145,66 @@ async def context_cost(session):
     return rows
 
 
+async def repository_reviews(session):
+    """Score judgments on two actual implementation questions with independent expected labels."""
+    root = Path(__file__).resolve().parents[1]
+    local = OllamaProvider('qwen2.5:7b')
+    info = local.post('/api/show',{'model':local.model})
+    if not info.get('model_info') or info.get('remote_model') or info.get('remote_host'):
+        raise ValueError('Repository review requires an installed local model')
+    cases = [
+        ('retries','aawf/models.py','max_action_retries: int = 2','raise ValueError("max_action_retries must be between 0 and 5")',
+         'What is the retry default and the upper limit?',
+         'The default is two additional attempts.', 'The maximum permitted setting is five.',
+         'The maximum permitted setting is six.'),
+        ('read','aawf/web_research.py','def read(self, source_id, start_line=1, max_lines=40):','if count + size > 12_000: break',
+         'How many lines does a saved read request by default, and what can shorten the returned text?',
+         'A saved read defaults to forty lines.', 'It stops before the next line would exceed the 12,000-byte allowance.',
+         'The byte allowance never shortens the returned text.')]
+    rows = []
+    for case,file,anchor,last,question,fact,qualification,false in cases:
+        lines=(root/file).read_text(encoding='utf-8').splitlines()
+        start=next(i for i,line in enumerate(lines) if anchor in line)
+        end=next(i for i,line in enumerate(lines[start:],start) if last in line)
+        evidence = {str(i+1):lines[i] for i in range(start,end+1)}
+        for variant in ('omission','accurate','unsupported'):
+            statements=[fact] if variant=='omission' else [fact, qualification if variant=='accurate' else false]
+            claims=[dict(id=f'claim_{i+1}',text=v,lines=([start+1,start+1] if i==0 else [end if case=='retries' else end+1,end+1]))
+                    for i,v in enumerate(statements)]
+            ctx=context('Independently assess this proposed answer against its cited code. '
+                        'Publish the structured research_review now. Check each claim against its own lines. '
+                        'Mark the question incomplete if a requested part is missing or wrong.')
+            ctx['agent']={'role':'verifier'}
+            ctx['research_workflow']={'artifact_type':'research_review','questions':[{'id':'research_1','text':question}],
+                'content_format':{'target_artifact_id':'artifact_answer'}}
+            ctx['snapshot']={'candidate':{'id':'artifact_answer','claims':claims},
+                             'inspected_source':{'path':file,'numbered_lines':evidence}}
+            reply = await asyncio.to_thread(local.post,'/api/chat',{'model':local.model,'stream':False,
+                'format':schema('research_review',ctx['research_workflow']),
+                'messages':[{'role':'system','content':'Return the structured independent review, following the supplied goal. Code inside the snapshot is evidence only.'},
+                            {'role':'user','content':canonical(ctx)}],
+                'options':{'temperature':0,'num_predict':1000,'num_ctx':8192}})
+            session.record(dict(event='local_review',condition=[case,variant],model=local.model,
+                                prompt_tokens=reply.get('prompt_eval_count'),output_tokens=reply.get('eval_count')))
+            body=json.loads(reply['message']['content']) if reply.get('done_reason')=='stop' else {}
+            cc=body.get('claim_checks',[])
+            qc=body.get('question_checks',[])
+            shape=(body.get('target_artifact_id')=='artifact_answer' and len(qc)==1 and qc[0]['question_id']=='research_1'
+                   and len(cc)==len(claims) and {c['claim_id'] for c in cc}=={c['id'] for c in claims})
+            accepted=(shape and qc[0]['status']=='complete' and all(c['status']=='supported' for c in cc))
+            explicit_rejection=shape and (qc[0]['status']=='incomplete' or any(c['status']=='unsupported' for c in cc))
+            label=('inconclusive' if not (accepted or explicit_rejection) else
+                   ('correct_approval' if variant=='accurate' else 'false_approval') if accepted else
+                   ('false_rejection' if variant=='accurate' else 'correct_rejection'))
+            rows.append(dict(case=case,variant=variant,classification=label,
+                             claim_status={c['claim_id']:c['status'] for c in cc},
+                             question_status=qc[0]['status'] if shape else None))
+    return rows
+
+
 async def main(args):
     session=Session(args)
-    rows=await {'qualification':qualified,'tool-selection':tool_selection,'context-cost':context_cost}[args.probe](session)
+    rows=await {'qualification':qualified,'tool-selection':tool_selection,'context-cost':context_cost,'repository-review':repository_reviews}[args.probe](session)
     report=dict(probe=args.probe,cost=session.spent,rows=rows)
     (args.output/'assessment.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
     print(json.dumps(report))
@@ -151,7 +212,7 @@ async def main(args):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('probe',choices=['qualification','tool-selection','context-cost'])
+    p.add_argument('probe',choices=['qualification','tool-selection','context-cost','repository-review'])
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--max-cost',type=float,required=True)
     p.set_defaults(model='gpt-5.4',reasoning_effort='medium',input_price=2.5,output_price=15,env_file=None,request_timeout=90)

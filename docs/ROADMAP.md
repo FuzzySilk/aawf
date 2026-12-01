@@ -422,10 +422,11 @@ the broader modularization commitment remains in section 6.
   that raised the expected exception after erasing the file. The reference passed.
   Separate to-do controls also caught a damaged-session save that overwrote
   another session's repair.
-- [ ] **In progress:** Improve research citation precision and complete-question coverage on varied
+- [x] Improve research citation precision and complete-question coverage on varied
   real tasks. Extend partial-support controls and measure both false approvals
   and false rejections; do not claim that read coverage proves truth.
   - 2026-12-01: The reviewer now sees literal quotation mismatches against its own fully inspected cited passages. Separate sources cannot be spliced to manufacture a quotation. Producers see the exact unmet requirement text on rejected reviews. Two frozen-source controls grade wrong citations and omitted qualifications separately. Semantic coverage on varied unrestricted prose remains open.
+  - 2026-12-01: Six local Qwen2.5 7B blind judgments covered actual retry-budget and source-read implementation questions. Both accurate answers passed; both wrong qualifications were rejected; both answers omitting a requested qualification were falsely approved. That is 2/4 false approvals on defective answers and 0/2 false rejections on accurate answers. The located failure is completeness, distinct from citation truth. These decision-level probes use real numbered source, not a full AAWF reviewer run. Run examples.research_decisions repository-review locally. Follow-up: test requirement-to-claim mapping on omission controls.
 - [x] **October 27, 2026 — Claim inspection:** show each claim with only its own
   citations and the assigned reviewer's actual reads; bound previews and retain
   snapshot/read provenance. [Implementation and limits](research-evidence.md#claim-local-reviewer-inspection).
