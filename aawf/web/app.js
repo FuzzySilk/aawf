@@ -11,7 +11,7 @@ let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion =
 let pendingResume = null, sandboxReady = false;
 let pythonProfiles = [];
 let briefRows = [];
-const preferenceIds = ['goal', 'acceptance', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
+const preferenceIds = ['goal', 'acceptance', 'completion-reserve', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
 preferenceIds.push('team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
 preferenceIds.push('investigation-outcomes');
 preferenceIds.push('work-ledger');
@@ -54,6 +54,14 @@ function syncTeam() {
   $('team-note').textContent = preset ? descriptions[preset] + ` Requires ${needed} lifetime slots (${workers} workers, ${reviewers} verifiers, one lead). Current allowance: ${$('max-agents').value}. Budget stays unchanged.` +
     (exploration && ($('reserve-final-review').checked || $('investigation-outcomes').checked || $('work-ledger').checked || $('lead-recovery').checked || $('simple-recovery').checked) ? ' One of those verifier slots is protected until all workers submit and the lead combines their results.' : '') :
     'Preserves the existing execution mode below. Choose a preset to configure a team explicitly.';
+  const reserve = Number($('completion-reserve').value);
+  $('completion-reserve').disabled = effectiveMode() === 'single';
+  if (!$('completion-reserve').disabled && reserve > 0 && reserve < 100) {
+    const cost = Number($('max-cost').value);
+    const pool = cost * (100 - reserve) / 100;
+    $('team-note').textContent += ` Workers together may spend up to $${pool.toFixed(3)}. $${(cost - pool).toFixed(3)} is protected from worker spending. The same percentage applies to tokens.` +
+      (workers ? ` An equal starting share is $${(pool / workers).toFixed(3)} per worker.` : '');
+  }
 }
 function syncFileAssignments() {
   syncWorkerBriefs();
@@ -554,7 +562,7 @@ function settings() {
   const briefs = effectiveMode() === 'fixed' && !explorationPreset() && $('python-sandbox').checked
     ? briefRows.flatMap((row, index) => row.text.trim()
       ? [{worker: index + 1, text: row.text, share_with_verifiers: row.review}] : []) : [];
-  return {kind: 'live', objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+  return {kind: 'live', completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
     ...(briefs.length ? {worker_briefs: briefs} : {}),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     ...teamSettings, artifact_only: $('artifact-only').checked, fixed_subtasks: effectiveMode() === 'fixed' && !explorationPreset() ? workerObjectives() : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
@@ -600,6 +608,7 @@ function setTab(next) {
 $('goal-form').onsubmit = e => { e.preventDefault(); startRun('live'); };
 $('goal-form').addEventListener('change', () => { syncTeam(); capabilityNote(); savePreferences(); controls(); });
 $('goal-form').addEventListener('input', savePreferences);
+for (const id of ['completion-reserve', 'max-cost']) $(id).addEventListener('input', syncTeam);
 const resumeFields = {
   max_external_cost: ['Total budget · USD', 0, 100, .01], max_tokens: ['Total tokens', 1, 2000000, 1],
   max_wall_time: ['Total active seconds', 1, 3600, 1], max_steps_per_agent: ['Total turns / agent', 1, 200, 1],

@@ -84,7 +84,7 @@ class Controller:
         self.agents: dict[str, Agent] = {}
         self.runners: dict[str, asyncio.Task] = {}
         self.mailboxes: dict[str, list] = {}
-        self.ledger = Ledger(task.budget)
+        self.ledger = Ledger(task.budget, task.context.get('completion_reserve_percent', 0))
         self.root_id = ""
         self._resumed_agents = set()
         self._resume_limit_changes = {}
@@ -179,6 +179,8 @@ class Controller:
                       verification_target=verification_target, fixed_worker_number=fixed_worker_number)
         agent.display_name = role_label(role, 1 + sum(a.role == role for a in self.agents.values()))
         self.ledger.add(agent.id, agent.parent_id, budget.get("max_tokens"), budget.get("max_external_cost"))
+        self.ledger.accounts[agent.id].worker_branch = bool(parent and parent.role == 'lead'
+                                                            and role in {'worker', 'synthesizer'})
         self.agents[agent.id] = agent
         self.mailboxes[agent.id] = []
         self._save_agent(agent, "AGENT_SPAWNED" if parent else "AGENT_STARTED")
@@ -265,6 +267,21 @@ class Controller:
         briefs = [{'worker': b.worker, 'text': b.text} for b in self.task.worker_briefs
                   if (agent.role == 'worker' and agent.fixed_worker_number == b.worker)
                   or (agent.role == 'verifier' and b.share_with_verifiers)]
+        if self.ledger.completion_reserve_percent and agent.role == 'lead':
+            pool_tokens, pool_cost = self.ledger.worker_remaining()
+            root_tokens, root_cost = self.ledger.remaining(agent.id)
+            workers = (self.admission.config.worker_slots if self.admission.config else
+                       len(self.task.fixed_subtasks) if self.task.features.mode == 'fixed' else
+                       self.task.budget.max_agents - 1 - int(self.task.require_verification))
+            finished = sum(a.status == 'completed' and a.role in {'worker', 'synthesizer'}
+                           for a in self.agents.values())
+            shares = max(1, workers - finished)
+            context['budget']['worker_plan'] = {
+                'completion_reserve_percent': self.ledger.completion_reserve_percent,
+                'suggested_tokens_per_worker': max(0, min(root_tokens, pool_tokens)) // shares,
+                'suggested_cost_per_worker': round(max(0, min(root_cost, pool_cost)) / shares, 8),
+                'basis': 'Equal share of available worker tokens and cost across unfinished planned slots. '
+                         'Workers share the pool; actual context and output sizes determine admission.'}
         if briefs:
             context['task']['worker_briefs'] = briefs
         if self.candidate_checks.contract:

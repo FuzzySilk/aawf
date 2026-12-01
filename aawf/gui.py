@@ -63,7 +63,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
+    if not isinstance(data, dict) or set(data) - {"completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -138,6 +138,11 @@ def validate_request(data):
     context = {"python_sandbox": python_sandbox, "required_files": required_files, 'python_profile': profile}
     if 'reviewed_program_summary' in data:
         context['reviewed_program_summary'] = data['reviewed_program_summary']
+    reserve = data.get('completion_reserve_percent', 0)
+    if type(reserve) is not int or not 0 <= reserve < 100:
+        raise RunSettingsError("Completion reserve must be an integer percentage from 0 to 99")
+    if reserve and mode != 'single':
+        context['completion_reserve_percent'] = reserve
     if 'artifact_only' in data:
         context['artifact_only'] = data['artifact_only']
     if data.get('preset'):

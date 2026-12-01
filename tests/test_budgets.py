@@ -4,6 +4,24 @@ from aawf.models import Budget
 
 
 class BudgetTests(unittest.TestCase):
+    def test_worker_pool_includes_descendants_and_preserves_review_capacity(self):
+        ledger = Ledger(Budget(max_tokens=100, max_external_cost=1), 40)
+        ledger.add('lead')
+        for worker in ('a', 'b'):
+            ledger.add(worker, 'lead')
+            ledger.accounts[worker].worker_branch = True
+        ledger.add('nested', 'a')
+        reservation = ledger.reserve('nested', 50, .5)
+        self.assertTrue(ledger.blocked_by_reservations('b', 20, .2))
+        ledger.settle(reservation, 40, .4)
+        ledger.settle(ledger.reserve('b', 20, .2), 20, .2)
+        with self.assertRaisesRegex(BudgetExceeded, 'protecting 40%'):
+            ledger.reserve('a', 1, .01)
+        self.assertFalse(ledger.blocked_by_reservations('a', 1, .01))
+        ledger.add('review', 'lead')
+        ledger.settle(ledger.reserve('review', 40, .4), 38, .38)
+        self.assertEqual(ledger.totals('lead')['total_tokens'], 98)
+
     def test_admission_diagnostics_distinguish_limits_without_charging(self):
         for tokens, cost, blocked in [(101, .5, ['tokens']), (50, 1.1, ['cost']), (101, 1.1, ['tokens', 'cost'])]:
             ledger = Ledger(Budget(max_tokens=100, max_external_cost=1))

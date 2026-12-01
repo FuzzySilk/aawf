@@ -101,6 +101,11 @@ def run_task(args):
                            'max_searches': args.web_searches}) if args.web_url or args.web_host or args.web_search else None
     context = {'python_sandbox': args.python_sandbox, 'required_files': required_files,
                'python_profile': args.python_profile, 'web_research': web}
+    reserve = getattr(args, 'completion_reserve_percent', 0)
+    if not 0 <= reserve < 100:
+        raise ValueError('Completion reserve must be from 0 to 99 percent')
+    if reserve and request.get('mode') != 'single' and not args.single:
+        context['completion_reserve_percent'] = reserve
     if args.artifact_only: context['artifact_only'] = True
     if args.preset: context['execution_preset'] = {'version': 1, 'name': args.preset}
     configure_research(context, args.research_question, args.research_requirement)
@@ -366,6 +371,8 @@ def main(argv=None):
     run.add_argument('--research-requirement', action='append', default=[], help='Required part of a research question: QUESTION_NUMBER: text (repeatable, e.g. "1: Explain locking")')
     run.add_argument('--python-profile', choices=PROFILES, default='stdlib', help='Host-approved packages, prepared before starting a run')
     from .acceptance_profiles import PROFILES as ACCEPTANCE_PROFILES
+    run.add_argument('--completion-reserve-percent', type=int, default=0,
+                     help='Protect this percentage of tokens and cost for integration and review')
     run.add_argument('--acceptance-profile', choices=['none', *ACCEPTANCE_PROFILES], default='none',
                      help='Optional host-owned executable acceptance profile; requires Python build mode and the matching program contract')
     run.add_argument("--required-file", action="append", default=[], help="Required output filename in Python build mode (repeat for each file)")

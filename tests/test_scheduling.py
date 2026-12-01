@@ -103,6 +103,19 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.admission.waiting)
         self.assertFalse(any(e['event_type'] == 'SPAWN_DECISION' for e in events))
 
+    async def test_dashboard_worker_plan_matches_runtime_reservations(self):
+        task = validate_request({'request_id': 'budget-plan-test', 'objective': 'Work',
+            'mode': 'fixed', 'fixed_subtasks': ['A', 'B'], 'completion_reserve_percent': 40,
+            'budget': {'max_external_cost': 1, 'max_tokens': 10000}})[2]
+        c = self.controller(task)
+        lead = c._new_agent(task.objective, role='lead')
+        c.root_id = lead.id
+        worker = c._new_agent('A', lead)
+        plan = c._context(lead)['budget']['worker_plan']
+        self.assertEqual(plan['suggested_tokens_per_worker'], 3000)
+        self.assertEqual(plan['suggested_cost_per_worker'], .3)
+        self.assertEqual(c.ledger.remaining(worker.id), (6000, .6))
+
     async def test_model_and_tool_execution_share_the_solver_limit(self):
         for limit in (1, 2):
             occupancy = {'active': 0, 'peak': 0, 'tools': 0}

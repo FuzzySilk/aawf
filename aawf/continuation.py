@@ -122,7 +122,7 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     controller.task = task_from_dict(task)
     controller.id = state['id']
     controller.root_id = state['root_id']
-    controller.ledger = Ledger(budget)
+    controller.ledger = Ledger(budget, task['context'].get('completion_reserve_percent', 0))
     token_delta = budget.max_tokens - old.max_tokens
     cost_delta = budget.max_external_cost - old.max_external_cost
     for id_, data in state['accounts'].items():

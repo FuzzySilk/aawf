@@ -241,8 +241,13 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   Live reduction in rejected repair actions/cost remains unproven. The later
   successful continuation in section 2 reused accepted notes and did not invoke
   the new typed repair function.
-- [ ] Improve worker budget estimates and explain undersized child allocations.
-  Reserve enough practical headroom for integration, tests, review and revisions.
+- [x] Improve worker budget estimates and explain undersized child allocations.
+  The dashboard previews a selectable completion reserve before launch. The lead
+  receives per-worker estimates, and the ledger enforces a shared worker ceiling
+  across nested work and concurrent reservations. Child admission errors identify
+  the shortfall. Set the reserve in the GUI or with `--completion-reserve-percent`.
+  Zero preserves the original shared budget. A reserve protects capacity for
+  integration, tests, review and revisions; actual costs depend on the task.
 - [ ] Improve planning for lifetime agent slots across workers and repeated reviews;
   monetary review headroom is currently advisory.
 - [ ] Strengthen worker completion evidence: actual deliverables and meaningful tests,
