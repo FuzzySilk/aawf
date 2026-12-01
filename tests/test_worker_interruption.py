@@ -18,6 +18,9 @@ from aawf import Decision, Usage
 from aawf.gui import Dashboard
 from aawf.tools import Registry
 import json
+request = json.loads(sys.argv[2])
+peer_names = {'Worker ' + str(n) for n in range(2,len(request['fixed_subtasks'])+1)}
+arrived = set()
 pending = asyncio.Event()
 invoke = Registry.invoke
 async def crash(self, name, arguments):
@@ -29,8 +32,9 @@ class Team:
     def estimate(self, *args): return Usage(10, 12, .023)
     async def next(self, context, limit):
         who = context['agent']['display_name']
-        if who == 'Worker 2':
-            pending.set()
+        if who in peer_names:
+            arrived.add(who)
+            if arrived == peer_names: pending.set()
             await asyncio.Event().wait()
         if who == 'Worker 1':
             await asyncio.wait_for(pending.wait(),5)
@@ -42,6 +46,31 @@ d=Dashboard(sys.argv[1],settings_loader=lambda:{},live_factory=lambda **_:Team()
 run=d.start(json.loads(sys.argv[2]))
 d.runs[run].future.result(timeout=15)
 """
+
+
+class Continued:
+    def __init__(self):
+        self.inspected = False
+        self.edit_sent = False
+        self.edit_acknowledged = asyncio.Event()
+        self.peer_seen = asyncio.Event()
+    def estimate(self,*args): return Usage(10,12,.023)
+    async def next(self,c,limit):
+        who = c['agent']['display_name']
+        if who=='Worker 1' and not self.inspected:
+            self.inspected = True
+            return Decision('query_agents',{},Usage(1,1,.001))
+        if who=='Worker 1' and not self.edit_sent:
+            self.edit_sent = True
+            return Decision('call_tool',{'name':'edit_file','arguments':{'path':'notes.py','old_text':'value = 1',
+                'new_text':'value = 1 + 1'}},Usage(1,1,.001))
+        if who=='Worker 1' and (c.get('last_result') or {}).get('already_applied'):
+            self.edit_acknowledged.set()
+        if who=='Worker 2': self.peer_seen.set()
+        if who=='Lead':
+            await asyncio.wait_for(self.edit_acknowledged.wait(),8)
+            await asyncio.wait_for(self.peer_seen.wait(),4)
+        return Decision('report_blocker',{'reason':'Reached the fixture stopping point'},Usage(1,1,.001))
 
 
 class WorkerInterruptionTests(unittest.TestCase):
@@ -115,29 +144,6 @@ class WorkerInterruptionTests(unittest.TestCase):
                 self.assertFalse(dashboard.settle_request(directory.name,event_id,usage))
                 with self.assertRaisesRegex(ValueError,'different'):
                     dashboard.settle_request(directory.name,event_id,{'mode':'reservation'})
-            class Continued:
-                def __init__(self):
-                    self.inspected = False
-                    self.edit_sent = False
-                    self.edit_acknowledged = asyncio.Event()
-                    self.peer_seen = asyncio.Event()
-                def estimate(self,*args): return Usage(10,12,.023)
-                async def next(self,c,limit):
-                    who = c['agent']['display_name']
-                    if who=='Worker 1' and not self.inspected:
-                        self.inspected = True
-                        return Decision('query_agents',{},Usage(1,1,.001))
-                    if who=='Worker 1' and not self.edit_sent:
-                        self.edit_sent = True
-                        return Decision('call_tool',{'name':'edit_file','arguments':{'path':'notes.py','old_text':'value = 1',
-                            'new_text':'value = 1 + 1'}},Usage(1,1,.001))
-                    if who=='Worker 1' and (c.get('last_result') or {}).get('already_applied'):
-                        self.edit_acknowledged.set()
-                    if who=='Worker 2': self.peer_seen.set()
-                    if who=='Lead':
-                        await asyncio.wait_for(self.edit_acknowledged.wait(),8)
-                        await asyncio.wait_for(self.peer_seen.wait(),4)
-                    return Decision('report_blocker',{'reason':'Reached the fixture stopping point'},Usage(1,1,.001))
             with closing(Dashboard(folder,settings_loader=lambda:{},live_factory=lambda **_:Continued(),
                     sandbox_probe=lambda **_:dict(ready=True,image_id='sha256:'+'a'*64))) as dashboard:
                 before = dashboard.snapshot(directory.name)
@@ -159,3 +165,53 @@ class WorkerInterruptionTests(unittest.TestCase):
                 self.assertEqual(kinds.count('TASK_RESUMED'),1)
                 self.assertEqual(sum(e['payload'].get('settled_request_id')==event_id for e in after['events']),1)
                 self.assertFalse(dashboard.settle_request(directory.name,event_id,usage))
+
+    def test_three_workers_settle_in_either_order_across_restarts(self):
+        for order in [('Worker 2','Worker 3'),('Worker 3','Worker 2')]:
+            with self.subTest(order=order), tempfile.TemporaryDirectory() as folder:
+                request = dict(objective='Three-worker recovery',request_id='three-worker-recovery',
+                    mode='fixed',python_sandbox=True,fixed_subtasks=['Edit','Inspect','Check'],
+                    fixed_file_assignments=[['notes.py'],[],[]],project_files={'notes.py':'value = 1\\n'},
+                    budget={'max_agents':6})
+                self.assertEqual(subprocess.run([sys.executable,'-c',CHILD,folder,json.dumps(request)],timeout=25).returncode,77)
+                directory, = Path(folder).glob('gui_*')
+                run = directory.name
+                source = directory/'files'/'notes.py'
+                modified = source.stat().st_mtime_ns
+                usages = {'Worker 2':{'mode':'reported','tokens':7,'cost':.005,'reference':'provider-row'},
+                          'Worker 3':{'mode':'reservation'}}
+                with closing(Dashboard(folder)) as host:
+                    before = host.snapshot(run)
+                    ids = {r['display_name']:r['request_event_id'] for r in before['pending_requests']}
+                    self.assertEqual(set(ids),set(order))
+                    self.assertTrue(host.settle_request(run,ids[order[0]],usages[order[0]]))
+                with closing(Dashboard(folder)) as host:
+                    middle = host.snapshot(run)
+                    self.assertTrue(middle['can_settle'])
+                    self.assertFalse(middle['can_resume'])
+                    self.assertEqual([r['display_name'] for r in middle['pending_requests']],[order[1]])
+                    self.assertEqual(middle['metrics']['reserved_tokens'],22)
+                    self.assertAlmostEqual(middle['metrics']['reserved_cost'],.023)
+                    self.assertFalse(host.settle_request(run,ids[order[0]],usages[order[0]]))
+                    self.assertTrue(host.settle_request(run,ids[order[1]],usages[order[1]]))
+                with closing(Dashboard(folder, settings_loader=lambda:{},live_factory=lambda **_:Continued(),
+                        sandbox_probe=lambda **_:dict(ready=True,image_id='sha256:'+'a'*64))) as host:
+                    snapshot = host.snapshot(run)
+                    self.assertTrue(snapshot['can_resume'])
+                    self.assertEqual(snapshot['metrics']['uncertain_calls'],1)
+                    self.assertEqual(snapshot['metrics']['tokens']-before['metrics']['tokens'],29)
+                    self.assertAlmostEqual(snapshot['metrics']['cost']-before['metrics']['cost'],.028)
+                    for name in order:
+                        self.assertFalse(host.settle_request(run,ids[name],usages[name]))
+                    host.resume(run,{'request_id':'same-three-workers'})
+                    host.runs[run].future.result(timeout=18)
+                    after = host.snapshot(run,full_events=True)
+                    self.assertTrue(after['integrity'])
+                    self.assertEqual(after['task_id'],before['task_id'])
+                    self.assertEqual({a['id'] for a in after['agents']},{a['id'] for a in before['agents']})
+                    self.assertEqual(after['metrics']['tool_calls'],1)
+                    self.assertEqual(source.read_bytes(),b'value = 1 + 1\\n')
+                    self.assertEqual(source.stat().st_mtime_ns,modified)
+                    self.assertEqual(sum(e['event_type']=='RECOVERED_ACTION_ACKNOWLEDGED' for e in after['events']),1)
+                    self.assertCountEqual([e['payload']['settled_request_id'] for e in after['events']
+                        if 'settled_request_id' in e['payload']],ids.values())

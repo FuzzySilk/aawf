@@ -794,11 +794,19 @@ $('continue').onclick = () => {
   $('resume-note').value = ''; $('resume-max_external_cost').focus();
 };
 $('settle').onclick = () => {
-  const row = current.pending_requests[0], form = $('settlement-form');
+  const form = $('settlement-form'), select = $('settlement-request');
   form.reset();
   form.dataset.run = current.id;
-  form.dataset.request = row.request_event_id;
-  $('settlement-summary').textContent = `${row.display_name} reserved ${row.reserved_tokens} tokens and $${row.reserved_cost}. Settlement records usage and leaves the run stopped.`;
+  const rows = current.pending_requests;
+  select.replaceChildren(...rows.map(row => new Option(row.display_name, row.request_event_id)));
+  select.onchange = () => {
+    const row = rows.find(entry => entry.request_event_id === select.value);
+    form.dataset.request = row.request_event_id;
+    for (const id of ['reported-tokens','reported-cost','usage-reference','settlement-method']) $(id).value = '';
+    $('settlement-method').onchange();
+    $('settlement-summary').textContent = `${row.display_name} reserved ${row.reserved_tokens} tokens and $${row.reserved_cost}. Settlement records usage and leaves the run stopped.`;
+  };
+  select.onchange();
   $('settlement-error').textContent = '';
   $('settlement-method').onchange();
   form.hidden = false;

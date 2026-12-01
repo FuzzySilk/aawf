@@ -1160,6 +1160,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     A replacement retaining its own search text survived two restarts and continuation exactly once.
   - [x] Reconcile a worker's interrupted file edit as an observation. In a two-worker process-death test, two restarts kept the one edit and the other worker's pending token and cost reservations. Concurrent work still requires inspection.
   - [x] Settle one interrupted provider call by its exact request ID after an observed concurrent edit. Retain reported usage or explicitly charge the full reservation as uncertain. A real process-death control resumes the same workers, suppresses the repeated edit even after an intervening team inspection and verifies atomic rollback and idempotent settlement.
+  - [x] Three-worker process-death test: settle both lost peer responses in either order across restarts. Preserve the remaining reservation, prevent early continuation, and resume the same workers without a second charge or file edit.
 - [x] Improve replanning, agent relationships and explanations of failed/incomplete runs.
   - [x] Explain missing reviewer verdicts in the evaluation report, including
     provider HTTP status when available and runs paused before a verdict.

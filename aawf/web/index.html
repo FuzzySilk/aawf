@@ -170,6 +170,7 @@ Seek counterexamples and alternatives</textarea>
     <details id="full-goal" class="full-goal" hidden><summary>Read the full goal</summary><p id="full-goal-text"></p></details>
     <button id="settle" class="button" type="button" hidden>Settle pending call</button>
     <form id="settlement-form" class="resume-form" hidden>
+      <label>Pending call <select id="settlement-request" required></select></label>
       <p id="settlement-summary"></p>
       <label>Accounting method <select id="settlement-method" required><option value="">Choose method</option><option value="reservation">Charge full reservation as uncertain</option><option value="reported">Use provider-reported totals</option></select></label>
       <fieldset id="reported-fields" disabled hidden><label>Total tokens <input type="number" id="reported-tokens" min="0" step="1" required></label>

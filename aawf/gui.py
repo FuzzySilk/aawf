@@ -254,7 +254,7 @@ class Dashboard:
                         record = event['payload']['record']
                         run.state = record['status']
                         run.error = record.get('reconciled_write', {}).get('message')
-                    elif event.get('event_type') == 'FILE_EFFECT_OBSERVED':
+                    elif event.get('event_type') in ('FILE_EFFECT_OBSERVED','PEER_SETTLEMENT_PENDING'):
                         run.error = event['payload']['message']
                     elif ((event.get('event_type') == 'TOOL_CALLED' and event['payload'].get('write_intent'))
                           or (event.get('event_type') == 'TOOL_COMPLETED' and event['payload'].get('write_call_id'))):
@@ -768,8 +768,8 @@ class Dashboard:
                       and integrity is True and bool(events) and events[-1]['event_type'] in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'})
         if can_resume and events[-1]['event_type']=='CHECKPOINT_SAVED' and events[-1]['payload']['record'].get('overrun'):
             can_resume = False
-        info['can_settle'] = bool(info['state']=='interrupted' and integrity and len(reservations)==1 and events
-                                  and events[-1]['event_type']=='FILE_EFFECT_OBSERVED' and events[-1]['payload'].get('has_checkpoint'))
+        info['can_settle'] = bool(info['state']=='interrupted' and integrity and reservations and events
+                                  and events[-1]['event_type'] in ('FILE_EFFECT_OBSERVED','PEER_SETTLEMENT_PENDING') and events[-1]['payload'].get('has_checkpoint'))
         info.update(agents=records("agent"), artifacts=records("artifact"), messages=records("message"),
                     agent_timing=(trace.timing if integrity is not False else AgentTiming({})).snapshot(records("agent"),
                                               datetime.now(timezone.utc) if info['state'] in ACTIVE else None),
