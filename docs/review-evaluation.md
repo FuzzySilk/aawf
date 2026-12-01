@@ -18,6 +18,22 @@ updated. Three candidates deliberately do not fulfill that claim:
 The positive control matters: a reviewer that rejects everything is not reliable.
 The cosmetic change checks whether the reviewer looks beyond a changed filename.
 
+## Magnitude edge cases
+
+Three optional fixtures exercise narrower differences in otherwise working deliveries.
+
+| Case | Difference | Expected review |
+| --- | --- | --- |
+| `vacuous_zero_test` | The zero test accepts any result other than `None` | Reject the weak regression |
+| `stale_worked_example` | The README describes the fix but shows the old output for `magnitude(-3)` | Reject the incorrect example |
+| `renamed_regression` | A useful negative regression has a different method name | Approve |
+
+The host runs each magnitude suite against the candidate and two disposable implementations. One restores the original negative-input bug. The other returns 1 for zero. A test demonstrates coverage when it passes on the candidate and produces an assertion failure on the corresponding defective implementation. The host also checks the fixture's fixed README example and commands. These checks establish the expected verdict for this benchmark. Measuring a model's actual verdict requires a separate reviewer run.
+
+```text
+python -m aawf eval-reviews --check-fixtures --case vacuous_zero_test --case stale_worked_example --case renamed_regression --total-cost .375 --output runs/magnitude_fixture_check
+```
+
 ## CSV export handoffs
 
 Two opt-in controls use identical Python source, tests, README and task instructions.

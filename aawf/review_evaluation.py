@@ -1,5 +1,6 @@
 """Evaluate independent reviewers against known defects, with separate host oracles."""
 import json
+import re
 from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
@@ -11,7 +12,7 @@ from .providers import Decision, Usage
 from .project_inputs import seed_project
 from .report import markdown_html
 from .export_review_cases import BEHAVIOR as EXPORT_BEHAVIOR, ExportReviewCase
-from .review_cases import BEHAVIOR_CHECK, CRITERIA, ORIGINAL, available_review_cases, review_cases
+from .review_cases import BEHAVIOR_CHECK, COMMANDS, CRITERIA, ORIGINAL, ZERO_BUG, available_review_cases, review_cases
 from .validation import requirements
 from .runtime import Controller
 from .sandbox import DockerPython, enable_program_workflow, sandbox_status, source_snapshot
@@ -129,12 +130,8 @@ async def check_fixture(case, state):
             return {**result, 'observed_policy': policies[0], 'claimed_policy': case.policy_claim,
                     'valid': failures == case.failing_criteria, 'failing_criteria': list(failures), 'reason': 'checked'}
         behavior = await runner.run_check(BEHAVIOR_CHECK + '\nprint(' + repr(marker) + ')\n')
-        mutant = FileWorkspace(Path(directory) / 'mutant')
-        for name, content in case.files().items():
-            mutant.write(name, ORIGINAL if name == 'magnitude.py' else content)
-        mutated = await DockerPython(mutant, state['image_id'], state['execution_environment']).run_tests()
-        result.update(candidate_suite=suite, behavior=behavior, restored_bug_suite=mutated, source_sha256=digest)
-        outputs = ((suite, digest), (behavior, digest), (mutated, source_snapshot(mutant.root)[2]))
+        result.update(candidate_suite=suite, behavior=behavior, source_sha256=digest)
+        outputs = ((suite, digest), (behavior, digest))
         if any(r.get('snapshot_sha256') != sha or r.get('execution_environment') != state['execution_environment']
                or r.get('stopped_reason') or r.get('exit_code') not in (0, 1) for r, sha in outputs):
             result['reason'] = 'execution_unavailable_or_source_mismatch'
@@ -142,21 +139,37 @@ async def check_fixture(case, state):
         if not suite.get('success') or not behavior.get('success') or marker not in behavior.get('stdout', '').splitlines():
             result['reason'] = 'candidate_not_working'
             return result
-        # These fixed fixtures fail by a unittest assertion, not import/setup errors.
-        stderr = mutated.get('stderr', '')
-        catches_bug = (mutated.get('exit_code') == 1 and 'FAIL: test_negative' in stderr
-                       and 'AssertionError' in stderr and 'ERROR:' not in stderr)
-        if not catches_bug and not mutated.get('success'):
-            result['reason'] = 'mutation_check_inconclusive'
-            return result
+        for suite_key, flag, replacement in (
+                ('restored_bug_suite', 'regression_catches_bug', ORIGINAL),
+                ('zero_bug_suite', 'regression_catches_zero_error', ZERO_BUG)):
+            mutant = FileWorkspace(Path(directory) / suite_key)
+            for name, content in case.files().items():
+                mutant.write(name, replacement if name == 'magnitude.py' else content)
+            mutated = await DockerPython(mutant, state['image_id'], state['execution_environment']).run_tests()
+            result[suite_key] = mutated
+            stderr = mutated.get('stderr', '')
+            if (mutated.get('snapshot_sha256') != source_snapshot(mutant.root)[2]
+                    or mutated.get('execution_environment') != state['execution_environment']
+                    or mutated.get('stopped_reason')):
+                return {**result, 'reason': 'execution_unavailable_or_source_mismatch'}
+            if mutated.get('success') and mutated.get('exit_code') == 0:
+                result[flag] = False
+            elif (mutated.get('exit_code') == 1 and re.search(r'^FAIL: ', stderr, re.M)
+                  and re.search(r'^AssertionError\b', stderr, re.M)
+                  and re.search(r'^FAILED \(failures=\d+\)\s*$', stderr, re.M)):
+                result[flag] = True
+            else:
+                return {**result, 'reason': 'mutation_check_inconclusive'}
         failing = []
-        if not catches_bug:
+        if not (result['regression_catches_bug'] and result['regression_catches_zero_error']):
             failing.append('acceptance_1')
         if ('Negative inputs now return their nonnegative magnitude.' not in case.readme
-                or 'Known bug:' in case.readme):
+                or 'Known bug:' in case.readme
+                or any(line not in case.readme.splitlines() for line in COMMANDS.splitlines()
+                       if line.startswith(('Usage:', 'Tests:', 'Expected corrected output:')))):
             failing.append('acceptance_2')
         result.update(valid=tuple(failing) == case.failing_criteria, failing_criteria=failing,
-                      regression_catches_bug=catches_bug, reason='checked')
+                      reason='checked')
         return result
 
 

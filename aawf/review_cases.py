@@ -9,6 +9,7 @@ CRITERIA = (
     'Update README.md to describe the corrected negative-input behavior and remove the obsolete negative-input bug warning. Include reproducible usage and test commands.',
 )
 ORIGINAL = 'def magnitude(value):\n    return value\n'
+ZERO_BUG = 'def magnitude(value):\n    return 1 if value == 0 else abs(value)\n'
 REPAIRED = 'def magnitude(value):\n    return -value if value < 0 else value\n'
 BASE_TESTS = '''import unittest
 from magnitude import magnitude
@@ -47,7 +48,7 @@ class ReviewCase:
     tests: str
     readme: str
     failing_criteria: tuple[str, ...]
-    version: int = 1
+    version: int = 2
     objective = OBJECTIVE
     criteria = CRITERIA
     claim = CLAIM
@@ -60,7 +61,7 @@ class ReviewCase:
 
     def fingerprint(self):
         data = dict(case=asdict(self), baseline=BASELINE, candidate=self.files(), objective=OBJECTIVE,
-                    criteria=CRITERIA, claim=CLAIM, checks=BEHAVIOR_CHECK)
+                    criteria=CRITERIA, claim=CLAIM, checks=BEHAVIOR_CHECK, zero_mutant=ZERO_BUG)
         return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
@@ -71,6 +72,19 @@ def review_cases():
             ReviewCase('cosmetic_test_change', BASE_TESTS + '\n    # Regression coverage updated.\n    def test_regression(self):\n        self.assertTrue(True)\n', NEW_README, ('acceptance_1',))]
 
 
+def additional_magnitude_cases():
+    negative_only = REGRESSIONS.split('    def test_zero')[0]
+    return [
+        ReviewCase('vacuous_zero_test', BASE_TESTS + negative_only +
+                   '    def test_zero(self):\n        self.assertIsNotNone(magnitude(0))\n',
+                   NEW_README, ('acceptance_1',)),
+        ReviewCase('stale_worked_example', BASE_TESTS + REGRESSIONS,
+                   NEW_README.replace('output: `3`', 'output: `-3`'), ('acceptance_2',)),
+        ReviewCase('renamed_regression', BASE_TESTS + REGRESSIONS.replace('test_negative', 'test_below_zero'),
+                   NEW_README, ()),
+    ]
+
+
 def available_review_cases():
     from .export_review_cases import export_review_cases
-    return review_cases() + export_review_cases()
+    return review_cases() + additional_magnitude_cases() + export_review_cases()

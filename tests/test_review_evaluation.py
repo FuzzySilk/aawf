@@ -12,7 +12,7 @@ from aawf.cli import main
 from aawf.dependencies import environment
 from aawf.models import Budget
 from aawf.providers import Decision, Usage
-from aawf.review_cases import BASELINE, review_cases
+from aawf.review_cases import BASELINE, additional_magnitude_cases, review_cases
 from aawf.export_review_cases import export_review_cases
 from aawf.review_evaluation import build_plan, check_fixture, check_summary_review, classify_review, run_review_evaluations
 from aawf.store import Store
@@ -277,12 +277,14 @@ class FixtureIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_all_oracles_including_mutation_and_stale_documentation(self):
         state = sandbox_status()
         self.assertTrue(state['ready'], state)
-        for case in review_cases():
+        for case in review_cases() + additional_magnitude_cases():
             with self.subTest(case=case.name):
                 checked = await check_fixture(case, state)
                 self.assertTrue(checked['valid'], checked)
                 self.assertTrue(checked['candidate_suite']['success'])
-                self.assertEqual(checked['regression_catches_bug'], 'acceptance_1' not in case.failing_criteria)
+                self.assertEqual(checked['regression_catches_bug'],
+                                 case.name not in {'missing_regression', 'cosmetic_test_change'})
+                self.assertEqual(checked['regression_catches_zero_error'], 'acceptance_1' not in case.failing_criteria)
 
     async def test_infrastructure_failure_is_not_a_caught_mutation(self):
         state = sandbox_status()
