@@ -54,6 +54,12 @@ function syncTeam() {
   $('team-note').textContent = preset ? descriptions[preset] + ` Requires ${needed} lifetime slots (${workers} workers, ${reviewers} verifiers, one lead). Current allowance: ${$('max-agents').value}. Budget stays unchanged.` +
     (exploration && ($('reserve-final-review').checked || $('investigation-outcomes').checked || $('work-ledger').checked || $('lead-recovery').checked || $('simple-recovery').checked) ? ' One of those verifier slots is protected until all workers submit and the lead combines their results.' : '') :
     'Preserves the existing execution mode below. Choose a preset to configure a team explicitly.';
+  if (effectiveMode() !== 'single') {
+    const available = Math.max(0, Number($('max-agents').value) - 1 - workers);
+    const attempts = preset ? Math.min(reviewers, available) : available;
+    $('team-note').textContent += ` With the current assignments, up to ${attempts} fresh reviews fit: ${Math.min(1, attempts)} first review and ${Math.max(0, attempts - 1)} rechecks. Each early review uses one attempt.`;
+    if (attempts < 2) $('team-note').textContent += ` To allow a first review and a recheck, plan at least ${workers + 3} total slots${preset ? ' and two verifier slots' : ''}.`;
+  }
   const reserve = Number($('completion-reserve').value);
   $('completion-reserve').disabled = effectiveMode() === 'single';
   if (!$('completion-reserve').disabled && reserve > 0 && reserve < 100) {

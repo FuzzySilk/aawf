@@ -248,8 +248,11 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   the shortfall. Set the reserve in the GUI or with `--completion-reserve-percent`.
   Zero preserves the original shared budget. A reserve protects capacity for
   integration, tests, review and revisions; actual costs depend on the task.
-- [ ] Improve planning for lifetime agent slots across workers and repeated reviews;
-  monetary review headroom is currently advisory.
+- [x] Improve planning for lifetime agent slots across workers and repeated reviews.
+  Before launch the dashboard estimates first-review and recheck capacity. During
+  execution the lead sees remaining fresh attempts after role limits, unstarted
+  fixed workers and previously used slots. Failed reviews still count. Actual
+  review admission also checks evidence, protected final slots and budgets.
 - [ ] Strengthen worker completion evidence: actual deliverables and meaningful tests,
   rather than plausible handoff claims or file existence alone.
   **Completed targeted step, November 3:** preserve and rerun eligible original

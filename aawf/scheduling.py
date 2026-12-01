@@ -43,6 +43,25 @@ class ExecutionAdmission:
         if self.config and any(count > self.caps()[role] for role, count in self.counts(agents).items()):
             raise ValueError('Saved roster exceeds its immutable organization role capacity')
 
+    def review_plan(self):
+        """Forecast fresh reviews after meeting outstanding fixed worker commitments."""
+        counts = self.counts()
+        task = self.c.task
+        available = max(0, task.budget.max_agents - len(self.c.agents))
+        fixed = (self.config.workers if self.config and self.config.population == 'fixed'
+                 else len(task.fixed_subtasks) if task.features.mode == 'fixed' else 0)
+        outstanding = max(0, fixed - counts['worker'])
+        reviews = max(0, available - outstanding)
+        if self.config:
+            reviews = min(reviews, self.config.verifier_slots - counts['verifier'])
+        if not task.features.verification or task.features.mode == 'single':
+            reviews = 0
+        return {'remaining_global_slots': available, 'unstarted_fixed_workers': outstanding,
+                'new_review_attempts_available': reviews,
+                'additional_rechecks_after_next_review': max(0, reviews - 1),
+                'note': 'Each fresh review or recheck uses a lifetime slot. Early reviews and additional '
+                        'adaptive hires can reduce final review capacity. Token and cost admission apply separately.'}
+
     def completion_check(self):
         if not self.config or self.config.population != 'fixed':
             return

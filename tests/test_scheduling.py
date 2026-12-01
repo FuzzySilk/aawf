@@ -116,6 +116,21 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan['suggested_cost_per_worker'], .3)
         self.assertEqual(c.ledger.remaining(worker.id), (6000, .6))
 
+    async def test_review_forecast_respects_workers_role_pool_and_spent_slots(self):
+        org = OrganizationV2(population='fixed', workers=2, worker_slots=2, verifier_slots=2)
+        task = Task('Work', organization=org, fixed_subtasks=('A','B'), features=Features(mode='fixed'),
+                    budget=Budget(max_agents=8))
+        c = self.controller(task)
+        lead = c._new_agent('Lead', role='lead')
+        c.root_id = lead.id
+        self.assertEqual(c.admission.review_plan()['unstarted_fixed_workers'], 2)
+        self.assertEqual(c.admission.review_plan()['additional_rechecks_after_next_review'], 1)
+        reviewer = c._new_agent('Inspect', lead, role='verifier')
+        reviewer.status = 'failed'
+        c._new_agent('A', lead)
+        self.assertEqual(c.admission.review_plan()['new_review_attempts_available'], 1)
+        self.assertEqual(c.admission.review_plan()['additional_rechecks_after_next_review'], 0)
+
     async def test_model_and_tool_execution_share_the_solver_limit(self):
         for limit in (1, 2):
             occupancy = {'active': 0, 'peak': 0, 'tools': 0}

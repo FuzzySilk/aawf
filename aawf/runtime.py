@@ -267,6 +267,8 @@ class Controller:
         briefs = [{'worker': b.worker, 'text': b.text} for b in self.task.worker_briefs
                   if (agent.role == 'worker' and agent.fixed_worker_number == b.worker)
                   or (agent.role == 'verifier' and b.share_with_verifiers)]
+        if agent.role == 'lead' and self.task.require_verification:
+            context['budget']['review_slot_plan'] = self.admission.review_plan()
         if self.ledger.completion_reserve_percent and agent.role == 'lead':
             pool_tokens, pool_cost = self.ledger.worker_remaining()
             root_tokens, root_cost = self.ledger.remaining(agent.id)
