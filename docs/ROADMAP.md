@@ -1137,6 +1137,8 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 - [ ] Paginate/cache large histories and traces and improve their responsiveness.
   - [x] Provide authenticated, task-scoped trace pages with a stable older-event
     cursor. Each page reads at most 201 SQLite rows and returns at most 200 events.
+  - [x] Browse earlier timeline pages in the dashboard, filter the displayed
+    page and return to the latest events while the run continues.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
 - [ ] Remote multi-user hosting is a separate possible project requiring authentication
   and isolation. It is not part of the current local, one-active-run server commitment.

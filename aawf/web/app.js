@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const token = document.querySelector('meta[name="aawf-session"]').content;
 const activeStates = new Set(['starting', 'running', 'stopping']);
 let selectedRun = null, selectedAgent = null, current = null, tab = 'timeline';
+let timelinePage = null, pageRequest = 0;
 let liveReady = false, submitting = false, polling = false, runs = [], ticks = 0;
 let renderKey = '', historyKey = '', pendingStart = null;
 let projectFiles = null, filesLoading = false;
@@ -273,12 +274,41 @@ async function history() {
   controls();
 }
 async function selectRun(id) {
+  resetTimeline();
   selectedRun = id; selectedAgent = null; renderKey = ''; current = null;
   $('resume-form').hidden = true;
   projectFiles = null; projectChanges = null;
   $('run-title').textContent = 'Loading run…';
   try { await loadSnapshot(); await history(); } catch (e) { error(e.message); }
 }
+function resetTimeline() {
+  timelinePage = null;
+  pageRequest++;
+  $('older-events').disabled = false;
+  $('older-events').hidden = $('latest-events').hidden = true;
+}
+$('older-events').onclick = async () => {
+  const cursor = (timelinePage || current)?.older_before;
+  if (!cursor) return;
+  const request = ++pageRequest;
+  $('older-events').disabled = true;
+  try {
+    const page = await api('/api/runs/' + selectedRun + '/events?before=' + cursor);
+    if (request !== pageRequest) return;
+    timelinePage = page;
+    renderPanel();
+    $('content-panel').scrollTop = 0;
+  } catch (e) {
+    if (request === pageRequest) error(e.message);
+  } finally {
+    if (request === pageRequest) $('older-events').disabled = false;
+  }
+};
+$('latest-events').onclick = () => {
+  resetTimeline();
+  renderPanel();
+  $('content-panel').scrollTop = $('content-panel').scrollHeight;
+};
 async function loadSnapshot() {
   if (!selectedRun) return;
   const id = selectedRun;
@@ -431,13 +461,17 @@ function renderPanel() {
   $('timeline-count').textContent = current.event_count;
   for (const type of ['messages', 'artifacts', 'verification']) $(type + '-count').textContent = current[type].length;
   $('clear-filter').hidden = !selectedAgent || ['result','files','changes','report'].includes(tab);
-  $('view-note').textContent = selectedAgent ? nameOf(selectedAgent) : tab === 'timeline' && current.event_count > 200 ? 'Latest 200 events · full history in export' : 'Updates automatically';
+  const timeline = timelinePage || current;
+  $('older-events').hidden = tab !== 'timeline' || !timeline.older_before;
+  $('latest-events').hidden = tab !== 'timeline' || !timelinePage;
+  $('view-note').textContent = tab === 'timeline' && timelinePage ? 'Earlier events · filters apply to this page' :
+    selectedAgent ? nameOf(selectedAgent) : tab === 'timeline' && current.older_before ? 'Latest 200 events' : 'Updates automatically';
   const query = $('search').value.toLowerCase();
   const matches = item => (!query || JSON.stringify(item).toLowerCase().includes(query)) && (!selectedAgent ||
     (item.agent_id || item.author || item.from) === selectedAgent || item.to === selectedAgent);
   if (tab === 'timeline') {
     const started = new Date(current.created).getTime();
-    for (const e of current.events.filter(matches)) {
+    for (const e of timeline.events.filter(matches)) {
       const item = el('details', undefined, 'event' + (/FAILED|BLOCKED|REJECTED|EXHAUSTED/.test(e.event_type) ? ' warn' : ''));
       item.dataset.detailId = e.event_id;
       const summary = el('summary'); const title = el('span', labels[e.event_type] || human(e.event_type), 'event-title');
