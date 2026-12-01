@@ -1135,6 +1135,8 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   - [x] Explain missing reviewer verdicts in the evaluation report, including
     provider HTTP status when available and runs paused before a verdict.
 - [ ] Paginate/cache large histories and traces and improve their responsiveness.
+  - [x] Provide authenticated, task-scoped trace pages with a stable older-event
+    cursor. Each page reads at most 201 SQLite rows and returns at most 200 events.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
 - [ ] Remote multi-user hosting is a separate possible project requiring authentication
   and isolation. It is not part of the current local, one-active-run server commitment.

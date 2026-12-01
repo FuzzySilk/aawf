@@ -507,6 +507,24 @@ class DashboardHTTPTests(unittest.TestCase):
         code, _, body = self.request("GET", "/api/runs/" + id_, authenticated=True)
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(body)["state"], "completed")
+        timeline = json.loads(body)['events']
+        endpoint = '/api/runs/' + id_ + '/events'
+        get_page = lambda query: self.request('GET', endpoint + query, authenticated=True)
+        self.assertEqual(self.request('GET', endpoint)[0], 403)
+        for query in ('?limit=0', '?limit=201', '?before=bad', '?limit=1&limit=2'):
+            self.assertEqual(get_page(query)[0], 400)
+        collected = []
+        query = '?limit=7'
+        while True:
+            code, _, data = get_page(query)
+            self.assertEqual(code, 200)
+            page = json.loads(data)
+            collected = page['events'] + collected
+            if page['older_before'] is None:
+                break
+            query = '?limit=7&before=' + str(page['older_before'])
+        self.assertEqual(collected, self.dashboard.snapshot(id_, full_events=True)['events'])
+        self.assertEqual(collected[-200:], timeline)
         code, headers, body = self.request("GET", "/api/runs/" + id_ + "/export", authenticated=True)
         self.assertEqual(code, 200)
         self.assertIn("attachment", headers["Content-Disposition"])

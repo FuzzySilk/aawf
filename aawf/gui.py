@@ -23,7 +23,7 @@ from .acceptance_profiles import PROFILES as ACCEPTANCE_PROFILES
 from .role_models import ROLES, RoleProvider, model_routes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from .benchmarks import ScriptedProvider, builtin_cases
@@ -523,6 +523,24 @@ class Dashboard:
             return [{"id": r.id, "objective": r.objective[:160], "state": r.state,
                      "created": r.created, "kind": r.kind} for r in sorted(self.runs.values(), key=lambda r: r.created, reverse=True)[:150]]
 
+    def event_page(self, id_, before=None, limit=200):
+        if type(limit) is not int or not 1 <= limit <= 200 or (
+                before is not None and (type(before) is not int or not 1 <= before <= 2**63 - 1)):
+            raise ValueError("Invalid event cursor or page size")
+        with self.lock:
+            run = self.runs[id_]
+            task_id = run.task_id
+        rows = []
+        if task_id:
+            with closing(self._database(run.directory)) as db:
+                where = 'task_id=?' if before is None else 'task_id=? AND seq<?'
+                args = (task_id,) if before is None else (task_id, before)
+                rows = db.execute(f'SELECT seq,body FROM events WHERE {where} ORDER BY seq DESC LIMIT ?',
+                                  (*args, limit + 1)).fetchall()
+        page = rows[:limit]
+        return {'events': [json.loads(body) for _, body in reversed(page)],
+                'older_before': page[-1][0] if len(rows) > limit else None}
+
     def snapshot(self, id_, *, full_events=False):
         from .agent_timing import agent_timing
         with self.lock:
@@ -532,11 +550,15 @@ class Dashboard:
             info = {"id": run.id, "objective": run.objective, "state": run.state, "created": run.created,
                     "kind": run.kind, "error": run.error, "directory": str(run.directory), "task_id": run.task_id}
         events, latest, integrity = [], {}, None
+        older_before = None
         if run.task_id:
             try:
                 with closing(self._database(run.directory)) as db:
                     db.execute("BEGIN")  # Events and records come from one consistent snapshot.
                     events = [json.loads(row[0]) for row in db.execute("SELECT body FROM events WHERE task_id=? ORDER BY seq", (run.task_id,))]
+                    if len(events) > 200 and not full_events:
+                        older_before = db.execute("SELECT seq FROM events WHERE task_id=? ORDER BY seq DESC LIMIT 1 OFFSET 199",
+                                                  (run.task_id,)).fetchone()[0]
                     for kind, key, body in db.execute("SELECT kind,id,body FROM records WHERE task_id=? ORDER BY seq", (run.task_id,)):
                         latest[kind, key] = json.loads(body)
                     if info["state"] not in ACTIVE:
@@ -577,7 +599,7 @@ class Dashboard:
                     file_ownership=next(iter(records('file_ownership')), {'owners': {}, 'scopes': {}}),
                     file_handoffs=records('file_handoff'),
                     verification=records("verification"), claims=records("claim"), result=result,
-                    events=events if full_events else events[-200:], event_count=len(events), integrity=integrity,
+                    events=events if full_events else events[-200:], older_before=older_before, event_count=len(events), integrity=integrity,
                     budget=task.get('budget', {}), task_context=task.get('context', {}), execution_mode=task.get('features', {}).get('mode'), can_resume=can_resume,
                     metrics={"tokens": tokens, "cost": cost, "uncertain_calls": uncertain, "tool_calls": tools,
                              "reserved_cost": sum(p["reserved_cost"] for p in reservations.values()),
@@ -718,6 +740,17 @@ def make_server(dashboard, port=8765):
                     self.send(200, dashboard.history())
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+", path):
                     self.send(200, dashboard.snapshot(path.rsplit("/", 1)[1]))
+                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/events", path):
+                    try:
+                        query = parse_qs(urlsplit(self.path).query, strict_parsing=True, keep_blank_values=True, max_num_fields=2)
+                        if set(query) - {'before', 'limit'} or any(len(v) != 1 for v in query.values()):
+                            raise ValueError
+                        page = dashboard.event_page(path.split('/')[3], int(query['before'][0]) if 'before' in query else None,
+                                                    int(query.get('limit', ['200'])[0]))
+                    except ValueError:
+                        self.send(400, {'error': 'Invalid event page request'})
+                        return
+                    self.send(200, page)
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/export", path):
                     self.send(200, dashboard.export(path.split("/")[3]), "text/html; charset=utf-8", download=True)
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/manifest\.json", path):
