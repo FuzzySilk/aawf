@@ -459,6 +459,10 @@ function render() {
     current.state === 'paused' ? 'Paused with work and accounting saved. Choose Continue run to adjust total limits and carry on.' :
     current.state === 'cancelled' ? 'Stopped. Saved artifacts and accounting are preserved. A request already accepted by the provider may still finish remotely.' : '');
   controls();
+  if (current.continuation_guidance) {
+    $('notice').hidden = false;
+    $('notice').textContent = [$('notice').textContent, current.continuation_guidance].filter(Boolean).join(' ');
+  }
   const key = JSON.stringify([current.event_count, current.state, current.agents, current.artifacts.length, selectedAgent, tab, $('search').value,
     tab === 'timing' && activeStates.has(current.state) ? Math.floor(current.agent_timing?.seconds || 0) : null]);
   if (key === renderKey) return;

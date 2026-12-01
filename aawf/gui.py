@@ -767,6 +767,8 @@ class Dashboard:
             for key in ('agents', 'artifacts', 'messages', 'work_items', 'file_ownership',
                         'file_handoffs', 'verification', 'claims', 'events', 'budget', 'task_context'):
                 info[key] = deepcopy(info[key])
+        from .run_guidance import guidance
+        info['continuation_guidance'] = guidance(info)
         return info
 
     def export(self, id_):
