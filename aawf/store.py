@@ -42,6 +42,8 @@ class Store:
                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
                 task_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS record_lookup ON records(task_id, kind, id);
+            CREATE INDEX IF NOT EXISTS events_task_seq ON events(task_id, seq);
+            CREATE INDEX IF NOT EXISTS records_task_seq ON records(task_id, seq);
             CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events
                 BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
             CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events

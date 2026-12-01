@@ -1149,6 +1149,9 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     2.7 ms and two-event refreshes from 38.2 to 7.7 ms. These measurements
     cover Python snapshot construction. Full exports and stopped runs still
     read SQLite afresh; stopped runs check the complete hash chain.
+  - [x] Index event pages and record updates by task and sequence for databases
+    shared by multiple tasks. Opening an existing store for writing installs
+    the indexes; read-only inspection works with the original schema.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
   - [x] Add the installed `aawf-gui` dashboard shortcut and exercise it from
     a fresh Windows environment using a locally built wheel.
