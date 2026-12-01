@@ -184,11 +184,24 @@ class WorkerInterruptionTests(unittest.TestCase):
                     before = host.snapshot(run)
                     ids = {r['display_name']:r['request_event_id'] for r in before['pending_requests']}
                     self.assertEqual(set(ids),set(order))
+                    from aawf.store import Store
+                    original = Store._event
+                    def interrupt_marker(store,task_id,kind,*args,**kwargs):
+                        if kind=='PEER_SETTLEMENT_PENDING':
+                            raise RuntimeError('interrupted partial settlement')
+                        return original(store,task_id,kind,*args,**kwargs)
+                    with patch.object(Store,'_event',interrupt_marker), self.assertRaises(RuntimeError):
+                        host.settle_request(run,ids[order[0]],usages[order[0]])
+                    rolled_back = host.snapshot(run)
+                    self.assertEqual(rolled_back['pending_requests'],before['pending_requests'])
+                    self.assertEqual(rolled_back['metrics']['cost'],before['metrics']['cost'])
                     self.assertTrue(host.settle_request(run,ids[order[0]],usages[order[0]]))
                 with closing(Dashboard(folder)) as host:
                     middle = host.snapshot(run)
                     self.assertTrue(middle['can_settle'])
                     self.assertFalse(middle['can_resume'])
+                    with self.assertRaisesRegex(ValueError,'remaining provider requests'):
+                        host.resume(run,{'request_id':'premature-resume'})
                     self.assertEqual([r['display_name'] for r in middle['pending_requests']],[order[1]])
                     self.assertEqual(middle['metrics']['reserved_tokens'],22)
                     self.assertAlmostEqual(middle['metrics']['reserved_cost'],.023)

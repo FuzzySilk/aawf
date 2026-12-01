@@ -45,6 +45,8 @@ def load_checkpoint(store, task_id):
         state = events[-1]['payload']['record']
         if state.get('version') != 1:
             raise ValueError('Unsupported checkpoint version')
+    elif events[-1]['event_type'] == 'PEER_SETTLEMENT_PENDING':
+        raise ValueError('Settle the remaining provider requests before continuing this run.')
     elif events[-1]['event_type'] == 'TASK_COMPLETED':
         state = _import_legacy(store, task_id, events)
     else:
