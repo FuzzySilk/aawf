@@ -1139,6 +1139,9 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     cursor. Each page reads at most 201 SQLite rows and returns at most 200 events.
   - [x] Browse earlier timeline pages in the dashboard, filter the displayed
     page and return to the latest events while the run continues.
+  - [x] Establish an offline polling benchmark with 4,002 synthetic events,
+    idle refreshes and refreshes after two new events. Reproduce it with
+    `python -m examples.dashboard_polling`.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
   - [x] Add the installed `aawf-gui` dashboard shortcut and exercise it from
     a fresh Windows environment using a locally built wheel.
