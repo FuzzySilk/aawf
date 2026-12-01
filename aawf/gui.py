@@ -356,6 +356,8 @@ class Dashboard:
                 if head != checkpoint_anchor:
                     raise RequestConflict('The checkpoint changed while preparing this continuation')
             if not existing:
+                if fingerprint and checkpoint_anchor is None and getattr(self, 'grant', None) and len(self.journal.runs()) >= self.grant.max_runs:
+                    raise RunSettingsError('Caller lifetime run allowance exhausted')
                 self.journal.record(key, fingerprint, run)
             run.state, run.error, run.controller, run.cancel_requested = 'starting', None, None, False
             self.runs[run.id] = run
@@ -790,8 +792,12 @@ class Dashboard:
             self.thread.join(timeout=35)
 
 
-def make_server(dashboard, port=8765):
-    token = secrets.token_urlsafe(32)
+def make_server(dashboard, port=8765, *, caller_token=None):
+    if caller_token is not None and (not isinstance(caller_token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{32,128}', caller_token)):
+        raise ValueError('Use a private randomly generated URL-safe caller token of at least 32 characters')
+    if getattr(dashboard, 'grant', None) and caller_token is None:
+        raise ValueError('A scoped caller listener requires a private caller token')
+    token = caller_token or secrets.token_urlsafe(32)
     assets = Path(__file__).with_name("web")
 
     class Handler(BaseHTTPRequestHandler):
@@ -818,6 +824,9 @@ def make_server(dashboard, port=8765):
             self.wfile.write(body)
 
         def allowed(self, api=False):
+            if caller_token is not None and not urlsplit(self.path).path.startswith('/api/v1/runs'):
+                self.send(404, {'error': 'Not found'})
+                return False
             hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
             host = self.headers.get("Host", "")
             origin = self.headers.get("Origin")

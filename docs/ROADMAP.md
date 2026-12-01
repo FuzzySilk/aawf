@@ -1206,9 +1206,12 @@ remote multi-user hosting or merge a caller's internal responsibilities into AAW
   Define request identity and retry semantics to avoid duplicate runs/side effects.
   [Durable lifecycle controls](architecture.md#durable-lifecycle-controls)
   preserve the run handle across process death and reject conflicting retries.
-- [ ] **I3 — Authority and isolation:** callers cannot grant permissions or budgets
+- [x] **I3 — Authority and isolation:** callers cannot grant permissions or budgets
   beyond their host authorization. Keep credentials private, separate run workspaces
   and preserve verification boundaries, accounting and audit records across callers.
+  The scoped loopback listener binds a private token, durable workspace,
+  cumulative per-run ceilings and lifetime run count to a host-selected caller.
+  Two independent callers exercised cross-token and cross-run denial.
 - [ ] **I4 — Integration validation:** exercise a small local caller through success,
   pause/continue, cancellation and failure, and demonstrate programmatic retrieval
   of reports/artifacts. Future MOSAIC/other callers use this contract only after

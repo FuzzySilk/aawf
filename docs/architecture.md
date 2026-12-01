@@ -101,6 +101,32 @@ two dashboard processes from executing concurrently in the same runs root.
 | GET `artifacts/{artifact_id}` | Retrieve an exact published artifact from the settled run's verified trace. |
 | GET `report.md` or `report.html` | Download the human-readable report. |
 
+### Scoped local callers
+
+A host can open a dedicated loopback listener per caller with
+`aawf.caller_host.caller_server`. Choose a stable caller name, a persistent
+private runs root, and a private token generated with `secrets.token_urlsafe(32)`.
+Give the caller its listener address and token. Only versioned run routes are
+available. Each name selects a separate directory for receipts, traces and
+workspaces. The caller cannot choose this directory in a request.
+
+```python
+from aawf import Budget
+from aawf.caller_host import CallerGrant, caller_server
+
+grant = CallerGrant(Budget(max_external_cost=0.50), max_runs=3)
+with caller_server("caller-data", "report-writer", private_token, grant, port=8766) as server:
+    server.serve_forever()
+```
+
+This grant permits three lifetime runs, each capped at the specified budget.
+The default capability is artifacts only. The host can grant file tools with
+`allow_files=True` and offline Python with both `allow_files=True` and
+`allow_python=True`. Scoped requests require independent verification and
+cannot select provider prices, inject callbacks, enable web access or raise
+the grant on continuation. The host owns API credentials. This isolation
+applies to HTTP callers; host filesystem access remains an OS responsibility.
+
 ## From goal to deliverable
 
 ```mermaid
