@@ -279,11 +279,21 @@ task runs at a time. The controller's verification and permission rules still ap
 Each GUI run saves `result.json`, `trace.sqlite`, `trace.html`, and its confined
 text-file workspace under `runs/gui_<id>/`. Select a paused or blocked run and choose
 **Continue run** to adjust its **total** allowances, optionally enable Python testing,
-and provide guidance about a resolved blocker. Existing usage is not reset. Budget
+and provide guidance about a resolved blocker. Use **Draft team follow-up** to
+prepare an editable note for the saved team. Review it before submitting the
+continuation. Existing usage is not reset. Budget
 exhaustion pauses work; time spent paused does not consume the active-time limit.
 The GUI remembers new-run form settings in this browser. It supports selected source
-imports for Python builds; it does not yet approve restricted tools. Unclean crashes with ambiguous action outcomes cannot
-be automatically resumed; see [continuation and its limits](docs/continuation.md). Saved
+imports for Python builds; it does not yet approve restricted tools.
+
+After an interruption, **Settle pending call** appears when the dashboard can
+verify the file operation and identify the pending model calls. Select a worker
+and enter the provider-reported usage or choose to charge its full reservation
+as uncertain. You can settle workers in either order, even across restarts.
+Once all calls are settled and the run is eligible, choose **Continue run** to
+resume the same team. [Recovery steps and limits](docs/continuation.md#an-interrupted-edit-with-a-pending-peer-call).
+
+Saved
 runs remain readable after restart. It displays recorded actions and outputs,
 not private model reasoning. Task contents in saved traces should remain private.
 
@@ -492,6 +502,10 @@ limits and shared cost accounting apply; the Python sandbox remains offline.
 Optional [Research questions](docs/research-evidence.md) require answers linked to
 exact saved source lines, separate reviewer judgments about support/completeness,
 and verifier-owned reads of every cited line. Read coverage is not proof of truth.
+For new independently reviewed runs, enter each requested qualification under
+**Required details**. In the **Report** tab, each covered detail shows the
+candidate claim ID and its exact text. A detail marked missing or unverified
+blocks approval.
 Research leads receive answer candidates and an explicit completion action; all
 host gates are rechecked when the chosen answer is submitted.
 The [research reviewer controls](docs/research-review-evaluation.md) separately
@@ -614,7 +628,7 @@ To choose a workload, run `python -m examples.task_families`. The catalog covers
 constraint reasoning, debugging, research, component programming and writing.
 Each entry explains how the agents divide the work, what the host can check and
 where human judgment is still needed. Use `--check memo` for the writing
-controls or `--check all` for all five. These checks use no model credit. The
+controls or `--check all` for all ten entries. These checks use no model credit. The
 debugging and component-programming checks require the prepared Docker sandbox.
 
 ```powershell
