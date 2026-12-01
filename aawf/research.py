@@ -331,7 +331,11 @@ def repair_feedback(controller, artifacts):
             issues.extend(dict(row) for row in checks.get(field,[]) if row['status'] != good)
         issues.extend(dict(row) for row in report.get('criterion_checks',[]) if row['status'] != 'passed')
         # Rationale text is model judgment. Never transfer this verdict to revisions.
-        rows.append({'artifact_id':report['artifact_id'], 'verification_id':report['id'], 'verdict':report['verdict'],
+        parts = {part['id']:part['text'] for part in question_requirements(controller.task)}
+        missing_parts = [{'id':check['criterion_id'],'text':parts[check['criterion_id']],'status':check['status']}
+                         for check in report.get('criterion_checks',[]) if check.get('criterion_id') in parts
+                         and check['status'] != 'passed']
+        rows.append({'unmet_required_parts':missing_parts, 'artifact_id':report['artifact_id'], 'verification_id':report['id'], 'verdict':report['verdict'],
                      'findings':[f[:1000] for f in report['findings'][:4]],
                      'issues':[{k:v for k,v in issue.items() if k in
                                 ('claim_id','question_id','criterion_id','status','rationale')} for issue in issues[:8]],

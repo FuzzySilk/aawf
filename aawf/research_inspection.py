@@ -1,5 +1,20 @@
 """Claim-local view of evidence already inspected by an assigned reviewer."""
+import re
+
 from .store import canonical
+
+
+def quotation_check(text, passages, complete):
+    """Compare explicit double-quoted spans against individual cited passages."""
+    quotes = [a or b for a,b in re.findall(r'"([^"\n]+)"|“([^”\n]+)”', text)]
+    if not quotes:
+        return {}
+    normalized = [' '.join(p.split()) for p in passages]
+    absent = [q for q in quotes if not any(' '.join(q.split()) in p for p in normalized)]
+    return {'quotation_check': {'quoted_spans':len(quotes), 'unmatched_after_complete_read':absent if complete else [],
+             'coverage_complete':complete,
+             'note':'Literal comparison after whitespace normalization. Assess paraphrases, attribution and scope separately.'}}
+
 
 
 def review_inspection(controller, agent, target, coverage):
@@ -17,12 +32,17 @@ def review_inspection(controller, agent, target, coverage):
     for answer in target['content']['answers']:
         for claim in answer['claims']:
             row = {'claim_id':claim['id'], 'text':claim['text'], 'citations':[]}
+            passages = []
+            complete = True
             for citation in (c for c in coverage if c['claim_id'] == claim['id']):
                 lines = returned.get((citation['source_id'], citation['source_sha256']), {})
                 excerpt = '\n'.join(f'{n}: {lines[n]}' for n in range(citation['start_line'],citation['end_line']+1) if n in lines)
+                complete = complete and not citation['missing_lines']
+                passages.append(' '.join(lines[n] for n in range(citation['start_line'],citation['end_line']+1) if n in lines))
                 row['citations'].append({k:citation[k] for k in
                     ('source_id','source_sha256','start_line','end_line','missing_lines','read_event_ids')})
                 row['citations'][-1].update(read_excerpt=excerpt[:1200], excerpt_truncated=len(excerpt)>1200)
+            row.update(quotation_check(claim['text'], passages, complete and bool(passages)))
             size = len(canonical(row).encode())
             if len(rows)>=8 or used+size>12_000:
                 omitted.append(claim['id'])

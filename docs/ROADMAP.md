@@ -424,6 +424,7 @@ the broader modularization commitment remains in section 6.
 - [ ] **In progress:** Improve research citation precision and complete-question coverage on varied
   real tasks. Extend partial-support controls and measure both false approvals
   and false rejections; do not claim that read coverage proves truth.
+  - 2026-12-01: The reviewer now sees literal quotation mismatches against its own fully inspected cited passages. Separate sources cannot be spliced to manufacture a quotation. Producers see the exact unmet requirement text on rejected reviews. Two frozen-source controls grade wrong citations and omitted qualifications separately. Semantic coverage on varied unrestricted prose remains open.
 - [x] **October 27, 2026 — Claim inspection:** show each claim with only its own
   citations and the assigned reviewer's actual reads; bound previews and retain
   snapshot/read provenance. [Implementation and limits](research-evidence.md#claim-local-reviewer-inspection).
