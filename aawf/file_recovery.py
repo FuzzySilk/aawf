@@ -93,8 +93,8 @@ def reconcile(store, task_id, workspace):
         receipt = {'tool': payload['tool'], 'call_id': call['event_id'], 'agent_id': call['agent_id'], 'path': path, 'outcome': outcome,
                    'observed_sha256': current, 'message': message}
         if intent.get('observation_only'):
-            receipt['message'] = ('Intended file contents are present.' if current == intent['expected']
-                                  else 'Original file state is present.') + ' Concurrent work remains interrupted; reservations are preserved.'
+            receipt['message'] = ('Recovery inspection found the intended file contents.' if current == intent['expected']
+                                  else 'Recovery inspection found the original file state.') + ' Concurrent work remains interrupted; reservations are preserved.'
             store.event(task_id, 'FILE_EFFECT_OBSERVED', receipt, call['agent_id'])
             return 'interrupted', receipt['message']
         row = store.db.execute('SELECT state FROM write_recovery WHERE task=?', (task_id,)).fetchone()

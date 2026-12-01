@@ -877,15 +877,20 @@ class Controller:
             raise PolicyDenied("Tool is prohibited")
         host_review = self.task.context.get('operator_file_approval') and name in {'write_file','edit_file'}
         if tool.permission == Permission.APPROVAL_REQUIRED or host_review:
+            arguments = copy.deepcopy(arguments)
             if tool.risk in {"high", "critical"}:
                 proposals = [a for a in self.store.records(self.id, "artifact") if a["type"] == "action_proposal"
                              and a["author"] == agent.id and a["content"] == {"tool": name, "arguments": arguments}]
                 if not any(self._verified(a["id"]) for a in proposals):
                     raise PolicyDenied("High-impact actions require independent review of an exact action_proposal artifact")
             request = self.emit("APPROVAL_REQUESTED", {"tool": name, "arguments": arguments}, agent)
-            approved = self.approval(name, copy.deepcopy(arguments), agent.id) if self.approval else False
-            if inspect.isawaitable(approved):
-                approved = await approved
+            try:
+                approved = self.approval(name, copy.deepcopy(arguments), agent.id) if self.approval else False
+                if inspect.isawaitable(approved):
+                    approved = await approved
+            except asyncio.CancelledError:
+                self.emit("APPROVAL_CANCELLED", {"tool": name, "request_event_id": request['event_id']}, agent)
+                raise
             if approved is not True:
                 self.emit("APPROVAL_DENIED", {"tool": name, "request_event_id": request['event_id']}, agent)
                 raise PolicyDenied("Host approval is required for this exact invocation")

@@ -98,6 +98,13 @@ two dashboard processes from executing concurrently in the same runs root.
 
 #### File-write recovery
 
+For a worker or a lead with unfinished peers, the host can inspect a file
+call at the end of the trace and record a `FILE_EFFECT_OBSERVED` event linked
+to the original actor and invocation. The observation describes the bytes
+at inspection time. The run stays interrupted. Pending model calls remain
+reserved under their original agent IDs and request events. The local status
+API exposes these as `pending_requests`; startup makes no new model calls.
+
 For a dashboard lead using the built-in `write_file` or `edit_file` with no unfinished peers,
 AAWF records the original and intended file fingerprints and binds its
 continuation state to the audited call. On restart the host acquires the

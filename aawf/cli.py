@@ -129,7 +129,7 @@ def run_task(args):
         context['completion_reserve_percent'] = reserve
     if args.artifact_only: context['artifact_only'] = True
     if getattr(args, 'approve_file_changes', False):
-        if args.artifact_only or not sys.stdin.isatty():
+        if args.artifact_only or (not args.preview and not sys.stdin.isatty()):
             raise ValueError('--approve-file-changes requires file tools and an interactive terminal')
         context['operator_file_approval'] = True
     if args.preset: context['execution_preset'] = preset_record(request)
