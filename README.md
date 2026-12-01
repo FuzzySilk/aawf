@@ -125,6 +125,11 @@ From this directory, using the same Python environment as the CLI:
 python -m aawf gui
 ```
 
+After installing AAWF, you can also run `aawf-gui` from your project
+directory. Use `aawf-gui --help` for options such as `--port`, `--runs-dir`
+and `--no-browser`. The working directory determines the default run folder
+and `.env` location.
+
 This opens `http://127.0.0.1:8765/` in your browser. No Node installation, extra
 Python packages, or separate Conda environment is needed. Your existing `.env`
 supplies the model, prices, and API key; the key stays in the Python process.

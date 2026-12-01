@@ -349,6 +349,11 @@ async def execute(args):
         store.close()
 
 
+def dashboard_main():
+    """Installed dashboard shortcut with the same flags as the GUI subcommand."""
+    return main(['gui', *sys.argv[1:]])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="aawf", description="Bounded, observable adaptive agent collaboration")
     sub = parser.add_subparsers(dest="command", required=True)

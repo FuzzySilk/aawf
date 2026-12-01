@@ -1140,6 +1140,8 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   - [x] Browse earlier timeline pages in the dashboard, filter the displayed
     page and return to the latest events while the run continues.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
+  - [x] Add the installed `aawf-gui` dashboard shortcut and exercise it from
+    a fresh Windows environment using a locally built wheel.
 - [ ] Remote multi-user hosting is a separate possible project requiring authentication
   and isolation. It is not part of the current local, one-active-run server commitment.
 
