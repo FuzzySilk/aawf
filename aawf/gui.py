@@ -37,6 +37,7 @@ from .runtime import Controller
 from .store import Store
 from .dashboard_trace import DashboardTrace
 from .integration_contract import settled_result, task_request
+from .request_journal import RequestConflict, RequestJournal
 from .agent_timing import AgentTiming
 from .tools import FileWorkspace, PolicyDenied, Registry
 from .project_inputs import (validate_files, preview as preview_project, seed_project,
@@ -205,6 +206,7 @@ class Run:
     controller: Controller | None = None
     future: object = None
     sandbox_image: str | None = None
+    cancel_requested: bool = False
 
 
 class Dashboard:
@@ -219,16 +221,35 @@ class Dashboard:
         self.demo_delay = demo_delay
         self.sandbox_probe = sandbox_probe
         self.runs = {}
-        self.requests = {}
+        self.journal = RequestJournal(self.root)
         self._poll_lock = threading.Lock()
         self._poll_key = self._poll_trace = None
         self._history_lock = threading.Lock()
         self._history_cursors = {}
         self.lock = threading.RLock()
+        self._restore_handles()
         self.closed = False
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self._loop, name="aawf-dashboard", daemon=True)
         self.thread.start()
+
+    def _restore_handles(self):
+        for id_, directory, objective, kind, created, task_id in self.journal.runs():
+            if id_ in self.runs and self.runs[id_].future is not None:
+                continue
+            run = Run(id_, self.journal.workspace.path(directory), task_id, objective, 'interrupted', created, kind)
+            run.error = 'Launch was recorded. Execution is unconfirmed; inspect its trace before continuing.'
+            if task_id:
+                try:
+                    with closing(self._database(run.directory)) as db:
+                        last = db.execute('SELECT body FROM events WHERE task_id=? ORDER BY seq DESC LIMIT 1', (task_id,)).fetchone()
+                    event = json.loads(last[0]) if last else {}
+                    if event.get('event_type') in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'}:
+                        run.state = event['payload']['record']['status']
+                        run.error = None
+                except (ValueError, OSError, sqlite3.Error, KeyError):
+                    pass
+            self.runs[id_] = run
 
     def _loop(self):
         asyncio.set_event_loop(self.loop)
@@ -281,8 +302,15 @@ class Dashboard:
         with self.lock:
             if self.closed:
                 raise BusyError("Dashboard is shutting down")
-            if request_id in self.requests:
-                return self.requests[request_id]  # Repeated HTTP request never pays twice.
+            fingerprint = self.journal.fingerprint('start', None, data)
+            existing = self.journal.lookup(request_id, fingerprint)
+            reserved = None
+            if existing:
+                if existing not in self.runs:
+                    self._restore_handles()
+                reserved = self.runs[existing]
+                if reserved.future or reserved.task_id or reserved.directory.exists():
+                    return existing
             if any(r.state in ACTIVE for r in self.runs.values()):
                 raise BusyError("A run is already active. Stop it or wait for it to finish")
             settings = None
@@ -300,14 +328,43 @@ class Dashboard:
                     default = {key: settings.get(key) for key in ('model', 'input_price', 'output_price', 'reasoning_effort')}
                     task.context['role_models'] = model_routes({role: task.context['role_models'].get(role, default)
                                                               for role in ROLES})
-            id_ = "gui_" + uuid4().hex
-            run = Run(id_, self.root / id_, objective=task.objective if task else "Scripted parallel research demo",
+            id_ = existing or "gui_" + uuid4().hex
+            run = reserved or Run(id_, self.root / id_, objective=task.objective if task else "Scripted parallel research demo",
                       created=datetime.now(timezone.utc).isoformat(), kind=kind,
                       sandbox_image=sandbox["image_id"] if sandbox else None)
-            self.runs[id_] = run
-            self.requests[request_id] = id_
-            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, input_files=data.get('project_files'), search_settings=search_settings), self.loop)
-            return id_
+            run.sandbox_image = sandbox["image_id"] if sandbox else None
+            return self._launch(request_id, fingerprint, run, task, settings, reserved=bool(reserved),
+                                input_files=data.get('project_files'), search_settings=search_settings)
+
+    def _launch(self, key, fingerprint, run, task, settings, *, checkpoint_anchor=None, reserved=False, **kwargs):
+        try:
+            lease = self.journal.lease()
+        except RequestConflict:
+            existing = self.journal.lookup(key, fingerprint)
+            if existing:
+                return existing
+            raise
+        try:
+            existing = self.journal.lookup(key, fingerprint)
+            if existing and (not reserved or run.directory.exists()):
+                self._restore_handles()
+                lease.close()
+                return existing
+            if checkpoint_anchor:
+                with closing(self._database(run.directory)) as db:
+                    head = db.execute('SELECT hash FROM events ORDER BY seq DESC LIMIT 1').fetchone()
+                if head != checkpoint_anchor:
+                    raise RequestConflict('The checkpoint changed while preparing this continuation')
+            if not existing:
+                self.journal.record(key, fingerprint, run)
+            run.state, run.error, run.controller, run.cancel_requested = 'starting', None, None, False
+            self.runs[run.id] = run
+            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, **kwargs), self.loop)
+            run.future.add_done_callback(lambda _: lease.close())
+            return run.id
+        except BaseException:
+            lease.close()
+            raise
 
     def _search(self, task):
         settings = self.load_search_settings() if (task.context.get('web_research') or {}).get('search') else None
@@ -323,9 +380,8 @@ class Dashboard:
             key = data.get('request_id', '')
             if not isinstance(key, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', key):
                 raise RunSettingsError('A valid continuation request identifier is required')
-            if key in self.requests:
-                if self.requests[key] != id_:
-                    raise RunSettingsError('Request identifier was already used for another run')
+            fingerprint = self.journal.fingerprint('resume', id_, data)
+            if self.journal.lookup(key, fingerprint):
                 return id_
             run = self.runs.get(id_)
             if run is None:
@@ -338,7 +394,9 @@ class Dashboard:
                 pass  # Validate the discovered directory and database path.
             store = Store(run.directory / 'trace.sqlite')
             try:
+                store.db.execute('BEGIN')
                 state = load_checkpoint(store, run.task_id)
+                anchor = store.db.execute('SELECT hash FROM events ORDER BY seq DESC LIMIT 1').fetchone()
                 if not isinstance(data.get('budget', {}), dict):
                     raise RunSettingsError('Budget must contain total limits')
                 request = {'request_id': key, 'objective': state['task']['objective'],
@@ -400,10 +458,9 @@ class Dashboard:
                 raise RunSettingsError(str(exc)) from None
             finally:
                 store.close()
-            run.sandbox_image, run.state, run.error, run.controller = image_id, 'starting', None, None
-            self.requests[key] = id_
-            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, state, note, search_settings=search_settings), self.loop)
-            return id_
+            run.sandbox_image = image_id
+            return self._launch(key, fingerprint, run, task, settings, checkpoint_anchor=anchor,
+                                continuation=state, note=note, search_settings=search_settings)
 
     async def _execute(self, run, task, settings, continuation=None, note='', input_files=None, search_settings=None):
         store = None
@@ -456,11 +513,12 @@ class Dashboard:
                 controller.emit("DASHBOARD_RUN_CREATED", {"kind": run.kind})
             with self.lock:
                 run.controller, run.task_id, run.objective = controller, controller.id, task.objective
+                self.journal.bind(run.id, controller.id)
                 stop = run.state == "stopping"
                 if not stop:
                     run.state = "running"
             if stop:
-                self.loop.call_soon(controller.request_pause)
+                self.loop.call_soon(controller.request_stop if run.cancel_requested else controller.request_pause)
             result = await controller.run()
             (run.directory / "result.json").write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
             export_trace(store, controller.id, run.directory / "trace.html")
@@ -475,16 +533,24 @@ class Dashboard:
             if store:
                 store.close()
 
-    def stop(self, id_):
+    def stop(self, id_, *, cancel=False, request_id=None):
         with self.lock:
             run = self.runs.get(id_)
             if run is None:
                 raise KeyError("Unknown run")
+            if request_id is not None:
+                if not isinstance(request_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', request_id):
+                    raise RunSettingsError('Invalid lifecycle request identifier')
+                fingerprint = self.journal.fingerprint('cancel' if cancel else 'pause', id_, {})
+                if self.journal.lookup(request_id, fingerprint):
+                    return False
+                self.journal.record(request_id, fingerprint, run)
             if run.state not in ACTIVE:
                 return False
+            run.cancel_requested |= cancel
             run.state = "stopping"
             if run.controller:
-                self.loop.call_soon_threadsafe(run.controller.request_pause)
+                self.loop.call_soon_threadsafe(run.controller.request_stop if run.cancel_requested else run.controller.request_pause)
             return True
 
     def _database(self, directory):
@@ -780,6 +846,20 @@ def make_server(dashboard, port=8765):
                     self.send(200, dashboard.configuration())
                 elif path == "/api/runs":
                     self.send(200, dashboard.history())
+                elif re.fullmatch(r"/api/v1/runs/[a-z0-9_]+/status", path):
+                    snap = dashboard.snapshot(path.split('/')[4])
+                    self.send(200, {'version': 1, 'run_id': snap['id'], 'task_id': snap['task_id'],
+                                    'status': snap['state'], 'can_resume': snap['can_resume'],
+                                    'usage': snap['metrics'], 'error': snap['error']})
+                elif re.fullmatch(r"/api/v1/runs/[a-z0-9_]+/artifacts/[A-Za-z0-9_]+", path):
+                    _, _, _, _, run_id, _, artifact_id = path.split('/')
+                    snap = dashboard.snapshot(run_id, full_events=True)
+                    if snap['state'] in ACTIVE or snap['integrity'] is not True:
+                        raise BusyError('Artifact retrieval requires a settled, intact trace')
+                    artifact = next((e['payload']['record'] for e in reversed(snap['events'])
+                                     if e['payload'].get('kind') == 'artifact' and
+                                     e['payload']['record']['id'] == artifact_id), None)
+                    self.send(200 if artifact else 404, {'version': 1, 'artifact': artifact} if artifact else {'error': 'Unknown artifact'})
                 elif re.fullmatch(r"/api/v1/runs/[a-z0-9_]+/result", path):
                     snapshot = dashboard.snapshot(path.split('/')[4], full_events=True)
                     if snapshot['state'] in ACTIVE:
@@ -803,12 +883,12 @@ def make_server(dashboard, port=8765):
                     self.send(200, page)
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+", path):
                     self.send(200, dashboard.snapshot(path.rsplit("/", 1)[1]))
-                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/events", path):
+                elif re.fullmatch(r"/api/(?:v1/)?runs/[a-z0-9_]+/events", path):
                     try:
                         query = parse_qs(urlsplit(self.path).query, strict_parsing=True, keep_blank_values=True, max_num_fields=2)
                         if set(query) - {'before', 'limit'} or any(len(v) != 1 for v in query.values()):
                             raise ValueError
-                        page = dashboard.event_page(path.split('/')[3], int(query['before'][0]) if 'before' in query else None,
+                        page = dashboard.event_page(path.split('/')[-2], int(query['before'][0]) if 'before' in query else None,
                                                     int(query.get('limit', ['200'])[0]))
                     except ValueError:
                         self.send(400, {'error': 'Invalid event page request'})
@@ -824,9 +904,9 @@ def make_server(dashboard, port=8765):
                     content = (sources_markdown if markdown else sources_html)(dashboard.report_data(path.split('/')[3]))
                     self.send(200, content, 'text/markdown; charset=utf-8' if markdown else 'text/html; charset=utf-8',
                               download='aawf-sources.md' if markdown else 'aawf-sources.html')
-                elif re.fullmatch(r"/api/runs/[a-z0-9_]+/report\.(html|md)", path):
+                elif re.fullmatch(r"/api/(?:v1/)?runs/[a-z0-9_]+/report\.(html|md)", path):
                     markdown = path.endswith(".md")
-                    self.send(200, dashboard.report(path.split("/")[3], markdown=markdown),
+                    self.send(200, dashboard.report(path.split("/")[-2], markdown=markdown),
                               "text/markdown; charset=utf-8" if markdown else "text/html; charset=utf-8",
                               download="aawf-report.md" if markdown else "aawf-report.html")
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/files", path):
@@ -842,7 +922,7 @@ def make_server(dashboard, port=8765):
                     self.send(404, {"error": "Not found"})
             except KeyError:
                 self.send(404, {"error": "Run not found"})
-            except BusyError as exc:
+            except (BusyError, RequestConflict) as exc:
                 self.send(409, {"error": str(exc)})
             except (OSError, ValueError, PolicyDenied, sqlite3.Error):
                 self.send(500, {"error": "Unable to read the saved run"})
@@ -880,13 +960,22 @@ def make_server(dashboard, port=8765):
                     self.send(202, {"id": dashboard.start(data)})
                 elif path == "/api/v1/runs":
                     self.send(202, {"version": 1, "run_id": dashboard.start(task_request(data))})
+                elif re.fullmatch(r"/api/v1/runs/[a-z0-9_]+/(pause|cancel|resume)", path):
+                    run_id, command = path.split('/')[-2:]
+                    if command == 'resume':
+                        dashboard.resume(run_id, data)
+                    elif isinstance(data, dict) and set(data) == {'request_id'} and isinstance(data['request_id'], str):
+                        dashboard.stop(run_id, cancel=command == 'cancel', request_id=data['request_id'])
+                    else:
+                        raise RunSettingsError('Pause and cancel require a request identifier')
+                    self.send(202, {'version': 1, 'run_id': run_id})
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/stop", path):
                     self.send(200, {"stopping": dashboard.stop(path.split("/")[3])})
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/resume", path):
                     self.send(202, {"id": dashboard.resume(path.split('/')[3], data)})
                 else:
                     self.send(404, {"error": "Not found"})
-            except BusyError as exc:
+            except (BusyError, RequestConflict) as exc:
                 self.send(409, {"error": str(exc)})
             except KeyError:
                 self.send(404, {"error": "Run not found"})

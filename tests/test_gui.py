@@ -308,7 +308,7 @@ class DashboardTests(unittest.TestCase):
         result = self.wait(id_)
         self.assertEqual(result["state"], "paused")
         self.assertTrue(result["integrity"])
-        self.assertEqual(len(list(self.root.iterdir())), 1)
+        self.assertEqual(len([p for p in self.root.iterdir() if p.is_dir()]), 1)
         self.assertEqual(self.dashboard.start(request), id_)  # No rerun even after completion.
 
     def test_configuration_omits_secret_and_demo_needs_no_key(self):

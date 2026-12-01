@@ -51,7 +51,7 @@ through the same validator as a GUI submission.
 
 | Field | Meaning |
 | --- | --- |
-| `request_id`, `objective` | Caller-generated identifier of 8–64 letters, digits, underscores or hyphens, and the goal text. Reuse an identifier only for the same submission. The running dashboard deduplicates it in memory. |
+| `request_id`, `objective` | Caller-generated identifier of 8–64 letters, digits, underscores or hyphens, and the goal text. Repeat the same payload and ID to retrieve the original run, including after a server restart. |
 | `project_files`, `web_research` | Selected relative filenames mapped to text for a Python build, or controlled research settings including approved sources. Host paths and credentials belong to the host. |
 | `python_sandbox`, `python_profile`, `artifact_only` | Requested execution capabilities. The host checks supported configurations and tool permissions. |
 | `budget` | Cumulative limits such as `max_agents`, `max_tokens`, `max_external_cost`, `max_wall_time` and `max_steps_per_agent`. Omitted values use the dashboard defaults. |
@@ -75,8 +75,31 @@ Clients should ignore unfamiliar response fields and reject unsupported
 envelope versions. Removing a field or changing its meaning requires a new
 major contract version. Nested organization settings retain their own version.
 The legacy GUI routes, checkpoint format and `result.json` retain their
-existing shapes. Durable retry identity across server restarts and separate
-caller budgets belong to the later lifecycle and authorization work.
+existing shapes.
+
+### Durable lifecycle controls
+
+The host commits the request fingerprint and run handle before scheduling
+work. Object key order is immaterial. A changed payload or operation using
+the same key returns 409. Receipts live alongside the run directories in
+`dashboard-requests.sqlite`; back up the entire runs directory. Historical
+submissions made before receipts were introduced have no recoverable request key.
+
+An exact retry can launch the originally reserved handle if the process died
+before creating its workspace. Once the workspace exists, a retry only returns
+the handle. A settled run recovers its recorded status. An unclean trace shows
+`interrupted` for inspection. An explicit continuation requires a clean
+checkpoint and preserves cumulative usage. A SQLite execution lease prevents
+two dashboard processes from executing concurrently in the same runs root.
+
+| Method and suffix under `/api/v1/runs/{run_id}/` | Use |
+| --- | --- |
+| GET `status` | State, task ID, continuation availability and usage. |
+| GET `events?limit=50` | Chronological events in a bounded page. Pass `older_before` as `before` for the preceding page. |
+| POST `pause` or `cancel` | Send `{"request_id":"unique-command-id"}`. A 202 acknowledges the command; poll status for settlement. |
+| POST `resume` | Send a fresh request ID and optionally a `budget` of cumulative limits, plus a continuation `note`. Retrying the accepted command returns the same handle. |
+| GET `artifacts/{artifact_id}` | Retrieve an exact published artifact from the settled run's verified trace. |
+| GET `report.md` or `report.html` | Download the human-readable report. |
 
 ## From goal to deliverable
 

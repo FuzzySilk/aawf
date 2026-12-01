@@ -1201,9 +1201,11 @@ remote multi-user hosting or merge a caller's internal responsibilities into AAW
   The [v1 local contract](architecture.md#local-task-and-result-contract-v1)
   accepts the dashboard's bounded request settings and returns an audited
   settled result, including historical acceptance evidence and uncertain usage.
-- [ ] **I2 — External lifecycle controls:** support submission, status/events,
+- [x] **I2 — External lifecycle controls:** support submission, status/events,
   pause/resume with cumulative limits, cancellation and artifact retrieval.
   Define request identity and retry semantics to avoid duplicate runs/side effects.
+  [Durable lifecycle controls](architecture.md#durable-lifecycle-controls)
+  preserve the run handle across process death and reject conflicting retries.
 - [ ] **I3 — Authority and isolation:** callers cannot grant permissions or budgets
   beyond their host authorization. Keep credentials private, separate run workspaces
   and preserve verification boundaries, accounting and audit records across callers.
