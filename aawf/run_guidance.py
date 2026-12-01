@@ -9,7 +9,10 @@ def guidance(snapshot):
         return 'The audit chain failed verification. Preserve the run for inspection.'
     if state == 'interrupted':
         if snapshot['metrics']['requests_in_flight']:
-            return 'A model request has no recorded outcome. Check its reservation and provider usage before retrying.'
+            rows = [f"{r['display_name']} ({r['reserved_tokens']} tokens, ${r['reserved_cost']:.5f} reserved)"
+                    for r in snapshot.get('pending_requests', [])]
+            detail = ', '.join(rows) or 'A model request'
+            return f'{detail}: no recorded outcome. Check the reservation and provider usage before retrying.'
         return 'Inspect the last recorded action and its workspace evidence before starting new work.'
     if not snapshot['can_resume']:
         return 'Inspect the final events and saved artifacts. This run has no available continuation.'

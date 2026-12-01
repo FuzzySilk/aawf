@@ -1161,6 +1161,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   - [x] Explain missing reviewer verdicts in the evaluation report, including
     provider HTTP status when available and runs paused before a verdict.
   - [x] Show the blocked agent, supervising agent and recorded reason alongside a suggested continuation note or budget check. Interrupted requests get reservation-specific guidance.
+  - [x] Identify each unsettled model request by agent, event, start time and reservation in local status. The dashboard names the affected worker and reserved amounts on interruption.
 - [x] Paginate/cache large histories and traces and improve their responsiveness.
   - [x] Provide authenticated, task-scoped trace pages with a stable older-event
     cursor. Each page reads at most 201 SQLite rows and returns at most 200 events.

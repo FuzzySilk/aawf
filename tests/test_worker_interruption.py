@@ -69,5 +69,9 @@ class WorkerInterruptionTests(unittest.TestCase):
                     self.assertEqual(observed['payload']['outcome'],'expected_bytes_present')
                     names = {a['display_name']:a['id'] for a in snap['agents']}
                     self.assertEqual(observed['agent_id'],names['Worker 1'])
+                    request_row, = snap['pending_requests']
+                    self.assertEqual(request_row['agent_id'], names['Worker 2'])
+                    self.assertIn('Worker 2', snap['continuation_guidance'])
+                    self.assertEqual(request_row['reserved_tokens'],22)
                     calls = [e['event_type'] for e in snap['events'] if e['agent_id']==names['Worker 2'] and e['event_type'].startswith('MODEL_')]
                     self.assertEqual(calls,['MODEL_REQUESTED'])

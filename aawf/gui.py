@@ -769,6 +769,9 @@ class Dashboard:
                         'file_handoffs', 'verification', 'claims', 'events', 'budget', 'task_context'):
                 info[key] = deepcopy(info[key])
         from .run_guidance import guidance
+        names = {a['id']: a.get('display_name') or a['id'] for a in info['agents']}
+        info['pending_requests'] = [dict(agent_id=actor, display_name=names.get(actor, actor), **reservation)
+                                    for actor, reservation in reservations.items()]
         info['continuation_guidance'] = guidance(info)
         return info
 
@@ -914,7 +917,7 @@ def make_server(dashboard, port=8765, *, caller_token=None):
                     snap = dashboard.snapshot(path.split('/')[4])
                     self.send(200, {'version': 1, 'run_id': snap['id'], 'task_id': snap['task_id'],
                                     'status': snap['state'], 'can_resume': snap['can_resume'],
-                                    'usage': snap['metrics'], 'error': snap['error']})
+                                    'usage': snap['metrics'], 'pending_requests': snap['pending_requests'], 'error': snap['error']})
                 elif re.fullmatch(r"/api/v1/runs/[a-z0-9_]+/artifacts/[A-Za-z0-9_]+", path):
                     _, _, _, _, run_id, _, artifact_id = path.split('/')
                     snap = dashboard.snapshot(run_id, full_events=True)

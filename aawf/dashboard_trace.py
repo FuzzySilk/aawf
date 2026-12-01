@@ -39,7 +39,8 @@ class DashboardTrace:
             self.count += 1
             kind, payload, actor = event['event_type'], event['payload'], event['agent_id']
             if kind == 'MODEL_REQUESTED':
-                self.reservations[actor] = payload
+                self.reservations[actor] = {'request_event_id': event['event_id'], 'started': event['timestamp'],
+                                            'reserved_tokens': payload['reserved_tokens'], 'reserved_cost': payload['reserved_cost']}
             elif kind in {'MODEL_COMPLETED', 'MODEL_FAILED'}:
                 self.reservations.pop(actor, None)
                 self.tokens += event['token_cost']
