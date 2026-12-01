@@ -94,3 +94,11 @@ other programming languages and networked tools remain future work. The evaluati
 runner's built-in benchmarks continue to use the standard-library profile.
 Each new profile should pin all transitive dependencies and include setup,
 execution, independence, continuation and export tests before being exposed.
+
+## Release-version processing
+
+The `versions` profile pins packaging 25.0 by wheel hash. It handles Python
+package release ordering including development versions, release candidates,
+post releases and epochs. Run `python -m aawf sandbox-prepare --profile versions`
+once, then select the profile in the GUI or with `--python-profile versions`.
+The independent offline Docker check uses the exact environment recorded for the run.

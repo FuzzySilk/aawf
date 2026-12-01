@@ -85,3 +85,13 @@ each imported project; working files belong to the directory, not to historical 
   describes the saved run; later edits to its working files are not approved by an
   earlier verification. The machine-readable export records whether verification
   applies to the current source snapshot.
+
+## Pinned GitHub inputs and reviewed application
+
+The host CLI can prepare a selected project directory directly from a public GitHub
+commit using `project-fetch`. The source manifest records the revision and file
+hashes. Use `project-apply` with a changes ZIP, a checkout, and one selected file
+to preview an addition, modification or deletion. Applying that exact file requires
+the digest from its preview. The checkout must match the original bytes or already
+contain the proposed result. Agents have no access to the destination checkout.
+See the [command examples](../README.md#import-selected-files-from-github).
