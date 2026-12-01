@@ -34,6 +34,13 @@ The host runs each magnitude suite against the candidate and two disposable impl
 python -m aawf eval-reviews --check-fixtures --case vacuous_zero_test --case stale_worked_example --case renamed_regression --total-cost .375 --output runs/magnitude_fixture_check
 ```
 
+In a December 1, 2026 live trial, GPT-5.4 with medium reasoning approved
+the renamed regression and correctly assessed all three criteria. It read
+the saved tests and cited independent execution of the candidate. In the
+weak-zero-test and stale-example cases, the API returned HTTP 503 before
+either reviewer submitted a verdict. Detection of both defects remains
+unmeasured. All three host fixtures passed their Docker checks.
+
 ## CSV export handoffs
 
 Two opt-in controls use identical Python source, tests, README and task instructions.

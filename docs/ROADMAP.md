@@ -411,6 +411,8 @@ the broader modularization commitment remains in section 6.
   - [x] Add independent Docker controls for a vacuous zero-input regression,
     a stale README worked example and a valid renamed test. See
     [review evaluation](review-evaluation.md#magnitude-edge-cases).
+    A live reviewer approved the valid renamed test. Both defect cases still
+    need verdicts after provider interruptions.
 - [x] Add adversarial persistence/error-path checks. The storage repair benchmark
   v3 checks the original bytes after an invalid UTF-8 load and two refused
   saves, including an empty-list save. Docker rejected a defective implementation
