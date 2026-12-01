@@ -1269,7 +1269,9 @@ programming/research harness or direct peer collaboration.
 - [x] Collect trustworthy examples of when delegation helps. The [evidence catalog](delegation-evidence.md) distinguishes a matched change in implementation, a delivered customer requirement, and confirmation of an already-correct schedule. A small matched-budget comparison is recorded above; broader generalization remains open.
 - [ ] Train/evaluate an optional learned scheduler against the current heuristic on
   held-out tasks. It remains advisory to deterministic host permissions and limits.
-- [ ] Investigate semantic duplicate-work detection and distributed execution.
+- [x] Investigate semantic duplicate-work detection and distributed execution.
+  - 2026-12-01: `python -m examples.work_overlap_study --embeddings` fits separate lexical and local embedding thresholds on four labelled pairs, then scores five held-out pairs. Both methods missed two paraphrases and flagged two complementary assignments, including an implementation and its independent review. This small sample supports keeping overlap advisory. A larger labelled corpus would be needed to estimate accuracy.
+  - Two local processes exercised loopback TCP result delivery. Re-delivering a read-only assignment after a simulated lost acknowledgement yielded one duplicate; an expired lease yielded one stale result. The host accepted two unique results matching a sequential reference. This demonstrates result deduplication within one coordinator lifetime. Multi-machine transport, persistent leases, coordinator failover and remote side effects remain outside this study.
 
 - [ ] **Advanced scale:** investigate 16 and 32 concurrent reasoning agents only
   after smaller configurations justify the expense. Measure routing/context
