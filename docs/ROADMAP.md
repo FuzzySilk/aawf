@@ -1175,8 +1175,10 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 - [x] Separate execution/lifecycle, scheduling/admission, coordination and policies
   from the large runtime controller into cohesive modules.
   See the [runtime module map](architecture.md#from-goal-to-deliverable).
-- [ ] Define clearer scheduler and agent interfaces. Decide whether separate role
+- [x] Define clearer scheduler and agent interfaces. Decide whether separate role
   classes add value; the original example folder tree is a reference, not a mandate.
+  The shared agent loop consumes the typed solver-turn interface. Roles remain
+  data so all restored roles follow the same lifecycle.
 - [ ] Preserve autonomy, provider independence, permissions, verifier isolation,
   budgets, audit records and continuation compatibility. Validate saved-run resumes.
 

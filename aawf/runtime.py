@@ -21,6 +21,7 @@ from .identity import agent_names, role_label
 from .runtime_rules import (TERMINAL, VERIFICATION_TYPES, VerificationRequired, normalized,
                             strings, text, validate_confidence)
 from . import agent_execution, peer_messages
+from .scheduling import ExecutionAdmission, TurnScheduler
 
 
 class Controller:
@@ -65,7 +66,6 @@ class Controller:
         self._resuming = False
         self._elapsed_before = 0.0
         self._pending_messages = {}
-        from .scheduling import ExecutionAdmission
         self.admission = ExecutionAdmission(self)
         from .communication import CommunicationPolicy
         self.communication = CommunicationPolicy(self)
@@ -84,6 +84,10 @@ class Controller:
         requirements(self)
         from .recovery_actions import RecoveryActions
         self.recovery_actions = RecoveryActions(self)
+
+    @property
+    def scheduler(self) -> TurnScheduler:
+        return self.admission
 
     def request_pause(self):
         if self.final or self._pause_requested:

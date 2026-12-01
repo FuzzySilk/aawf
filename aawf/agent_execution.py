@@ -5,7 +5,7 @@ import time
 from dataclasses import asdict
 
 from .budgets import BudgetExceeded
-from .models import TaskResult
+from .models import Agent, TaskResult
 from .providers import Decision, ProviderError, Usage
 from .runtime_rules import TERMINAL, VerificationRequired
 from .tools import PolicyDenied
@@ -39,13 +39,14 @@ async def prepare_model_call(controller, agent, recovery_feedback, recovery_mess
         controller.emit('MODEL_BUDGET_WAIT', {'reason': 'Waiting for in-flight usage to settle',
                                       'requested_tokens': estimate.tokens,
                                       'requested_cost': estimate.cost}, agent)
-        async with controller.admission.suspended(agent):
+        async with controller.scheduler.suspended(agent):
             await controller._budget_changed.wait()
             controller.emit('MODEL_BUDGET_READY', {}, agent)
         # Rebuild context and estimate before trying again: workers/reviewers
         # may have finished or sent messages while this agent was waiting.
 
-async def run_agent(controller, agent):
+async def run_agent(controller, agent: Agent) -> None:
+    """Drive one existing role-bearing agent through admitted model/action turns."""
     agent.status = "running"
     controller._save_agent(agent, "AGENT_RUNNING")
     recovery_attempt = 0
@@ -53,7 +54,7 @@ async def run_agent(controller, agent):
     recovery_messages = controller._pending_messages.get(agent.id, [])
     try:
         for step in range(agent.turns_used, controller.task.budget.max_steps_per_agent):
-            async with controller.admission.turn(agent):
+            async with controller.scheduler.turn(agent):
                 if controller._halt.is_set() or controller.ledger.overrun:
                     raise BudgetExceeded("Task halted at a budget boundary")
                 agent.steps = step

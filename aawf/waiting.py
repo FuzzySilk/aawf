@@ -82,7 +82,7 @@ class PeerWaits:
                                    'and complete_agent, or report a concrete blocker. Do not wait for the final synthesis as a worker.')
             self.c.emit('WAIT_STARTED', {'agent_ids': sorted(targets),
                 'wait_kind': 'peer_progress' if self.progress_targets(targets) else 'verification_completion'}, agent)
-            async with self.c.admission.suspended(agent):
+            async with self.c.scheduler.suspended(agent):
                 try:
                     # Registration, readiness check and event subscription occur
                     # without an intervening await, so arrivals cannot be lost.

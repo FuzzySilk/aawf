@@ -1,10 +1,23 @@
 """Host role admission and cancellation-safe solver turn scheduling (organization v2)."""
 import asyncio
 from contextlib import asynccontextmanager
+from typing import AsyncContextManager, Protocol
 
 from .budgets import BudgetExceeded
+from .models import Agent
 from .organization import OrganizationV2, OrganizationV5
 from .tools import PolicyDenied
+
+
+class TurnScheduler(Protocol):
+    """Solver execution and suspension on the host's event loop."""
+    def turn(self, agent: Agent) -> AsyncContextManager[None]:
+        """Admit a turn and release its slot even on cancellation."""
+        ...
+
+    def suspended(self, agent: Agent) -> AsyncContextManager[None]:
+        """Release a held slot while waiting. Reacquire only on normal wake."""
+        ...
 
 
 class ExecutionAdmission:

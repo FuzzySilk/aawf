@@ -22,6 +22,15 @@ and quotas in `communication.py`. Common action validation and terminal
 states live in `runtime_rules.py`. These modules operate on the same host
 event loop and audit store.
 
+An agent is an `Agent` record plus the shared `run_agent(controller, agent)`
+loop. Role-specific permissions and verification checks apply at dispatch.
+Keeping the role on the saved record lets a resumed worker or verifier use
+the same entry point. The loop calls the host's `TurnScheduler.turn(agent)`
+for execution and `suspended(agent)` for peer or budget waits. Both are
+asynchronous context managers. Lifetime role admission and review capacity
+remain separate operations on `ExecutionAdmission`. A provider supplies
+`estimate` and `next`; it receives no scheduler handle.
+
 ```mermaid
 flowchart TB
     Goal["Goal + success criteria + limits"] --> Mode{"Execution mode"}
