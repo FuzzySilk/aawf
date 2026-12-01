@@ -789,11 +789,12 @@ class Dashboard:
             for key in ('agents', 'artifacts', 'messages', 'work_items', 'file_ownership',
                         'file_handoffs', 'verification', 'claims', 'events', 'budget', 'task_context'):
                 info[key] = deepcopy(info[key])
-        from .run_guidance import guidance
+        from .run_guidance import guidance, replan_note
         names = {a['id']: a.get('display_name') or a['id'] for a in info['agents']}
         info['pending_requests'] = [dict(agent_id=actor, display_name=names.get(actor, actor), **reservation)
                                     for actor, reservation in reservations.items()]
         info['continuation_guidance'] = guidance(info)
+        info['replan_note'] = replan_note(info)
         return info
 
     def export(self, id_):

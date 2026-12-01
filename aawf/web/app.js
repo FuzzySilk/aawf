@@ -822,6 +822,11 @@ $('settlement-form').onsubmit = async e => {
   } catch (error) { $('settlement-error').textContent = error.message; }
 };
 $('resume-cancel').onclick = () => { $('resume-form').hidden = true; };
+$('draft-replan').onclick = () => {
+  const input = $('resume-note');
+  if (current?.replan_note && !input.value.trim()) input.value = current.replan_note;
+  input.focus();
+};
 $('resume-form').onsubmit = async e => {
   e.preventDefault(); if (!current || submitting) return;
   const data = {budget: Object.fromEntries(Object.keys(resumeFields).map(key => [key, Number($('resume-' + key).value)])),

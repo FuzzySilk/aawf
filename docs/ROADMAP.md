@@ -1161,11 +1161,12 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     A replacement retaining its own search text survived two restarts and continuation exactly once.
   - [x] Reconcile a worker's interrupted file edit as an observation. In a two-worker process-death test, two restarts kept the one edit and the other worker's pending token and cost reservations. Concurrent work still requires inspection.
   - [x] Settle one interrupted provider call by its exact request ID after an observed concurrent edit. Retain reported usage or explicitly charge the full reservation as uncertain. A real process-death control resumes the same workers, suppresses the first repeated edit and verifies atomic rollback and idempotent settlement.
-- [ ] Improve replanning, agent relationships and explanations of failed/incomplete runs.
+- [x] Improve replanning, agent relationships and explanations of failed/incomplete runs.
   - [x] Explain missing reviewer verdicts in the evaluation report, including
     provider HTTP status when available and runs paused before a verdict.
   - [x] Show the blocked agent, supervising agent and recorded reason alongside a suggested continuation note or budget check. Interrupted requests get reservation-specific guidance.
   - [x] Identify each unsettled model request by agent, event, start time and reservation in local status. The dashboard names the affected worker and reserved amounts on interruption.
+  - [x] Offer an editable, roster-aware follow-up in the continuation form. Supervisors can narrow or retire blocked branches and independent reviewers keep their own criteria. The draft omits private worker summaries and requires explicit submission.
 - [x] Paginate/cache large histories and traces and improve their responsiveness.
   - [x] Provide authenticated, task-scoped trace pages with a stable older-event
     cursor. Each page reads at most 201 SQLite rows and returns at most 200 events.

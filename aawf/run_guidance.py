@@ -1,6 +1,31 @@
 """Operator guidance derived from the current run snapshot."""
 
 
+def replan_note(snapshot):
+    """A draft the operator can edit. Continuation notes reach the full team."""
+    if not snapshot['can_resume'] or snapshot['integrity'] is not True:
+        return ''
+    names = {a['id']:a.get('display_name') or a['id'] for a in snapshot['agents']}
+    lines = []
+    for a in snapshot['agents']:
+        if a.get('status') not in ('blocked','budget_exhausted','paused'):
+            continue
+        parent = names.get(a.get('parent_id'))
+        if not parent:
+            continue
+        who = names[a['id']]
+        if a.get('role')=='verifier':
+            lines.append(f'{who}: inspect the current candidate independently and record a verdict against the original criteria.')
+        else:
+            lines.append(f'{parent}: check what {who} already delivered and whether its remaining assignment still needs work. '
+                         f'Give {who} one bounded follow-up or record why the branch can stop.')
+    if snapshot.get('events') and snapshot['events'][-1]['payload'].get('record',{}).get('reconciled_write'):
+        lines.insert(0,'Use the recovered file observation and settled usage. Inspect the saved bytes before making another change.')
+    if not lines:
+        lines.append('Lead: identify the unmet criterion and choose one next step using the saved artifacts and remaining budget.')
+    return '\n'.join(lines)[:4000]
+
+
 def guidance(snapshot):
     state = snapshot['state']
     if state not in {'paused', 'blocked', 'failed', 'interrupted', 'cancelled', 'budget_exhausted'}:
