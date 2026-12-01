@@ -172,3 +172,43 @@ remain unvalidated by these controls.
 Full regression suite: **450 tests: 434 passed, 16 opt-in skips**. JavaScript syntax
 validation passed. The browser control used a separate local test server, with no
 credentials loaded and no access to the user's live run history.
+
+## Proposed flexible harness profile
+
+**Design proposal, December 1, 2026. Runtime implementation is future work.**
+Select this profile explicitly when creating a task. An omitted profile keeps
+the existing CLI, dashboard and saved-run behavior. Record the resolved profile
+version and settings in the run manifest so a resumed run uses its original policy.
+
+The operator supplies an objective, success criteria, inputs, a host-approved tool
+set and a budget. The setup screen previews the following choices before starting.
+
+| Operator choice | Behavior |
+| --- | --- |
+| Delegation disabled | The lead does the work. Independent review may still use a separately budgeted verifier. Worker capacity is zero. |
+| Adaptive delegation | Start with the lead. It may work alone or recruit within the worker, depth and concurrency limits. |
+| Fixed team | Start the declared workers with named assignments or exploration approaches. Each accounts for its investigation, including a negative or inconclusive result. |
+| Required review | Completion requires an independent passing verdict on the exact final deliverable and all applicable host checks. |
+| Optional review | The lead may submit an unreviewed deliverable when applicable host checks pass. An outstanding review must settle first. A failed verdict on the selected deliverable requires repair and fresh review. |
+| Disabled review | Allocate zero verifier slots and expose the review state as disabled in the final report. |
+
+Default this explicit profile to adaptive delegation, required review and the
+existing finite run limits. Let the operator select direct peer communication or
+a supported restricted policy. Retain host enforcement for every channel, including
+artifact visibility. Refuse unsupported combinations at setup, for example an
+isolated worker team with a shared writable project directory. Reject a missing
+verifier slot when review is enabled. Where today's single mode couples a solo
+solver with disabled review, a future implementation needs separate worker and
+review controls to express a solo solver with required review.
+
+For a writing task, an operator could choose adaptive delegation and optional
+review. The lead could return its own draft, or invite an editor and credit that
+contribution. For a programming task, the operator could grant isolated Python
+tools, choose fixed workers and require verification. For a research swarm, workers
+could exchange source evidence directly and report unsuccessful searches. The lead
+selects what to include, and each final claim retains its source requirements.
+
+Implementation acceptance should exercise all three delegation choices, all three
+review choices, an unsupported request, and replay of a saved strict run. The
+profile selector belongs in both the CLI and dashboard backed by the same host
+resolver. No existing preset should select this profile implicitly.
