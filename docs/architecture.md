@@ -127,6 +127,12 @@ cannot select provider prices, inject callbacks, enable web access or raise
 the grant on continuation. The host owns API credentials. This isolation
 applies to HTTP callers; host filesystem access remains an OS responsibility.
 
+Use `aawf.local_client.LocalClient(port, token)` to submit goals, check status,
+pause, resume, cancel and retrieve results, Markdown reports and artifacts.
+Generate each request key before sending it and save it with the submission.
+`python -m examples.local_lifecycle` exercises the client against a disposable
+local host with scripted model responses and no paid API calls.
+
 ## From goal to deliverable
 
 ```mermaid

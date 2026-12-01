@@ -1212,10 +1212,13 @@ remote multi-user hosting or merge a caller's internal responsibilities into AAW
   The scoped loopback listener binds a private token, durable workspace,
   cumulative per-run ceilings and lifetime run count to a host-selected caller.
   Two independent callers exercised cross-token and cross-run denial.
-- [ ] **I4 — Integration validation:** exercise a small local caller through success,
+- [x] **I4 — Integration validation:** exercise a small local caller through success,
   pause/continue, cancellation and failure, and demonstrate programmatic retrieval
   of reports/artifacts. Future MOSAIC/other callers use this contract only after
   their own design approval; no such integration is implemented or approved here.
+  Run `python -m examples.local_lifecycle` for the credential-free HTTP
+  exercise, including report and exact-artifact retrieval, cumulative
+  continuation usage and unsettled-request accounting on cancellation.
 
 ## 7. Evaluation and advanced swarm research — supported by early experiments
 
