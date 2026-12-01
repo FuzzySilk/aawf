@@ -1152,6 +1152,8 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     same run. A conflicting file remains untouched and an active host retains
     its lease. Process-death tests cover both sides of the write and a saved
     completion receipt. See [file-write recovery](architecture.md#file-write-recovery).
+  - [x] Reconcile interrupted exact-text edits using the same transformation as the tool.
+    A replacement retaining its own search text survived two restarts and continuation exactly once.
 - [ ] Improve replanning, agent relationships and explanations of failed/incomplete runs.
   - [x] Explain missing reviewer verdicts in the evaluation report, including
     provider HTTP status when available and runs paused before a verdict.

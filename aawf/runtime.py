@@ -897,7 +897,7 @@ class Controller:
             self._settle(reservation, 0, 0)
             raise
         payload = {"tool": name, "arguments": arguments, "review_after": tool.permission == Permission.REVIEW_AFTER}
-        if self.recovery_workspace is not None and name == 'write_file':
+        if self.recovery_workspace is not None and name in ('write_file', 'edit_file'):
             from .file_recovery import prepare
             receipt = prepare(self, agent, tool, arguments)
             if receipt:

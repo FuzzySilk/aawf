@@ -157,15 +157,19 @@ class FileWorkspace:
                     return {"files": sorted(result), "truncated": True}
         return {"files": sorted(result), "truncated": False}
 
-    def edit(self, path, old_text, new_text):
+    @staticmethod
+    def edited_content(content, old_text, new_text):
         if not isinstance(old_text, str) or not old_text or not isinstance(new_text, str):
             raise ValueError("Use nonempty old_text and a string new_text")
-        content = self.read(path).replace('\r\n', '\n')
+        content = content.replace('\r\n', '\n')
         old_text = old_text.replace('\r\n', '\n')
         new_text = new_text.replace('\r\n', '\n')
         if content.count(old_text) != 1:
             raise ValueError("old_text must match exactly once; read the file and include more surrounding text")
-        return self.write(path, content.replace(old_text, new_text, 1))
+        return content.replace(old_text, new_text, 1)
+
+    def edit(self, path, old_text, new_text):
+        return self.write(path, self.edited_content(self.read(path), old_text, new_text))
 
     def tools(self):
         return [Tool("read_file", "Read UTF-8 text within the dedicated files directory", self.read,

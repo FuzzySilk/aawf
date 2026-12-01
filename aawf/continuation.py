@@ -61,7 +61,7 @@ def load_checkpoint(store, task_id):
         elif e['event_type'] == 'CHECKPOINT_SAVED':
             receipt = e['payload']['record'].get('reconciled_write', {})
             actor = receipt.get('agent_id')
-            if actor and pending.get(actor) == (receipt.get('call_id'), 'write_file'):
+            if actor and pending.get(actor) == (receipt.get('call_id'), receipt.get('tool', 'write_file')):
                 del pending[actor]
         elif e['event_type'] == 'TOOL_COMPLETED':
             pending.pop(e['agent_id'], None)

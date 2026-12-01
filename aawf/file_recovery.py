@@ -30,16 +30,24 @@ def observed(workspace, path):
 
 def prepare(controller, agent, tool, arguments):
     workspace = controller.recovery_workspace
-    if (type(workspace) is not FileWorkspace or tool.handler != workspace.write or tool.cost
+    if (type(workspace) is not FileWorkspace or tool.handler not in (workspace.write, workspace.edit) or tool.cost
             or agent.id != controller.root_id
-            or any(peer.status != 'completed' for peer in controller.agents.values() if peer.id != agent.id)
-            or set(arguments) != {'path', 'content'} or not isinstance(arguments['content'], str)):
+            or any(peer.status != 'completed' for peer in controller.agents.values() if peer.id != agent.id)):
         return None
     try:
-        data = arguments['content'].encode('utf-8')
+        if tool.handler == workspace.edit:
+            if set(arguments) != {'path', 'old_text', 'new_text'}:
+                return None
+            original = workspace.read(arguments['path'])
+            before = digest(original.encode('utf-8'))
+            data = workspace.edited_content(original, arguments['old_text'], arguments['new_text']).encode('utf-8')
+        else:
+            if set(arguments) != {'path', 'content'} or not isinstance(arguments['content'], str):
+                return None
+            before = observed(workspace, arguments['path'])
+            data = arguments['content'].encode('utf-8')
         if len(data) > workspace.max_bytes:
             return None
-        before = observed(workspace, arguments['path'])
     except (OSError, ValueError, PolicyDenied):
         return None
     state = checkpoint_state(controller, time.monotonic() - controller.started, 'paused')
@@ -70,7 +78,7 @@ def reconcile(store, task_id, workspace):
                 raise ValueError('Missing matching write invocation.')
         payload = call['payload']
         intent = payload.get('write_intent', {})
-        if call['event_type'] != 'TOOL_CALLED' or payload.get('tool') != 'write_file' or intent.get('version') != 1:
+        if call['event_type'] != 'TOOL_CALLED' or payload.get('tool') not in ('edit_file', 'write_file') or intent.get('version') != 1:
             raise ValueError('No eligible pending file write at the end of this trace.')
         row = store.db.execute('SELECT state FROM write_recovery WHERE task=?', (task_id,)).fetchone()
         if not row or digest(row[0].encode()) != intent['state_hash']:
@@ -86,7 +94,7 @@ def reconcile(store, task_id, workspace):
             message = 'The original file state is present. Inspect it and decide whether a fresh write is needed.'
         else:
             raise ValueError('File contents conflict with the write evidence. Inspect the workspace before recovery.')
-        receipt = {'call_id': call['event_id'], 'agent_id': call['agent_id'], 'path': path, 'outcome': outcome,
+        receipt = {'tool': payload['tool'], 'call_id': call['event_id'], 'agent_id': call['agent_id'], 'path': path, 'outcome': outcome,
                    'observed_sha256': current, 'message': message}
         state['reconciled_write'] = receipt
         actor = next(a for a in state['agents'] if a['id'] == call['agent_id'])

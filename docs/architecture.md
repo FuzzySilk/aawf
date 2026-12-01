@@ -98,7 +98,7 @@ two dashboard processes from executing concurrently in the same runs root.
 
 #### File-write recovery
 
-For a dashboard lead using the built-in `write_file` with no unfinished peers,
+For a dashboard lead using the built-in `write_file` or `edit_file` with no unfinished peers,
 AAWF records the original and intended file fingerprints and binds its
 continuation state to the audited call. On restart the host acquires the
 execution lease, verifies the audit chain and compares the actual workspace

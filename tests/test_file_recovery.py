@@ -22,7 +22,7 @@ from aawf.runtime import Controller
 case = sys.argv[2]
 invoke = Registry.invoke
 async def interrupted(self, name, arguments):
-    if case == 'completed':
+    if case in ('completed', 'edit_completed'):
         return await invoke(self, name, arguments)
     if case not in ('before', 'absent'):
         await invoke(self, name, arguments)
@@ -39,6 +39,9 @@ class Writer:
         if case not in ('missing', 'absent'):
             files, = Path(sys.argv[1]).glob('gui_*/files')
             (files/'notes.txt').write_bytes(b'original')
+        if case.startswith('edit'):
+            return Decision('call_tool', {'name':'edit_file','arguments':
+                {'path':'notes.txt','old_text':'original','new_text':'original!'}}, Usage(4,3,.002))
         return Decision('call_tool', {'name':'write_file','arguments':
             {'path':'notes.txt','content':'hello\\r\\n'}}, Usage(4,3,.002))
 d = Dashboard(sys.argv[1], settings_loader=lambda:{}, live_factory=lambda **_: Writer())
@@ -49,7 +52,7 @@ time.sleep(15)
 
 class FileRecoveryTests(unittest.TestCase):
     def test_restart_checks_bytes_before_any_continuation(self):
-        for case in ('before', 'absent', 'after', 'completed', 'missing', 'conflict', 'corrupt'):
+        for case in ('before', 'absent', 'after', 'completed', 'missing', 'conflict', 'corrupt', 'edit_after', 'edit_completed'):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
                 child = subprocess.run([sys.executable, '-c', CRASH, folder, case], timeout=25)
                 self.assertEqual(child.returncode, 75)
@@ -60,6 +63,8 @@ class FileRecoveryTests(unittest.TestCase):
                 if case == 'corrupt':
                     with closing(sqlite3.connect(directory/'trace.sqlite')) as db, db:
                         db.execute("UPDATE write_recovery SET state='{}'")
+                if case.startswith('edit'):
+                    self.assertEqual(path.read_bytes(), b'original!')
                 original = path.read_bytes() if path.exists() else None
                 stamp = path.stat().st_mtime_ns if path.exists() else None
                 messages = []
@@ -111,5 +116,8 @@ class FileRecoveryTests(unittest.TestCase):
                                 self.assertEqual(metrics['tokens'], 13 if case == 'absent' else 10)
                                 self.assertEqual(metrics['tool_calls'], 2 if case == 'absent' else 1)
                                 self.assertEqual(messages[0]['previous_result']['reconciled_write']['outcome'], expected)
+                                if case.startswith('edit'):
+                                    self.assertEqual(path.read_bytes(), b'original!')
+                                    self.assertEqual(path.stat().st_mtime_ns, stamp)
                                 if case == 'absent':
                                     self.assertEqual(path.read_bytes(), b'revised decision')
