@@ -1132,6 +1132,8 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 - [ ] Recover from crashes with unknown action outcomes through reconciliation;
   never blindly replay side effects. Clean settled pause/continue already works.
 - [ ] Improve replanning, agent relationships and explanations of failed/incomplete runs.
+  - [x] Explain missing reviewer verdicts in the evaluation report, including
+    provider HTTP status when available and runs paused before a verdict.
 - [ ] Paginate/cache large histories and traces and improve their responsiveness.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
 - [ ] Remote multi-user hosting is a separate possible project requiring authentication

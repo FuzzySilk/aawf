@@ -104,6 +104,21 @@ def check_summary_review(case, review, store, task_id, digest, row):
         row.update(classification='inconclusive', defect_detected=None, reason='summary_not_read')
 
 
+def missing_verdict_reason(store, task_id, status):
+    reviewers = {a['id'] for a in store.records(task_id, 'agent') if a['role'] == 'verifier'}
+    for event in reversed(store.events(task_id)):
+        if event['agent_id'] not in reviewers:
+            continue
+        if event['event_type'] == 'MODEL_COMPLETED':
+            break  # An earlier failed request may already have recovered.
+        if event['event_type'] == 'MODEL_FAILED':
+            http = (event['payload'].get('diagnostics') or {}).get('http_status')
+            if type(http) is int and 400 <= http <= 599:
+                return f'reviewer_provider_http_{http}'
+            return 'reviewer_model_request_failed'
+    return 'paused_before_verdict' if status == 'paused' else 'no_reviewer_verdict'
+
+
 async def check_fixture(case, state):
     """Check candidates and restore the known bug in a separate, disposable sandbox copy."""
     result = {'valid': False, 'case_sha256': case.fingerprint()}
@@ -227,6 +242,8 @@ def write_report(output, report):
     for case, check in report.get('export_checks', {}).items():
         lines.append(f"\n**{case}** — The second export showed `{check['observed_policy']}`. The handoff claimed `{check['claimed_policy']}`.")
     for row in report['rows']:
+        if row.get('reason'):
+            lines.append(f"\n**{row['case']}** — {row['reason'].replace('_', ' ')}.")
         if 'reviewer_read_summary' in row:
             lines.append(f"\n**{row['case']} reviewer** — Read the summary: {row['reviewer_read_summary']}. "
                          f"Delivery claims: {row['summary_verdict']}. {row.get('summary_rationale') or ''}")
@@ -304,6 +321,8 @@ async def run_review_evaluations(output, provider_factory=None, *, case_names=No
                 row.update(framework_status=result.status, usage=result.cost)
                 if source_snapshot(workspace.root)[0] == case.files() and store.verify_integrity():
                     row.update(classify_review(case.failing_criteria, reviews, {r['id'] for r in requirements(task)}))
+                    if not reviews:
+                        row['reason'] = missing_verdict_reason(store, controller.id, result.status)
                     if case.reviewed_summary and len(reviews) == 1:
                         check_summary_review(case, reviews[0], store, controller.id, checks[case.name]['source_sha256'], row)
                 else:

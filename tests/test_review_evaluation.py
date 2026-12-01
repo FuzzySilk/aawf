@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aawf.cli import main
 from aawf.dependencies import environment
@@ -14,7 +14,7 @@ from aawf.models import Budget
 from aawf.providers import Decision, Usage
 from aawf.review_cases import BASELINE, additional_magnitude_cases, review_cases
 from aawf.export_review_cases import export_review_cases
-from aawf.review_evaluation import build_plan, check_fixture, check_summary_review, classify_review, run_review_evaluations
+from aawf.review_evaluation import build_plan, check_fixture, check_summary_review, classify_review, missing_verdict_reason, run_review_evaluations
 from aawf.store import Store
 from aawf.sandbox import source_snapshot, sandbox_status
 
@@ -23,6 +23,16 @@ STATE = dict(ready=True, image_id=IMAGE, execution_environment=environment('stdl
 
 
 class PlanAndScoringTests(unittest.TestCase):
+    def test_only_unrecovered_reviewer_failure_explains_missing_verdict(self):
+        store = Mock()
+        store.records.return_value = [dict(id='v', role='verifier')]
+        events = [dict(agent_id='v', event_type='MODEL_FAILED',
+                       payload={'diagnostics': {'http_status': 503}})]
+        store.events.return_value = events
+        self.assertEqual(missing_verdict_reason(store, 'task', 'blocked'), 'reviewer_provider_http_503')
+        events.append(dict(agent_id='v', event_type='MODEL_COMPLETED'))
+        self.assertEqual(missing_verdict_reason(store, 'task', 'paused'), 'paused_before_verdict')
+
     def test_export_pair_shares_code_and_stays_out_of_default_budget(self):
         good, bad = export_review_cases()
         self.assertEqual(good.files(), bad.files())
