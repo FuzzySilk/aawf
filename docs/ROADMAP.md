@@ -1160,9 +1160,13 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     Validation included a shared database with 105 saved tasks, a later
     continuation, and comparison of every snapshot field against the previous
     implementation on two recorded reviews in active and terminal states.
-- [ ] Improve installation, launcher convenience and testing on more operating systems.
+- [x] Improve installation, launcher convenience and testing on more operating systems.
   - [x] Add the installed `aawf-gui` dashboard shortcut and exercise it from
     a fresh Windows environment using a locally built wheel.
+  - [x] Install the wheel offline on Linux with Python 3.12 in a clean virtual
+    environment. The installed CLI finished a scripted demo and the installed
+    dashboard served its HTML and JavaScript over loopback as an unprivileged
+    user. Desktop browser launching on Linux and macOS remain untested.
 - [ ] Remote multi-user hosting is a separate possible project requiring authentication
   and isolation. It is not part of the current local, one-active-run server commitment.
 
