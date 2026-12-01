@@ -1,8 +1,4 @@
-"""Resume settled checkpoints, never replay an interrupted tool invocation.
-
-This deliberately rejects unclean/crashed runs. Safe recovery of ambiguous
-external actions is a separate feature, not something to infer from a trace.
-"""
+"""Restore settled checkpoints, including host-reconciled file writes."""
 import copy
 from dataclasses import asdict
 
@@ -24,13 +20,17 @@ def task_from_dict(value):
     return Task(**value)
 
 
-def save_checkpoint(controller, result):
-    state = {'id': controller.id, 'version': 1, 'task': asdict(controller.task),
+def checkpoint_state(controller, elapsed, status):
+    return {'id': controller.id, 'version': 1, 'task': asdict(controller.task),
              'root_id': controller.root_id, 'agents': [asdict(a) for a in controller.agents.values()],
              'mailboxes': controller.mailboxes, 'pending_messages': controller._pending_messages,
              'accounts': {k: asdict(v) for k, v in controller.ledger.accounts.items()},
              'tool_calls': controller.ledger.tool_calls, 'uncertain_calls': controller.ledger.uncertain_calls,
-             'overrun': controller.ledger.overrun, 'elapsed': result.elapsed_time, 'status': result.status}
+             'overrun': controller.ledger.overrun, 'elapsed': elapsed, 'status': status}
+
+
+def save_checkpoint(controller, result):
+    state = checkpoint_state(controller, result.elapsed_time, result.status)
     controller.store.put(controller.id, 'checkpoint', state, 'CHECKPOINT_SAVED')
 
 
@@ -57,11 +57,16 @@ def load_checkpoint(store, task_id):
     pending = {}
     for e in events:
         if e['event_type'] == 'TOOL_CALLED':
-            pending[e['agent_id']] = e['payload']['tool']
+            pending[e['agent_id']] = (e['event_id'], e['payload']['tool'])
+        elif e['event_type'] == 'CHECKPOINT_SAVED':
+            receipt = e['payload']['record'].get('reconciled_write', {})
+            actor = receipt.get('agent_id')
+            if actor and pending.get(actor) == (receipt.get('call_id'), 'write_file'):
+                del pending[actor]
         elif e['event_type'] == 'TOOL_COMPLETED':
             pending.pop(e['agent_id'], None)
         elif e['event_type'] == 'TOOL_FAILED':
-            name = pending.pop(e['agent_id'], None)
+            _, name = pending.pop(e['agent_id'], (None, None))
             if name not in SAFE_TOOLS:
                 raise ValueError('An external tool failed with a potentially unknown outcome; automatic continuation is disabled')
     if pending:

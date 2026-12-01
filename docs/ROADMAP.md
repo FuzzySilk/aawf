@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated November 30, 2026. This consolidates the open work in the detailed TODO,
+Updated December 1, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -1146,6 +1146,12 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   A simulated late create and the real Docker isolation suite passed.
 - [ ] Recover from crashes with unknown action outcomes through reconciliation;
   never blindly replay side effects. Clean settled pause/continue already works.
+  - [x] December 1, 2026 — reconcile an interrupted built-in lead file write
+    when there are no unfinished peers. Dashboard restart compares actual bytes
+    with the original and intended states before offering continuation on the
+    same run. A conflicting file remains untouched and an active host retains
+    its lease. Process-death tests cover both sides of the write and a saved
+    completion receipt. See [file-write recovery](architecture.md#file-write-recovery).
 - [ ] Improve replanning, agent relationships and explanations of failed/incomplete runs.
   - [x] Explain missing reviewer verdicts in the evaluation report, including
     provider HTTP status when available and runs paused before a verdict.

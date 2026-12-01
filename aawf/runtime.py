@@ -65,6 +65,7 @@ class Controller:
         self._pause_requested = False
         self._resuming = False
         self._elapsed_before = 0.0
+        self.recovery_workspace = None
         self._pending_messages = {}
         self.admission = ExecutionAdmission(self)
         from .communication import CommunicationPolicy
@@ -895,7 +896,13 @@ class Controller:
         except BudgetExceeded:
             self._settle(reservation, 0, 0)
             raise
-        self.emit("TOOL_CALLED", {"tool": name, "arguments": arguments, "review_after": tool.permission == Permission.REVIEW_AFTER}, agent, tool_cost=tool.cost)
+        payload = {"tool": name, "arguments": arguments, "review_after": tool.permission == Permission.REVIEW_AFTER}
+        if self.recovery_workspace is not None and name == 'write_file':
+            from .file_recovery import prepare
+            receipt = prepare(self, agent, tool, arguments)
+            if receipt:
+                payload['write_intent'] = receipt
+        call = self.emit("TOOL_CALLED", payload, agent, tool_cost=tool.cost)
         try:
             result = await self.tools.invoke(name, arguments)
             if len(canonical(result).encode()) > 64_000:
@@ -905,7 +912,10 @@ class Controller:
             raise
         finally:
             self._settle(reservation, 0, tool.cost)
-        self.emit("TOOL_COMPLETED", {"tool": name, "result": result}, agent)
+        completion = {"tool": name, "result": result}
+        if 'write_intent' in payload:
+            completion['write_call_id'] = call['event_id']
+        self.emit("TOOL_COMPLETED", completion, agent)
         if (self.program_delivery and name == 'run_tests' and isinstance(result, dict)
                 and result.get('success') is True
                 and result.get('test_selection') == {'start_directory': '.', 'pattern': 'test*.py'}

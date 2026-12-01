@@ -96,6 +96,28 @@ the handle. A settled run recovers its recorded status. An unclean trace shows
 checkpoint and preserves cumulative usage. A SQLite execution lease prevents
 two dashboard processes from executing concurrently in the same runs root.
 
+#### File-write recovery
+
+For a dashboard lead using the built-in `write_file` with no unfinished peers,
+AAWF records the original and intended file fingerprints and binds its
+continuation state to the audited call. On restart the host acquires the
+execution lease, verifies the audit chain and compares the actual workspace
+file with that evidence. Missing and empty files are distinct.
+
+| Observation on restart | What happens |
+| --- | --- |
+| Intended bytes present | The run pauses with evidence that the desired file exists. The lead can move on. |
+| Original bytes or original absence, with no recorded completion | The run pauses. On Continue, the lead can inspect the file and choose a fresh, accounted write. |
+| Conflicting bytes, unsafe path, or unverifiable evidence | The run stays interrupted and the file is preserved. |
+
+Inspection writes a checkpoint and leaves the workspace untouched. A second
+restart reuses the checkpoint. Continue rechecks the observed file under the
+execution lease before authorizing another turn. The lead sees the observation on its next turn.
+The tool call, model usage and turns already spent carry forward. A matching
+file establishes its observed contents, not which process wrote them. Old traces
+without this evidence, concurrent unresolved actions, and other tools still
+require separate investigation.
+
 | Method and suffix under `/api/v1/runs/{run_id}/` | Use |
 | --- | --- |
 | GET `status` | State, task ID, continuation availability and usage. |

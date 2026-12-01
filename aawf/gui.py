@@ -245,14 +245,34 @@ class Dashboard:
             run = Run(id_, self.journal.workspace.path(directory), task_id, objective, 'interrupted', created, kind)
             run.error = 'Launch was recorded. Execution is unconfirmed; inspect its trace before continuing.'
             if task_id:
+                event = {}
                 try:
                     with closing(self._database(run.directory)) as db:
                         last = db.execute('SELECT body FROM events WHERE task_id=? ORDER BY seq DESC LIMIT 1', (task_id,)).fetchone()
                     event = json.loads(last[0]) if last else {}
                     if event.get('event_type') in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'}:
-                        run.state = event['payload']['record']['status']
-                        run.error = None
-                except (ValueError, OSError, sqlite3.Error, KeyError):
+                        record = event['payload']['record']
+                        run.state = record['status']
+                        run.error = record.get('reconciled_write', {}).get('message')
+                    elif ((event.get('event_type') == 'TOOL_CALLED' and event['payload'].get('write_intent'))
+                          or (event.get('event_type') == 'TOOL_COMPLETED' and event['payload'].get('write_call_id'))):
+                        from .file_recovery import reconcile
+                        with closing(self.journal.lease()):
+                            directory = FileWorkspace(run.directory)
+                            for suffix in ('', '-wal', '-shm', '-journal'):
+                                directory.path('trace.sqlite' + suffix)
+                            files = directory.path('files')
+                            if not files.is_dir():
+                                raise ValueError('Workspace directory is missing.')
+                            with closing(Store(run.directory / 'trace.sqlite')) as store:
+                                run.error = reconcile(store, task_id, FileWorkspace(files))
+                            run.state = 'paused'
+                except RequestConflict:
+                    pass  # A live host still owns this execution.
+                except (ValueError, PolicyDenied) as exc:
+                    if event.get('event_type') in ('TOOL_CALLED', 'TOOL_COMPLETED'):
+                        run.error = str(exc)
+                except (OSError, sqlite3.Error, KeyError):
                     pass
             self.runs[id_] = run
 
@@ -362,6 +382,10 @@ class Dashboard:
                     head = db.execute('SELECT hash FROM events ORDER BY seq DESC LIMIT 1').fetchone()
                 if head != checkpoint_anchor:
                     raise RequestConflict('The checkpoint changed while preparing this continuation')
+                receipt = kwargs['continuation'].get('reconciled_write')
+                if receipt:
+                    from .file_recovery import confirm_observation
+                    confirm_observation(run.directory, receipt)
             if not existing:
                 if checkpoint_anchor is None and getattr(self, 'grant', None) and len(self.journal.runs()) >= self.grant.max_runs:
                     raise RunSettingsError('Caller lifetime run allowance exhausted')
@@ -520,6 +544,8 @@ class Dashboard:
                     capabilities += DockerPython(workspace, run.sandbox_image, task.context['execution_environment']).tools()
                 registry = Registry(capabilities)
             controller = Controller(task, provider, store, registry)
+            if run.kind != 'demo':
+                controller.recovery_workspace = workspace
             from .web_research import enable_web_research
             enable_web_research(controller, search_settings)
             if input_files is not None and not continuation:
@@ -715,6 +741,11 @@ class Dashboard:
         task = resumed['payload']['task'] if resumed else started['payload'] if started else {}
         segment_start = resumed or started
         elapsed = result['elapsed_time'] if result else (resumed['payload']['elapsed_before'] if resumed else 0) + max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(segment_start['timestamp'] if segment_start else info['created'])).total_seconds())
+        if events and events[-1]['event_type'] == 'CHECKPOINT_SAVED':
+            checkpoint = events[-1]['payload']['record']
+            if checkpoint.get('reconciled_write'):
+                result = None
+                elapsed = checkpoint['elapsed']
         can_resume = (info['state'] not in ACTIVE and info['state'] != 'completed' and info['kind'] != 'demo'
                       and integrity is True and bool(events) and events[-1]['event_type'] in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'})
         info.update(agents=records("agent"), artifacts=records("artifact"), messages=records("message"),
