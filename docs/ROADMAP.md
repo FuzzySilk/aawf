@@ -1094,6 +1094,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 - [ ] Extend repository investigation and refactoring beyond selected local imports:
   controlled remote Git inputs and reviewable application of changes. Remote fetch
   and automatic patch application are not implemented.
+  - [x] Import operator-selected UTF-8 sources from a public GitHub repository at a full commit SHA. The host stages a new directory and records origin and hashes before the ordinary project import.
 - [x] Validate richer research, coherent writing and knowledge-work workflows with
   appropriate deliverables and acceptance checks.
   The SQLite research case exercises citation and coverage checks. A

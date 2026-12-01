@@ -170,6 +170,10 @@ async def execute(args):
         state = await prepare_profile(args.profile)
         print(state['message'])
         return 0
+    if args.command == 'project-fetch':
+        from .repo_inputs import fetch_selected
+        print(json.dumps(fetch_selected(args.repository, args.commit, args.file, args.output), indent=2))
+        return 0
     if args.command == 'project-preview':
         print(json.dumps(preview_project(read_selected(args.directory, args.file)), indent=2))
         return 0
@@ -476,6 +480,11 @@ def main(argv=None):
     trace.add_argument("database", type=Path)
     trace.add_argument("--task")
     trace.add_argument("--output", type=Path, default=Path("runs/trace.html"))
+    fetch = sub.add_parser('project-fetch', help='Fetch selected public GitHub files at an immutable commit')
+    fetch.add_argument('repository')
+    fetch.add_argument('--commit', required=True)
+    fetch.add_argument('--file', action='append', required=True)
+    fetch.add_argument('--output', type=Path, required=True)
     project = sub.add_parser('project-preview', help='Preview selected source files without API calls')
     project.add_argument('directory', type=Path)
     project.add_argument('--file', action='append', required=True)
