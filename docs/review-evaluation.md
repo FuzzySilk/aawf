@@ -39,7 +39,13 @@ the renamed regression and correctly assessed all three criteria. It read
 the saved tests and cited independent execution of the candidate. In the
 weak-zero-test and stale-example cases, the API returned HTTP 503 before
 either reviewer submitted a verdict. Detection of both defects remains
-unmeasured. All three host fixtures passed their Docker checks.
+unmeasured in that trial. All three host fixtures passed their Docker checks.
+
+A follow-up ran only the two interrupted cases. Both reviewers rejected
+the delivery on the expected criterion and passed the other criteria. One
+identified that checking for a non-None result allows an incorrect zero
+value. The other flagged the negative output printed in the worked example.
+Together the trials establish one matching live verdict per fixture.
 
 ## CSV export handoffs
 
