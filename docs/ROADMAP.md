@@ -1089,8 +1089,15 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 - [ ] Extend repository investigation and refactoring beyond selected local imports:
   controlled remote Git inputs and reviewable application of changes. Remote fetch
   and automatic patch application are not implemented.
-- [ ] Validate richer research, coherent writing and knowledge-work workflows with
+- [x] Validate richer research, coherent writing and knowledge-work workflows with
   appropriate deliverables and acceptance checks.
+  The SQLite research case exercises citation and coverage checks. A
+  complementary live memo trial synthesized three supplied documents, including
+  a dated correction. The lead selected the feasible venue, reconciled the
+  price, explained both rejections and assigned the open question. Independent
+  review passed. A source-by-source read confirmed the factual claims; the
+  prose repeated the provisional-hold caveat. These are bounded cases.
+  Reproduce the free memo controls with `python -m examples.writing_brief`.
 - [x] Improve input management and support additional attachment types. The
   GUI and local API accept shared Markdown, plain text, reStructuredText and
   TSV references independently of programming mode. Inputs are bounded,
