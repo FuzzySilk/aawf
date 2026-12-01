@@ -1144,6 +1144,11 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     `python -m examples.dashboard_polling`.
   - [x] Accumulate agent timing intervals across reads. An in-flight estimate
     in one poll cannot change the recorded end time in the next poll.
+  - [x] Poll active runs incrementally for records, usage and timeline events.
+    On the local Windows fixture, median idle snapshot time fell from 32.4 to
+    2.7 ms and two-event refreshes from 38.2 to 7.7 ms. These measurements
+    cover Python snapshot construction. Full exports and stopped runs still
+    read SQLite afresh; stopped runs check the complete hash chain.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
   - [x] Add the installed `aawf-gui` dashboard shortcut and exercise it from
     a fresh Windows environment using a locally built wheel.

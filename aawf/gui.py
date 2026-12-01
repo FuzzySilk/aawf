@@ -16,6 +16,7 @@ from time import monotonic
 import webbrowser
 from argparse import Namespace
 from contextlib import closing
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from html import escape
@@ -34,6 +35,8 @@ from .models import Budget, Features, Task
 from .providers import OpenAIProvider, REASONING_EFFORTS
 from .runtime import Controller
 from .store import Store
+from .dashboard_trace import DashboardTrace
+from .agent_timing import AgentTiming
 from .tools import FileWorkspace, PolicyDenied, Registry
 from .project_inputs import (validate_files, preview as preview_project, seed_project,
                              changes, changes_zip, ProjectInputError, MAX_REQUEST_BYTES)
@@ -216,6 +219,8 @@ class Dashboard:
         self.sandbox_probe = sandbox_probe
         self.runs = {}
         self.requests = {}
+        self._poll_lock = threading.Lock()
+        self._poll_key = self._poll_trace = None
         self.lock = threading.RLock()
         self.closed = False
         self.loop = asyncio.new_event_loop()
@@ -542,25 +547,32 @@ class Dashboard:
                 'older_before': page[-1][0] if len(rows) > limit else None}
 
     def snapshot(self, id_, *, full_events=False):
-        from .agent_timing import agent_timing
+        with self._poll_lock:
+            return self._snapshot(id_, full_events)
+
+    def _snapshot(self, id_, full_events):
         with self.lock:
             run = self.runs.get(id_)
             if run is None:
                 raise KeyError("Unknown run")
             info = {"id": run.id, "objective": run.objective, "state": run.state, "created": run.created,
                     "kind": run.kind, "error": run.error, "directory": str(run.directory), "task_id": run.task_id}
-        events, latest, integrity = [], {}, None
-        older_before = None
-        if run.task_id:
+        trace = DashboardTrace(full_events)
+        integrity = None
+        task_id = info['task_id']
+        if task_id:
             try:
                 with closing(self._database(run.directory)) as db:
                     db.execute("BEGIN")  # Events and records come from one consistent snapshot.
-                    events = [json.loads(row[0]) for row in db.execute("SELECT body FROM events WHERE task_id=? ORDER BY seq", (run.task_id,))]
-                    if len(events) > 200 and not full_events:
-                        older_before = db.execute("SELECT seq FROM events WHERE task_id=? ORDER BY seq DESC LIMIT 1 OFFSET 199",
-                                                  (run.task_id,)).fetchone()[0]
-                    for kind, key, body in db.execute("SELECT kind,id,body FROM records WHERE task_id=? ORDER BY seq", (run.task_id,)):
-                        latest[kind, key] = json.loads(body)
+                    if info['state'] in ACTIVE and not full_events:
+                        identity = (run.directory / 'trace.sqlite').stat()
+                        key = (id_, task_id, identity.st_dev, identity.st_ino)
+                        if key != self._poll_key:
+                            self._poll_key, self._poll_trace = key, trace
+                        trace = self._poll_trace
+                    elif self._poll_key and self._poll_key[0] == id_ and info['state'] not in ACTIVE:
+                        self._poll_key = self._poll_trace = None
+                    trace.read(db, task_id)
                     if info["state"] not in ACTIVE:
                         integrity = True
                         previous = "0" * 64
@@ -568,43 +580,40 @@ class Dashboard:
                             integrity &= prev == previous and hashlib.sha256((previous + body).encode()).hexdigest() == digest
                             previous = digest
             except (ValueError, OSError, sqlite3.Error):
+                self._poll_key = self._poll_trace = None
+                trace = DashboardTrace(full_events)
                 info["error"] = "Trace is not available yet; retry shortly."
-        records = lambda kind: [value for (k, _), value in latest.items() if k == kind]
+        records = lambda kind: [value for (k, _), value in trace.latest.items() if k == kind]
         results = records("result")
         result = results[-1] if results and info['state'] not in ACTIVE else None
-        reservations, tokens, cost, uncertain, tools = {}, 0, 0, 0, 0
-        for e in events:
-            p, kind = e["payload"], e["event_type"]
-            if kind == "MODEL_REQUESTED":
-                reservations[e["agent_id"]] = p
-            elif kind in {"MODEL_COMPLETED", "MODEL_FAILED"}:
-                reservations.pop(e["agent_id"], None)
-                tokens += e["token_cost"]
-                cost += p.get("cost", 0) if kind == "MODEL_COMPLETED" else e["tool_cost"]
-                uncertain += int(p.get("usage_uncertain", False))
-            elif kind == "TOOL_CALLED":
-                cost += e["tool_cost"]
-                tools += 1
-        started = next((e for e in events if e["event_type"] == "TASK_STARTED"), None)
-        resumed = next((e for e in reversed(events) if e['event_type'] == 'TASK_RESUMED'), None)
+        reservations = trace.reservations
+        started, resumed = trace.started, trace.resumed
+        events = [event for _, event in trace.tail]
+        older_before = trace.tail[0][0] if trace.count > len(trace.tail) else None
         task = resumed['payload']['task'] if resumed else started['payload'] if started else {}
         segment_start = resumed or started
         elapsed = result['elapsed_time'] if result else (resumed['payload']['elapsed_before'] if resumed else 0) + max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(segment_start['timestamp'] if segment_start else info['created'])).total_seconds())
         can_resume = (info['state'] not in ACTIVE and info['state'] != 'completed' and info['kind'] != 'demo'
                       and integrity is True and bool(events) and events[-1]['event_type'] in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'})
         info.update(agents=records("agent"), artifacts=records("artifact"), messages=records("message"),
-                    agent_timing=agent_timing(events if integrity is not False else [], records("agent"),
+                    agent_timing=(trace.timing if integrity is not False else AgentTiming({})).snapshot(records("agent"),
                                               datetime.now(timezone.utc) if info['state'] in ACTIVE else None),
                     work_items=records('work_item'),
                     file_ownership=next(iter(records('file_ownership')), {'owners': {}, 'scopes': {}}),
                     file_handoffs=records('file_handoff'),
                     verification=records("verification"), claims=records("claim"), result=result,
-                    events=events if full_events else events[-200:], older_before=older_before, event_count=len(events), integrity=integrity,
+                    events=events, older_before=older_before, event_count=trace.count, integrity=integrity,
                     budget=task.get('budget', {}), task_context=task.get('context', {}), execution_mode=task.get('features', {}).get('mode'), can_resume=can_resume,
-                    metrics={"tokens": tokens, "cost": cost, "uncertain_calls": uncertain, "tool_calls": tools,
+                    metrics={"tokens": trace.tokens, "cost": trace.cost, "uncertain_calls": trace.uncertain, "tool_calls": trace.tools,
                              "reserved_cost": sum(p["reserved_cost"] for p in reservations.values()),
                              "reserved_tokens": sum(p["reserved_tokens"] for p in reservations.values()),
                              "elapsed": elapsed, "requests_in_flight": len(reservations)})
+        if trace is self._poll_trace:
+            # Python callers own their snapshot. Timing rows and metrics were
+            # constructed for this response; records and event payloads are cached.
+            for key in ('agents', 'artifacts', 'messages', 'work_items', 'file_ownership',
+                        'file_handoffs', 'verification', 'claims', 'events', 'budget', 'task_context'):
+                info[key] = deepcopy(info[key])
         return info
 
     def export(self, id_):

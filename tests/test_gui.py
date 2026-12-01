@@ -76,6 +76,51 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(restored["result"], result["result"])
         self.assertTrue(restored["integrity"])
 
+    def test_incremental_snapshots_match_replay_across_worker_failure_and_resume(self):
+        from datetime import datetime, timezone
+        from aawf.gui import Run
+        from aawf.store import Store
+        directory = self.root / 'fixture'
+        from contextlib import closing
+        with closing(Store(directory / 'trace.sqlite')) as store:
+            task = 'task'
+            run = Run('fixture', directory, task_id=task, state='running',
+                      created=datetime.now(timezone.utc).isoformat())
+            self.dashboard.runs[run.id] = run
+            def compare():
+                with patch('aawf.gui.datetime', wraps=datetime) as clock:
+                    clock.now.return_value = datetime.now(timezone.utc)
+                    cached = self.dashboard.snapshot(run.id)
+                    full = self.dashboard.snapshot(run.id, full_events=True)
+                self.assertEqual(cached, full)
+                return cached
+
+            store.event(task, 'TASK_STARTED', {})
+            store.put(task, 'agent', dict(id='lead', role='lead'), 'AGENT_STARTED', 'lead')
+            store.event(task, 'WAIT_STARTED', {'agent_ids': ['peer']}, 'lead')
+            compare()
+            store.put(task, 'agent', dict(id='peer', role='worker'), 'AGENT_SPAWNED', 'peer')
+            store.event(task, 'MODEL_REQUESTED', dict(reserved_cost=.3, reserved_tokens=60), 'peer')
+            pending = compare()
+            self.assertEqual(pending['metrics']['reserved_cost'], .3)
+            pending['agents'][0]['role'] = 'changed'
+            pending['events'][-1]['payload'].clear()
+            self.assertEqual(compare()['agent_timing']['current']['lead']['detail'], 'Worker 1')
+            store.event(task, 'MODEL_FAILED', {'usage_uncertain': True}, 'peer', token_cost=60, tool_cost=.3)
+            store.event(task, 'CHECKPOINT_SAVED', {})
+            store.event(task, 'TASK_RESUMED', dict(task={}, elapsed_before=1))
+            store.event(task, 'TOOL_CALLED', {'tool': 'read_file'}, 'lead')
+            finished = compare()
+            self.assertEqual(finished['metrics']['uncertain_calls'], 1)
+            self.assertEqual(finished['metrics']['cost'], .3)
+            self.assertEqual(finished['agent_timing']['segments'], 2)
+            run.state = 'paused'
+            self.assertTrue(compare()['integrity'])
+            with store.db:
+                store.db.execute('DROP TRIGGER events_no_update')
+                store.db.execute("UPDATE events SET hash='invalid' WHERE seq=1")
+            self.assertFalse(compare()['integrity'])
+
     def test_stop_preserves_inflight_accounting_and_settings(self):
         captured = {}
         def factory(**settings):
