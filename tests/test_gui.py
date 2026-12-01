@@ -65,6 +65,26 @@ class DashboardTests(unittest.TestCase):
             rows = self.dashboard.history()
             self.assertEqual([r['objective'] for r in rows if r['state'] == 'completed'], ['task0'])
 
+    def test_history_search_reaches_old_goals_and_cursor_survives_insert(self):
+        from aawf.gui import Run
+        for i in range(180):
+            key = f'run_{i:03}'
+            goal = 'x' * 180 + (' Rare goal' if i == 0 else ' Other goal')
+            self.dashboard.runs[key] = Run(key, self.root, objective=goal, created='same',
+                                           state='running' if i == 179 else 'completed')
+        self.assertEqual(len(self.dashboard.history()), 150)
+        result = self.dashboard.history_page('RARE GOAL')
+        self.assertEqual(([r['id'] for r in result['runs']], result['active_id']), (['run_000'], 'run_179'))
+        ids = []
+        page = self.dashboard.history_page()
+        self.dashboard.runs['new'] = Run('new', self.root, objective='later', created='tomorrow')
+        while True:
+            ids.extend(r['id'] for r in page['runs'])
+            if not page['next']:
+                break
+            page = self.dashboard.history_page(before=page['next'])
+        self.assertEqual(ids, [f'run_{i:03}' for i in reversed(range(180))])
+
     def test_demo_end_to_end_and_history_survives_restart(self):
         id_ = self.dashboard.start(dict(request_id="demo-request-1", kind="demo"))
         result = self.wait(id_)

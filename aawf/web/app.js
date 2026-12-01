@@ -6,6 +6,7 @@ let selectedRun = null, selectedAgent = null, current = null, tab = 'timeline';
 let timelinePage = null, pageRequest = 0;
 let liveReady = false, submitting = false, polling = false, runs = [], ticks = 0;
 let renderKey = '', historyKey = '', pendingStart = null;
+let historyCursors = [''], nextHistory = null, activeRunId = null, historyRequest = 0, historyTimer;
 let projectFiles = null, filesLoading = false;
 let projectChanges = null, changesLoading = false;
 let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion = 0, inputError = false;
@@ -221,7 +222,7 @@ async function api(path, method = 'GET', body) {
   return data;
 }
 function controls() {
-  const active = runs.some(r => activeStates.has(r.state)) || (current && activeStates.has(current.state));
+  const active = activeRunId || (current && activeStates.has(current.state));
   const profile = pythonProfiles.find(p => p.id === $('python-profile').value);
   $('python-profile').disabled = !$('python-sandbox').checked;
   $('acceptance-profile').disabled = !$('python-sandbox').checked;
@@ -254,12 +255,21 @@ async function config() {
   controls();
 }
 async function history() {
-  runs = await api('/api/runs');
-  const key = JSON.stringify(runs) + selectedRun;
+  const request = ++historyRequest;
+  const goal = $('history-goal').value;
+  const data = await api('/api/history?' + new URLSearchParams({goal, before: historyCursors.at(-1)}));
+  if (request !== historyRequest) return;
+  runs = data.runs;
+  activeRunId = data.active_id;
+  nextHistory = data.next;
+  $('history-next').disabled = !nextHistory;
+  $('history-prev').disabled = historyCursors.length === 1;
+  $('history-range').textContent = runs.length ? `${data.start + 1}–${data.start + runs.length} of ${data.total}` : '0 results';
+  const key = JSON.stringify(runs) + selectedRun + goal;
   if (key !== historyKey) {
     historyKey = key;
     $('history').replaceChildren();
-    if (!runs.length) $('history').append(el('p', 'Your saved runs will appear here.', 'quiet'));
+    if (!runs.length) $('history').append(el('p', goal ? 'No goals match this search.' : 'Your saved runs will appear here.', 'quiet'));
     for (const run of runs) {
       const button = el('button', undefined, 'history-item' + (run.id === selectedRun ? ' selected' : ''));
       button.type = 'button';
@@ -273,6 +283,24 @@ async function history() {
   }
   controls();
 }
+function refreshHistoryPage() {
+  $('history-next').disabled = $('history-prev').disabled = true;
+  history().catch(e => error(e.message));
+}
+$('history-goal').oninput = () => {
+  historyRequest++;
+  historyCursors = [''];
+  nextHistory = null;
+  $('history-next').disabled = $('history-prev').disabled = true;
+  clearTimeout(historyTimer);
+  historyTimer = setTimeout(refreshHistoryPage, 200);
+};
+$('history-next').onclick = () => {
+  if (nextHistory) { historyCursors.push(nextHistory); refreshHistoryPage(); }
+};
+$('history-prev').onclick = () => {
+  if (historyCursors.length > 1) { historyCursors.pop(); refreshHistoryPage(); }
+};
 async function selectRun(id) {
   resetTimeline();
   selectedRun = id; selectedAgent = null; renderKey = ''; current = null;
@@ -810,8 +838,7 @@ async function poll() {
 (async () => {
   try {
     await config(); await history(); connection(true);
-    const active = runs.find(r => activeStates.has(r.state));
-    if (active) await selectRun(active.id);
+    if (activeRunId) await selectRun(activeRunId);
   } catch (e) { connection(false); error(e.message); }
   setInterval(poll, 1000);
 })();

@@ -501,11 +501,30 @@ class Dashboard:
         return sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)
 
     def history(self):
-        # Include CLI runs, including separate tasks appended to the same database.
-        with self._history_lock:
-            return self._history()
+        return self.history_page(limit=150)['runs']
 
-    def _history(self):
+    def history_page(self, goal='', before='', limit=25):
+        if len(goal) > 512 or len(before) > 80 or not 1 <= limit <= 150:
+            raise ValueError('Invalid history query')
+        with self._history_lock:
+            self._discover_history()
+        needle = goal.strip().casefold()
+        with self.lock:
+            ordered = sorted(self.runs.values(), key=lambda r: (r.created, r.id), reverse=True)
+            active_id = next((r.id for r in ordered if r.state in ACTIVE), None)
+            anchor = self.runs.get(before)
+            if before and anchor is None:
+                raise ValueError('Unknown history cursor')
+            matches = [r for r in ordered if needle in r.objective.casefold()]
+            start = next((i for i, r in enumerate(matches) if (r.created, r.id) < (anchor.created, anchor.id)),
+                         len(matches)) if anchor else 0
+            page = matches[start:start + limit]
+            return {'runs': [{"id": r.id, "objective": r.objective[:160], "state": r.state,
+                              "created": r.created, "kind": r.kind} for r in page],
+                    'total': len(matches), 'start': start, 'active_id': active_id,
+                    'next': page[-1].id if start + len(page) < len(matches) else None}
+
+    def _discover_history(self):
         with self.lock:
             known = {(r.directory, r.task_id): r for r in self.runs.values()}
         for directory in sorted(self.root.iterdir(), key=lambda p: p.name):
@@ -540,9 +559,6 @@ class Dashboard:
                     self._history_cursors[directory] = identity, last
             except (ValueError, OSError, sqlite3.Error, KeyError, TypeError):
                 continue
-        with self.lock:
-            return [{"id": r.id, "objective": r.objective[:160], "state": r.state,
-                     "created": r.created, "kind": r.kind} for r in sorted(self.runs.values(), key=lambda r: r.created, reverse=True)[:150]]
 
     def event_page(self, id_, before=None, limit=200):
         if type(limit) is not int or not 1 <= limit <= 200 or (
@@ -763,6 +779,17 @@ def make_server(dashboard, port=8765):
                     self.send(200, dashboard.configuration())
                 elif path == "/api/runs":
                     self.send(200, dashboard.history())
+                elif path == "/api/history":
+                    try:
+                        query = parse_qs(urlsplit(self.path).query, strict_parsing=True, keep_blank_values=True, max_num_fields=3)
+                        if set(query) - {'goal', 'before', 'limit'} or any(len(v) != 1 for v in query.values()):
+                            raise ValueError
+                        page = dashboard.history_page(query.get('goal', [''])[0], query.get('before', [''])[0],
+                                                      int(query.get('limit', ['25'])[0]))
+                    except ValueError:
+                        self.send(400, {'error': 'Invalid saved-run search or page'})
+                        return
+                    self.send(200, page)
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+", path):
                     self.send(200, dashboard.snapshot(path.rsplit("/", 1)[1]))
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/events", path):

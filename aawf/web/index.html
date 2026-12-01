@@ -154,7 +154,11 @@ Seek counterexamples and alternatives</textarea>
       <button class="button demo" id="demo" type="button">Try a scripted demo <span>FREE</span></button>
       <div class="form-error" id="form-error" role="alert" hidden></div>
     </section>
-    <section class="history-section"><div class="section-heading"><h2>Recent runs</h2><button id="refresh-history" class="text-button" type="button">Refresh</button></div><div id="history"><p class="quiet">Loading saved runs…</p></div></section>
+    <section class="history-section"><div class="section-heading"><h2>Saved runs</h2><button id="refresh-history" class="text-button" type="button">Refresh</button></div>
+      <input type="search" id="history-goal" maxlength="512" aria-label="Search saved runs by goal" placeholder="Search by goal…">
+      <div id="history"><p class="quiet">Loading saved runs…</p></div>
+      <div class="section-heading"><button class="text-button" id="history-prev" disabled>Previous</button><span class="quiet" id="history-range" aria-live="polite"></span><button class="text-button" id="history-next" disabled>Next</button></div>
+    </section>
   </aside>
   <section class="workspace">
     <div id="workspace-heading" class="workspace-heading"><div><div class="eyebrow">02 / FOLLOW THE WORK</div><h2 id="run-title">Your agent workspace</h2></div><div class="run-controls"><span class="status-pill" id="run-status">Ready</span><button id="stop" class="button danger" type="button" hidden>Pause run</button><button id="continue" class="button primary" type="button" hidden>Continue run</button></div></div>

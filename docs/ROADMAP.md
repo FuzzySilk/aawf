@@ -1134,7 +1134,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 - [ ] Improve replanning, agent relationships and explanations of failed/incomplete runs.
   - [x] Explain missing reviewer verdicts in the evaluation report, including
     provider HTTP status when available and runs paused before a verdict.
-- [ ] Paginate/cache large histories and traces and improve their responsiveness.
+- [x] Paginate/cache large histories and traces and improve their responsiveness.
   - [x] Provide authenticated, task-scoped trace pages with a stable older-event
     cursor. Each page reads at most 201 SQLite rows and returns at most 200 events.
   - [x] Browse earlier timeline pages in the dashboard, filter the displayed
@@ -1154,7 +1154,9 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     the indexes; read-only inspection works with the original schema.
   - [x] Discover saved runs incrementally. Refreshes pick up new tasks and
     externally continued results without decoding unchanged results. The
-    Recent runs list still displays the newest 150 entries.
+    original recent-runs API retains its 150-entry response for compatibility.
+  - [x] Search complete goal text and page through all discovered saved runs
+    in the dashboard. Search covers older runs and text beyond the preview.
     Validation included a shared database with 105 saved tasks, a later
     continuation, and comparison of every snapshot field against the previous
     implementation on two recorded reviews in active and terminal states.

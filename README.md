@@ -119,6 +119,10 @@ available. Running from source does not require installation or network access.
 
 ## Local GUI
 
+Use **Saved runs** to search the full goal text, including older CLI runs in
+the configured runs directory. **Next** and **Previous** move through 25
+matches at a time. Select a match to open its timeline and report.
+
 From this directory, using the same Python environment as the CLI:
 
 ```powershell
