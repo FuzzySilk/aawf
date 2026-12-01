@@ -168,6 +168,16 @@ Seek counterexamples and alternatives</textarea>
     <div id="workspace-heading" class="workspace-heading"><div><div class="eyebrow">02 / FOLLOW THE WORK</div><h2 id="run-title">Your agent workspace</h2></div><div class="run-controls"><span class="status-pill" id="run-status">Ready</span><button id="stop" class="button danger" type="button" hidden>Pause run</button><button id="continue" class="button primary" type="button" hidden>Continue run</button></div></div>
     <div class="notice" id="notice" role="status" hidden></div>
     <details id="full-goal" class="full-goal" hidden><summary>Read the full goal</summary><p id="full-goal-text"></p></details>
+    <button id="settle" class="button" type="button" hidden>Settle pending call</button>
+    <form id="settlement-form" class="resume-form" hidden>
+      <p id="settlement-summary"></p>
+      <label>Accounting method <select id="settlement-method" required><option value="">Choose method</option><option value="reservation">Charge full reservation as uncertain</option><option value="reported">Use provider-reported totals</option></select></label>
+      <fieldset id="reported-fields" disabled hidden><label>Total tokens <input type="number" id="reported-tokens" min="0" step="1" required></label>
+      <label>Total cost (USD) <input type="number" id="reported-cost" min="0" step="any" required></label>
+      <label>Provider usage reference <input id="usage-reference" maxlength="200" required></label></fieldset>
+      <button class="button" type="submit">Record settlement</button>
+      <button class="button" id="settle-cancel" type="button">Cancel</button><p id="settlement-error" role="alert"></p>
+    </form>
     <form id="resume-form" class="resume-form" hidden>
       <h3>Continue from saved work</h3>
       <p id="resume-spent" class="field-note"></p>

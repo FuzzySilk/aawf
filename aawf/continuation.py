@@ -140,6 +140,7 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     controller.ledger.overrun = state['overrun']
     controller.mailboxes = copy.deepcopy(state['mailboxes'])
     controller._pending_messages = copy.deepcopy(state.get('pending_messages', {}))
+    controller.recovered_edit_guard = state.get('recovered_edit_guard')
     cancelled_branches = {id_ for e in controller.store.events(controller.id) if e['event_type'] == 'BRANCH_CANCELLED' for id_ in e['payload']['agents']}
     for data in state['agents']:
         agent = Agent(**copy.deepcopy(data))

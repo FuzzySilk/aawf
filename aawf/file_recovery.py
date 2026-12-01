@@ -48,8 +48,7 @@ def prepare(controller, agent, tool, arguments):
             return None
     except (OSError, ValueError, PolicyDenied):
         return None
-    if agent.id != controller.root_id or any(peer.status != 'completed' for peer in controller.agents.values() if peer.id != agent.id):
-        return {'version': 1, 'before': before, 'expected': digest(data), 'observation_only': True}
+    concurrent = agent.id != controller.root_id or any(peer.status != 'completed' for peer in controller.agents.values() if peer.id != agent.id)
     state = checkpoint_state(controller, time.monotonic() - controller.started, 'paused')
     body = canonical(state)
     # Only the latest pending write can be recovered. Bind this private snapshot
@@ -58,7 +57,7 @@ def prepare(controller, agent, tool, arguments):
     with db:
         db.execute('CREATE TABLE IF NOT EXISTS write_recovery (task TEXT PRIMARY KEY, state TEXT NOT NULL)')
         db.execute('INSERT OR REPLACE INTO write_recovery VALUES(?,?)', (controller.id, body))
-    return {'version': 1, 'before': before, 'expected': digest(data), 'state_hash': digest(body.encode())}
+    return {'version': 1, 'before': before, 'expected': digest(data), 'state_hash': digest(body.encode()), 'observation_only': concurrent}
 
 
 def reconcile(store, task_id, workspace):
@@ -93,6 +92,7 @@ def reconcile(store, task_id, workspace):
         receipt = {'tool': payload['tool'], 'call_id': call['event_id'], 'agent_id': call['agent_id'], 'path': path, 'outcome': outcome,
                    'observed_sha256': current, 'message': message}
         if intent.get('observation_only'):
+            receipt['has_checkpoint'] = bool(intent.get('state_hash'))
             receipt['message'] = ('Recovery inspection found the intended file contents.' if current == intent['expected']
                                   else 'Recovery inspection found the original file state.') + ' Concurrent work remains interrupted; reservations are preserved.'
             store.event(task_id, 'FILE_EFFECT_OBSERVED', receipt, call['agent_id'])

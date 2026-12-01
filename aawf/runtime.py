@@ -65,6 +65,7 @@ class Controller:
         self._pause_requested = False
         self._resuming = False
         self._elapsed_before = 0.0
+        self.recovered_edit_guard = None
         self.recovery_workspace = None
         self._pending_messages = {}
         self.admission = ExecutionAdmission(self)
@@ -897,6 +898,14 @@ class Controller:
             self.emit("APPROVAL_GRANTED", {"tool": name, "request_event_id": request['event_id']}, agent)
         if self.file_ownership:
             self.file_ownership.before_write(agent, name, arguments)
+        guard = self.recovered_edit_guard
+        if guard and guard['actor'] == agent.id and guard['turn'] == agent.turns_used and guard['tool'] == name:
+            from .file_recovery import digest, observed
+            if digest(canonical(arguments).encode()) == guard['args_hash']:
+                if observed(self.recovery_workspace, guard['path']) != guard['sha256']:
+                    raise PolicyDenied('Recovered file changed. Inspect it before deciding on a fresh edit.')
+                self.emit('RECOVERED_ACTION_ACKNOWLEDGED', {'tool':name,'path':guard['path']},agent)
+                return {'path':guard['path'],'sha256':guard['sha256'],'changed':False,'already_applied':True}
         reservation = self.ledger.reserve(agent.id, cost=tool.cost)
         try:
             self.ledger.count_tool()

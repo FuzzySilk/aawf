@@ -619,6 +619,21 @@ class Dashboard:
             raise ValueError("Run database is unavailable")
         return sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)
 
+    def settle_request(self, id_, request_id, usage):
+        from .settlement import settle
+        with self.lock, closing(self.journal.lease()):
+            run = self.runs[id_]
+            with closing(self._database(run.directory)):
+                pass
+            directory = FileWorkspace(run.directory)
+            for suffix in ('','-journal','-shm','-wal'):
+                directory.path('trace.sqlite'+suffix)
+            with closing(Store(run.directory/'trace.sqlite')) as store:
+                changed = settle(store,run.directory,run.task_id,request_id,usage)
+            if changed:
+                self._restore_handles()
+            return changed
+
     def history(self):
         return self.history_page(limit=150)['runs']
 
@@ -751,6 +766,10 @@ class Dashboard:
                 elapsed = checkpoint['elapsed']
         can_resume = (info['state'] not in ACTIVE and info['state'] != 'completed' and info['kind'] != 'demo'
                       and integrity is True and bool(events) and events[-1]['event_type'] in {'CHECKPOINT_SAVED', 'TASK_COMPLETED'})
+        if can_resume and events[-1]['event_type']=='CHECKPOINT_SAVED' and events[-1]['payload']['record'].get('overrun'):
+            can_resume = False
+        info['can_settle'] = bool(info['state']=='interrupted' and integrity and len(reservations)==1 and events
+                                  and events[-1]['event_type']=='FILE_EFFECT_OBSERVED' and events[-1]['payload'].get('has_checkpoint'))
         info.update(agents=records("agent"), artifacts=records("artifact"), messages=records("message"),
                     agent_timing=(trace.timing if integrity is not False else AgentTiming({})).snapshot(records("agent"),
                                               datetime.now(timezone.utc) if info['state'] in ACTIVE else None),
@@ -1038,6 +1057,14 @@ def make_server(dashboard, port=8765, *, caller_token=None):
                     else:
                         raise RunSettingsError('Pause and cancel require a request identifier')
                     self.send(202, {'version': 1, 'run_id': run_id})
+                elif caller_token is None and re.fullmatch(r"/api/runs/[a-z0-9_]+/settle", path):
+                    if not isinstance(data,dict) or set(data) != {'request_event_id','usage'}:
+                        raise RunSettingsError('Choose the pending request and a settlement method.')
+                    try:
+                        applied = dashboard.settle_request(path.split('/')[3],data['request_event_id'],data['usage'])
+                    except ValueError as exc:
+                        raise RunSettingsError(str(exc)) from exc
+                    self.send(200, {'applied':applied})
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/stop", path):
                     self.send(200, {"stopping": dashboard.stop(path.split("/")[3])})
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/resume", path):

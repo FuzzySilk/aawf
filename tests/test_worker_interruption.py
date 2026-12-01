@@ -7,6 +7,9 @@ import tempfile
 import unittest
 
 from aawf.gui import Dashboard
+from aawf import Decision, Usage
+import asyncio
+from unittest.mock import patch
 
 
 CHILD = """
@@ -42,6 +45,29 @@ d.runs[run].future.result(timeout=15)
 
 
 class WorkerInterruptionTests(unittest.TestCase):
+    def test_full_reservation_and_atomic_rollback(self):
+        request = dict(objective='Recovery control',request_id='worker-settle-control',mode='fixed',
+                       python_sandbox=True,fixed_subtasks=['Edit','Inspect'],fixed_file_assignments=[['notes.py'],[]],
+                       project_files={'notes.py':'value = 1\n'})
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(subprocess.run([sys.executable,'-c',CHILD,folder,json.dumps(request)],timeout=25).returncode,77)
+            with closing(Dashboard(folder)) as dashboard:
+                run, = dashboard.runs
+                before = dashboard.snapshot(run)
+                row, = before['pending_requests']
+                event = row['request_event_id']
+                with patch('aawf.store.Store.put',side_effect=RuntimeError('interrupted transaction')), self.assertRaises(RuntimeError):
+                    dashboard.settle_request(run,event,{'mode':'reservation'})
+                self.assertEqual(dashboard.snapshot(run)['metrics']['tokens'],before['metrics']['tokens'])
+                self.assertEqual(dashboard.snapshot(run)['pending_requests'],[row])
+                self.assertTrue(dashboard.settle_request(run,event,{'mode':'reservation'}))
+                after = dashboard.snapshot(run)
+                self.assertTrue(after['can_resume'])
+                self.assertEqual(after['metrics']['uncertain_calls'],1)
+                self.assertAlmostEqual(after['metrics']['cost']-before['metrics']['cost'],.023)
+                self.assertEqual(after['metrics']['tokens']-before['metrics']['tokens'],22)
+                self.assertFalse(dashboard.settle_request(run,event,{'mode':'reservation'}))
+
     def test_edit_is_observed_once_and_peer_reservation_survives(self):
         request = dict(objective='Inspect and edit',request_id='worker-interruption',mode='fixed',
                        python_sandbox=True, fixed_subtasks=['Edit notes','Inspect evidence'],
@@ -75,3 +101,53 @@ class WorkerInterruptionTests(unittest.TestCase):
                     self.assertEqual(request_row['reserved_tokens'],22)
                     calls = [e['event_type'] for e in snap['events'] if e['agent_id']==names['Worker 2'] and e['event_type'].startswith('MODEL_')]
                     self.assertEqual(calls,['MODEL_REQUESTED'])
+            event_id = request_row['request_event_id']
+            prior_cost = snap['metrics']['cost']
+            prior_tokens = snap['metrics']['tokens']
+            usage = {'mode':'reported','tokens':7,'cost':.005,'reference':'fixture-usage-row'}
+            with closing(Dashboard(folder)) as dashboard:
+                source.write_bytes(b'outside change')
+                with self.assertRaisesRegex(ValueError,'changed'):
+                    dashboard.settle_request(directory.name,event_id,usage)
+                source.write_bytes(b'value = 1 + 1\n')
+                timestamp = source.stat().st_mtime_ns
+                self.assertTrue(dashboard.settle_request(directory.name,event_id,usage))
+                self.assertFalse(dashboard.settle_request(directory.name,event_id,usage))
+                with self.assertRaisesRegex(ValueError,'different'):
+                    dashboard.settle_request(directory.name,event_id,{'mode':'reservation'})
+            class Continued:
+                def __init__(self):
+                    self.edit_seen = asyncio.Event()
+                    self.peer_seen = asyncio.Event()
+                def estimate(self,*args): return Usage(10,12,.023)
+                async def next(self,c,limit):
+                    who = c['agent']['display_name']
+                    if who=='Worker 1' and not self.edit_seen.is_set():
+                        self.edit_seen.set()
+                        return Decision('call_tool',{'name':'edit_file','arguments':{'path':'notes.py','old_text':'value = 1',
+                            'new_text':'value = 1 + 1'}},Usage(1,1,.001))
+                    if who=='Worker 2': self.peer_seen.set()
+                    if who=='Lead':
+                        await asyncio.wait_for(self.edit_seen.wait(),4)
+                        await asyncio.wait_for(self.peer_seen.wait(),4)
+                    return Decision('report_blocker',{'reason':'Reached the fixture stopping point'},Usage(1,1,.001))
+            with closing(Dashboard(folder,settings_loader=lambda:{},live_factory=lambda **_:Continued(),
+                    sandbox_probe=lambda **_:dict(ready=True,image_id='sha256:'+'a'*64))) as dashboard:
+                before = dashboard.snapshot(directory.name)
+                self.assertTrue(before['can_resume'])
+                self.assertEqual(before['metrics']['requests_in_flight'],0)
+                self.assertEqual(before['metrics']['tokens'], prior_tokens+7)
+                self.assertAlmostEqual(before['metrics']['cost'],prior_cost+.005)
+                dashboard.resume(directory.name,{'request_id':'same-run-continuation'})
+                dashboard.runs[directory.name].future.result(timeout=15)
+                after = dashboard.snapshot(directory.name,full_events=True)
+                self.assertEqual(after['task_id'],snap['task_id'])
+                self.assertTrue(after['integrity'])
+                self.assertEqual(after['metrics']['tool_calls'],1)
+                self.assertEqual(source.read_bytes(),b'value = 1 + 1\n')
+                self.assertEqual(source.stat().st_mtime_ns,timestamp)
+                kinds = [e['event_type'] for e in after['events']]
+                self.assertEqual(kinds.count('RECOVERED_ACTION_ACKNOWLEDGED'),1)
+                self.assertEqual(kinds.count('TASK_RESUMED'),1)
+                self.assertEqual(sum(e['payload'].get('settled_request_id')==event_id for e in after['events']),1)
+                self.assertFalse(dashboard.settle_request(directory.name,event_id,usage))

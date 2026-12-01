@@ -234,6 +234,7 @@ function controls() {
   $('stop').disabled = current?.state === 'stopping';
   $('stop').textContent = current?.state === 'stopping' ? 'Pausing…' : 'Pause run';
   $('continue').hidden = !current?.can_resume;
+  $('settle').hidden = !current?.can_settle;
   $('continue').disabled = submitting || active || !liveReady;
   $('resume-submit').disabled = submitting || active || !liveReady;
   $('export').hidden = !current || activeStates.has(current.state) || !current.task_id;
@@ -306,6 +307,7 @@ async function selectRun(id) {
   resetTimeline();
   selectedRun = id; selectedAgent = null; renderKey = ''; current = null;
   $('resume-form').hidden = true;
+  $('settlement-form').hidden = true;
   projectFiles = null; projectChanges = null;
   $('run-title').textContent = 'Loading run…';
   try { await loadSnapshot(); await history(); } catch (e) { error(e.message); }
@@ -790,6 +792,34 @@ $('continue').onclick = () => {
   $('resume-python').checked = !!current.task_context?.python_sandbox;
   $('resume-python').disabled = !sandboxReady || !!current.task_context?.python_sandbox || !!current.task_context?.artifact_only;
   $('resume-note').value = ''; $('resume-max_external_cost').focus();
+};
+$('settle').onclick = () => {
+  const row = current.pending_requests[0], form = $('settlement-form');
+  form.reset();
+  form.dataset.run = current.id;
+  form.dataset.request = row.request_event_id;
+  $('settlement-summary').textContent = `${row.display_name} reserved ${row.reserved_tokens} tokens and $${row.reserved_cost}. Settlement records usage and leaves the run stopped.`;
+  $('settlement-error').textContent = '';
+  $('settlement-method').onchange();
+  form.hidden = false;
+};
+$('settlement-method').onchange = () => {
+  const fields = $('reported-fields');
+  fields.hidden = fields.disabled = $('settlement-method').value !== 'reported';
+};
+$('settle-cancel').onclick = () => { $('settlement-form').hidden = true; };
+$('settlement-form').onsubmit = async e => {
+  e.preventDefault();
+  const form = e.currentTarget, id = form.dataset.run;
+  if (id !== current?.id) return;
+  const usage = {mode:$('settlement-method').value};
+  if (usage.mode === 'reported') Object.assign(usage, {tokens:Number($('reported-tokens').value),
+    cost:Number($('reported-cost').value),reference:$('usage-reference').value.trim()});
+  try {
+    await api('/api/runs/'+id+'/settle','POST',{request_event_id:form.dataset.request,usage});
+    form.hidden = true;
+    if (current?.id === id) await selectRun(id);
+  } catch (error) { $('settlement-error').textContent = error.message; }
 };
 $('resume-cancel').onclick = () => { $('resume-form').hidden = true; };
 $('resume-form').onsubmit = async e => {

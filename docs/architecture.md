@@ -105,6 +105,17 @@ at inspection time. The run stays interrupted. Pending model calls remain
 reserved under their original agent IDs and request events. The local status
 API exposes these as `pending_requests`; startup makes no new model calls.
 
+For new runs with an authenticated concurrent checkpoint and a single pending
+model call, the dashboard offers **Settle pending call**. Use provider-reported
+total tokens and cost with a usage reference, or explicitly charge the entire
+reservation as uncertain. A lost response supplies no executable model action.
+The ledger charge and paused checkpoint commit together. Identical retries
+return the existing settlement. A conflicting amount is rejected. Continue
+rechecks the observed file and preserves task and agent IDs. An identical edit
+requested on the editor's first resumed turn is acknowledged from its checked
+bytes. Additional unresolved tools, changed bytes, missing historical state,
+or a recorded budget overrun prevent continuation.
+
 For a dashboard lead using the built-in `write_file` or `edit_file` with no unfinished peers,
 AAWF records the original and intended file fingerprints and binds its
 continuation state to the audited call. On restart the host acquires the
