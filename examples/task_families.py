@@ -16,6 +16,7 @@ class Case:
     evidence: str
     limitation: str
     control: tuple
+    output_directory: bool = False
 
 
 CASES = {
@@ -34,11 +35,27 @@ CASES = {
     'program': Case('component programming', 'examples/log_report_team.py', 'worker decomposition',
         'Docker grades the reference log-report program and three planted defects against host behavior checks.',
         'File retention shows contribution; it does not establish that coordination improved the code.',
-        ('examples.log_report_team',)),
+        ('examples.log_report_team',), True),
     'memo': Case('knowledge synthesis and writing', 'examples/writing_brief.py', 'adaptive synthesis',
         'Check the structured decision and totals, then assess the prose against the three supplied documents.',
         'The mechanical checks alone cannot establish that every sentence is supported.',
         ('examples.writing_brief',)),
+    'counter': Case('binary data investigation','examples/counter_capture.py','investigator and implementer',
+        'Independent capture readings distinguish the two byte orders.', 'Synthetic captures cover the tested format only.',
+        ('examples.counter_capture',),True),
+    'import': Case('import conflict repair','examples/duplicate_import.py','debugging team',
+        'Reference and seeded defects distinguish duplicate-ID behavior and field retention.',
+        'Does not cover every import policy.', ('examples.duplicate_import',),True),
+    'export': Case('customer integration','examples/customer_csv_team.py','customer liaison and implementer',
+        'Independent CSV checks compare field order, mapping and repeat export behavior.',
+        'Worker roles alone do not demonstrate transfer of a requirement.', ('examples.customer_csv_team',),True),
+    'receipts': Case('inventory reconciliation','examples/matched_receipts.py','single, fixed and adaptive',
+        'Three keyed depot totals, intermediate worker outputs and two repetitions per mode.',
+        'Scripted controls establish wiring; model results require the live flag.', ('examples.matched_receipts',),True),
+    'qualified': Case('qualified research extraction','examples/research_extract.py','lead and independent review',
+        'Two frozen documents with dated projections, confirmed outcomes and exceptions. Grade missing details and citation support separately.',
+        'These tasks specifically request verbatim quotations.', ('examples.research_extract',)),
+
 }
 
 
@@ -59,8 +76,8 @@ def main():
         keys = CASES if args.check == 'all' else [args.check]
         for key in keys:
             command = [sys.executable, '-m', *CASES[key].control]
-            if key == 'program':
-                command.extend(['--output', str(Path(tmp)/'program')])
+            if CASES[key].output_directory:
+                command.extend(['--output', str(Path(tmp)/key)])
             print(f'Checking {key}', flush=True)
             subprocess.run(command, check=True, cwd=root)
 

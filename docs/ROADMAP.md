@@ -1260,8 +1260,9 @@ communication and baseline work begins in section 2A. Larger studies and learned
 scheduling follow reliable measurements; they are not prerequisites for a useful
 programming/research harness or direct peer collaboration.
 
-- [ ] Build a substantial realistic coding/investigation/research task set with
+- [x] Build a substantial realistic coding/investigation/research task set with
   independent expected results and reproducible settings.
+  - 2026-12-01: The task_families catalog now runs ten entries spanning coding, investigation, research and writing. One offline sweep exercised every entry, including Docker defect controls, matched receipt totals and two frozen research passages. Each entry gives its runnable settings, evidence and limits.
 - [x] Repeat single, fixed-team and adaptive runs under matched budgets, reporting
   failures, uncertainty, cost, time and useful worker output. Avoid large paid batches by default.
   - 2026-12-01: `python -m examples.matched_receipts` runs two repetitions per mode on a three-depot reconciliation. Scripted controls delivered 6/6. With GPT-5.4/medium, single delivered 2/2 (13–16 s), adaptive 2/2 (40–43 s), and fixed 0/2 (both paused at 28–30 s). Fixed workers published correct intermediate totals for 2/3 and 3/3 depots. Across the pair, fixed used 2.89 times the single cost and adaptive 2.63 times. No uncertain calls. The private comparison report records per-run time, spend and outcomes. This small task and differing review policies limit generalization.
