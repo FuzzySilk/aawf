@@ -73,10 +73,37 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         return await self.c._tool(agent, 'web_read', {'source_id':SOURCE,'start_line':start,'max_lines':count})
 
     def review_content(self, target):
-        return {'target_artifact_id':target['id'],
+        result = {'target_artifact_id':target['id'],
                 'claim_checks':[{'claim_id':c['id'],'status':'supported','rationale':'The exact passage supports all parts of this claim.'}
                                 for a in target['content']['answers'] for c in a['claims']],
                 'question_checks':[{'question_id':f'research_{i+1}','status':'complete','rationale':'All requested cases are included.'} for i in range(2)]}
+
+        if self.task.context['research_contract']['version']==3:
+            result['part_checks'] = {a['requirements'][0]['id']:a['claims'][0]['id'] for a in target['content']['answers']}
+        return result
+
+    async def test_part_mapping_is_bound_to_same_question_and_literal_claim(self):
+        self.require_parts()
+        target,reviewer=self.candidate()
+        await self.read(reviewer)
+        baseline=self.review_content(target)
+        for change in ('source_only','research_2_claim_1'):
+            body=copy.deepcopy(baseline)
+            body['part_checks']['research_1_part_1'] = change
+            with self.assertRaisesRegex(ValueError,'same question'):
+                self.submit(reviewer,target,body)
+        body=copy.deepcopy(baseline)
+        body['part_checks']['research_1_part_1'] = 'missing'
+        with self.assertRaisesRegex(PolicyDenied,'answering candidate claim'):
+            self.submit(reviewer,target,body)
+        self.assertFalse(self.c._verified(target['id']))
+        report = self.submit(reviewer,target,baseline)
+        self.assertTrue(self.c._verified(target['id']))
+        from aawf.research_report import review_markdown
+        for part, answer in zip(report['research_checks']['part_checks'],target['content']['answers'],strict=True):
+            claim = answer['claims'][0]
+            self.assertEqual(part['evidence'],[{'claim_id':claim['id'],'quote':claim['text']}])
+            self.assertIn(claim['text'],review_markdown(report['research_checks']))
 
     def submit(self, reviewer, target, content=None, verdict='passed'):
         evidence = self.c._publish(reviewer, REVIEW, 'Independent research checks', content or self.review_content(target))
@@ -97,6 +124,16 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(row['read_event_ids'])
         self.c._completion_preflight(self.lead,[target['id']],[])
         self.assertTrue(self.store.verify_integrity())
+
+    async def test_saved_v2_review_keeps_its_original_shape(self):
+        self.require_parts()
+        self.task.context['research_contract']['version']=2
+        target,reviewer=self.candidate()
+        await self.read(reviewer)
+        self.assertNotIn('part_mapping',workflow(self.c,reviewer))
+        report=self.submit(reviewer,target)
+        self.assertNotIn('part_checks',report['research_checks'])
+        self.assertTrue(self.c._verified(target['id']))
 
     async def test_explicit_parts_cannot_be_skipped_by_complete_question_or_supported_claims(self):
         self.require_parts()
@@ -562,7 +599,7 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(context,old,'Invalid configuration must not mutate an existing contract')
         configure_research(context,QUESTIONS,['2: Name the exception.','1: All input types.'])
         task=replace(task,context=context)
-        self.assertEqual(context['research_contract']['version'],2)
+        self.assertEqual(context['research_contract']['version'],3)
         self.assertEqual(question_requirements(task)[0]['question_id'],'research_2')
         self.assertNotEqual(research_contract_hash(task),digest(questions(task)))
         forged=copy.deepcopy(context);forged['research_contract']['requirements'][0]['id']='research_2_part_9'

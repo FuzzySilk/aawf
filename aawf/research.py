@@ -45,7 +45,7 @@ def configure_research(context, values, requirements=None):
         if counts[question_id]>10: raise ValueError('Use at most ten requirements per research question')
         parts.append({'id':f'{question_id}_part_{counts[question_id]}','question_id':question_id,'text':detail})
     if parts:
-        contract.update(version=2,requirements=parts)
+        contract.update(version=3,requirements=parts)
     context['research_contract']=contract
 
 
@@ -53,15 +53,15 @@ def questions(task):
     contract = task.context.get('research_contract')
     if contract is None: return []
     version=contract.get('version') if isinstance(contract,dict) else None
-    fields(contract, ('version','questions','requirements') if version==2 else ('version','questions'), 'Research contract')
+    fields(contract, ('version','questions','requirements') if version in (2,3) else ('version','questions'), 'Research contract')
     rows = contract['questions']
-    if type(version) is not int or version not in (1,2) or not isinstance(rows,list) or not 1 <= len(rows) <= 20:
+    if type(version) is not int or version not in (1,2,3) or not isinstance(rows,list) or not 1 <= len(rows) <= 20:
         raise ValueError('Unsupported research contract')
     for i,row in enumerate(rows):
         fields(row, ('id','text'), 'Research question')
         if row['id'] != f'research_{i+1}': raise ValueError('Research question IDs must be host-assigned in order')
         nonempty(row['text'], 'Research question', 1000)
-    if version==2:
+    if version in (2,3):
         parts=contract['requirements']
         if not isinstance(parts,list) or not 1<=len(parts)<=40: raise ValueError('Invalid research requirement list')
         counts,seen={},set()
@@ -85,6 +85,8 @@ def question_requirements(task):
 
 def research_contract_hash(task):
     parts=question_requirements(task)
+    if parts and task.context['research_contract']['version']==3:
+        return digest(task.context['research_contract'])
     return digest({'questions':questions(task),'requirements':parts} if parts else questions(task))
 
 
@@ -143,11 +145,41 @@ def normalize_answer(controller, content):
     return {'version':1, 'contract_sha256':research_contract_hash(controller.task), 'answers':result}
 
 
+PART_INSTRUCTION = (
+    'Assess each requested detail separately. An incomplete answer can still earn credit for the parts it answers. '
+    'For each part, read the candidate claims for its question. If a claim answers that part, select its exact ID. '
+    'If none answers that part, select missing. Use unverified only when you cannot decide. '
+    'Judge whether the selected claims are factually supported separately in claim_checks. '
+    'The host copies each selected claim verbatim into the report.'
+)
+
+
+def part_claim_checks(parts, answers, selections):
+    """Resolve verifier-selected IDs against the immutable candidate, by question."""
+    fields(selections, [p['id'] for p in parts], 'Required part selections')
+    by_question = {a['question_id']:{c['id']:c['text'] for c in a['claims']} for a in answers}
+    rows = []
+    for part in parts:
+        choice = selections[part['id']]
+        row = {'part_id':part['id'], 'status':'covered','evidence':[]}
+        if choice in ('missing','unverified'):
+            row['status'] = choice
+        else:
+            claims = by_question.get(part['question_id'],{})
+            if not isinstance(choice,str) or choice not in claims:
+                raise ValueError('Choose an answering candidate claim from the same question.')
+            row['evidence'].append({'claim_id':choice,'quote':claims[choice]})
+        rows.append(row)
+    return rows
+
+
 def normalize_review(controller, agent, content):
     if agent.role != 'verifier': raise PolicyDenied('Only the assigned verifier can publish structured research review evidence')
     target = controller._artifact(agent.verification_target)
     if target['type'] != ANSWER: raise PolicyDenied('This verifier is not assigned a structured research answer')
-    fields(content, ('target_artifact_id','claim_checks','question_checks'), 'research_review content')
+    mapped = controller.task.context['research_contract']['version']==3
+    keys = ['target_artifact_id','claim_checks','question_checks']
+    fields(content, keys + (['part_checks'] if mapped else []), 'research_review content')
     if content['target_artifact_id'] != target['id']: raise PolicyDenied('Research review must name this verifier\'s assigned artifact')
     claim_ids = {c['id'] for a in target['content']['answers'] for c in a['claims']}
     question_ids = {q['id'] for q in questions(controller.task)}
@@ -166,6 +198,8 @@ def normalize_review(controller, agent, content):
             nonempty(row['rationale'], 'Review rationale', 2000)
             seen.add(id_)
         result[key] = checks
+    if mapped:
+        result['part_checks'] = part_claim_checks(question_requirements(controller.task),target['content']['answers'],content['part_checks'])
     return result
 
 
@@ -251,6 +285,10 @@ def validate_review(controller, agent, verdict, evidence):
             raise PolicyDenied('Every research claim must be explicitly assessed as supported; unsupported/unverified/missing claims cannot pass')
         if set(checks)!={q['id'] for q in questions(controller.task)} or any(s!='complete' for s in checks.values()):
             raise PolicyDenied('Every research question must be explicitly assessed as complete; incomplete/unverified/missing answers cannot pass')
+        if controller.task.context['research_contract']['version']==3:
+            rows = review['part_checks']
+            if any(row['status']!='covered' for row in rows):
+                raise PolicyDenied('Every required research part needs an answering candidate claim before passing.')
         unread = [f"{r['claim_id']}: {r['source_id']} lines {r['missing_lines']}" for r in coverage if r['missing_lines']]
         if unread:
             plan = missing_reads(coverage)
@@ -258,6 +296,7 @@ def validate_review(controller, agent, verdict, evidence):
                                + '. Next read arguments: ' + canonical(plan['next_reads'])[:1500])
     return {'review_artifact_id':reviews[0]['id'], 'claim_checks':review['claim_checks'],
             'question_checks':review['question_checks'], 'citation_reads':coverage,
+            **({'part_checks':review['part_checks']} if 'part_checks' in review else {}),
             'limitation':'Coverage is host-checked; claim support and answer completeness remain reviewer judgments, not proof of truth.'}
 
 
@@ -370,6 +409,10 @@ def workflow(controller, agent):
     else:
         target = controller._artifact(agent.verification_target)
         if target['type'] != ANSWER: return {}
+        if controller.task.context['research_contract']['version']==3:
+            result['part_mapping'] = parts
+            result['part_claims'] = {a['question_id']: {c['id']:c['text'] for c in a['claims']} for a in target['content']['answers']}
+            result['required_parts']['instruction'] += ' ' + PART_INSTRUCTION
         coverage = read_coverage(controller,agent,target)
         from .research_inspection import review_inspection
         result.update(artifact_type=REVIEW, content_format={'target_artifact_id':target['id'],
@@ -385,6 +428,9 @@ def workflow(controller, agent):
                      'direct support. Search surrounding source for omitted cases and wrong sections. Publish research_review '
                      'evidence, then submit ordinary verification_report with it and the full criterion checklist. '
                      'A citation read is not proof of support. Incorrect claims and incomplete answers must not pass.')
+        if result.get('part_mapping'):
+            result['content_format']['part_checks'] = {part['id']:'Answering claim ID, missing, or unverified'
+                                                      for part in parts}
     if agent.id == controller.root_id and agent.role == 'lead':
         candidates = []
         visible = []

@@ -47,6 +47,23 @@ class ResearchProtocolTests(unittest.TestCase):
         self.assertEqual(decision.arguments['type'],'research_review')
         self.assertEqual(decision.arguments['content']['target_artifact_id'],'artifact_1')
 
+    def test_part_choices_are_scoped_and_round_trip_through_provider(self):
+        workflow = {'artifact_type':'research_review','questions':[{'id':'research_1'}],
+                    'part_mapping':[{'id':'part_1','question_id':'research_1','text':'Give the upper limit'}],
+                    'part_claims':{'research_1':{'claim_1':'The maximum is five.'}}}
+        ctx = {'agent':{'role':'verifier'},'research_workflow':workflow}
+        tool = next(t for t in advertised(ctx) if t['name']=='aawf_publish_research_review')
+        choices = tool['parameters']['properties']['part_checks']['properties']['part_1']['enum']
+        self.assertEqual(choices,['claim_1','missing','unverified'])
+        args = dict(title='Review',target_artifact_id='artifact_a',claim_checks=[],question_checks=[],
+                    part_checks={'part_1':'claim_1'})
+        response = self.response(json.dumps(args),tool['name'])
+        actual = self.provider._parse_response(response,ctx).arguments
+        self.assertEqual(actual['content']['part_checks'],args['part_checks'])
+        args['part_checks']['part_1']='unrelated_claim'
+        with self.assertRaises(ProviderError):
+            self.provider._parse_response(self.response(json.dumps(args),tool['name']),ctx)
+
     def test_report_evidence_choices_use_host_bound_research_reviews(self):
         context={'agent':{'id':'agent_reviewer','role':'verifier'},
                  'artifact_index':[{'id':'artifact_note','author':'agent_reviewer'},

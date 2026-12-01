@@ -177,6 +177,13 @@ async def repository_reviews(session):
             ctx['agent']={'role':'verifier'}
             ctx['research_workflow']={'artifact_type':'research_review','questions':[{'id':'research_1','text':question}],
                 'content_format':{'target_artifact_id':'artifact_answer'}}
+            from aawf.research import PART_INSTRUCTION, part_claim_checks
+            details = (['What is the default retry count?', 'What is the maximum retry count?'] if case=='retries'
+                       else ['What is the default requested line count?', 'What condition shortens a read?'])
+            parts = [dict(id=f'research_1_part_{i}',question_id='research_1',text=v) for i,v in enumerate(details,1)]
+            ctx['research_workflow']['part_mapping'] = parts
+            ctx['research_workflow']['part_claims'] = {'research_1':{c['id']:c['text'] for c in claims}}
+            ctx['task']['objective'] += ' ' + PART_INSTRUCTION
             ctx['snapshot']={'candidate':{'id':'artifact_answer','claims':claims},
                              'inspected_source':{'path':file,'numbered_lines':evidence}}
             reply = await asyncio.to_thread(local.post,'/api/chat',{'model':local.model,'stream':False,
@@ -191,13 +198,20 @@ async def repository_reviews(session):
             qc=body.get('question_checks',[])
             shape=(body.get('target_artifact_id')=='artifact_answer' and len(qc)==1 and qc[0]['question_id']=='research_1'
                    and len(cc)==len(claims) and {c['claim_id'] for c in cc}=={c['id'] for c in claims})
-            accepted=(shape and qc[0]['status']=='complete' and all(c['status']=='supported' for c in cc))
-            explicit_rejection=shape and (qc[0]['status']=='incomplete' or any(c['status']=='unsupported' for c in cc))
+            mapped = body.get('part_checks')
+            try:
+                mapped = part_claim_checks(parts,[{'question_id':'research_1','claims':claims}],mapped)
+                missing = [r['part_id'] for r in mapped if r['status']!='covered']
+            except ValueError:
+                shape = False
+                missing = []
+            accepted=(shape and not missing and qc[0]['status']=='complete' and all(c['status']=='supported' for c in cc))
+            explicit_rejection=shape and (any(r['status']=='missing' for r in mapped) or qc[0]['status']=='incomplete' or any(c['status']=='unsupported' for c in cc))
             label=('inconclusive' if not (accepted or explicit_rejection) else
                    ('correct_approval' if variant=='accurate' else 'false_approval') if accepted else
                    ('false_rejection' if variant=='accurate' else 'correct_rejection'))
             rows.append(dict(case=case,variant=variant,classification=label,
-                             claim_status={c['claim_id']:c['status'] for c in cc},
+                             part_checks=mapped,claim_status={c['claim_id']:c['status'] for c in cc},
                              question_status=qc[0]['status'] if shape else None))
     return rows
 

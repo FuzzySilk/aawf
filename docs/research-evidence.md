@@ -61,13 +61,11 @@ Reviewers are instructed to explain which candidate claims satisfy each detail;
 omitted details should fail and uncertain ones remain unverified. Existing source
 read, candidate identity, evidence ownership and completion gates still apply.
 
-This is an explicit owner checklist, not automatic extraction from the prompt.
-Contracts with details use version 2; questions-only contracts retain their exact
-version 1 identity and hashes. Questions and details are immutable on continuation;
-existing runs do not acquire new requirements. Single mode or disabled independent
-verification does not gain an independent per-detail approval gate. A mistaken
-reviewer can still mark an omitted detail passed: the host enforces assessment
-coverage and provenance, not semantic correctness.
+New research runs with explicit details use contract version 3. In the independent review, the verifier selects the exact candidate claim that answers each detail. It can also mark the detail missing or unverified. The host restricts choices to claims in the same question on the assigned candidate, copies the selected text verbatim into the report, and requires every detail to have a selection before approval. Separate checks still assess factual support, source reads and the overall question. Whether a selected claim actually answers the detail remains a reviewer judgment.
+
+Questions-only runs keep version 1. Saved version 2 runs retain their original review format on continuation. The independent approval gate applies when independent verification is enabled.
+
+In the December 1 local repository-review controls, Qwen2.5 7B credited the defaults for retries and source reads, then marked the missing maximum and missing byte cutoff respectively. It approved both complete answers with the expected claim for each detail and rejected both incorrect alternatives. This was a six-candidate decision probe. Controller tests separately exercised publication, source inspection and the pass gate.
 
 ## Independent review
 

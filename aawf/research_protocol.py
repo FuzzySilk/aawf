@@ -39,9 +39,17 @@ def schema(kind, workflow=None):
     def check(id_key, id_schema, statuses):
         return obj({id_key:id_schema, 'status':text(20,statuses), 'rationale':text()})
     target = workflow.get('content_format',{}).get('target_artifact_id')
-    return obj({'title':text(300), 'target_artifact_id':text(100,[target] if target else None),
+    properties = {'title':text(300), 'target_artifact_id':text(100,[target] if target else None),
                 'claim_checks':array(check('claim_id',text(100),['supported','unsupported','unverified']),40),
-                'question_checks':array(check('question_id',question,['complete','incomplete','unverified']),20)})
+                'question_checks':array(check('question_id',question,['complete','incomplete','unverified']),20)}
+    if workflow.get('part_mapping'):
+        choices = {}
+        for part in workflow['part_mapping']:
+            claims = workflow['part_claims'].get(part['question_id'], {})
+            choices[part['id']] = {**text(100,[*claims,'missing','unverified']),
+                'description':part['text'] + ' Select the claim that answers this specific part, or missing or unverified.'}
+        properties['part_checks'] = obj(choices)
+    return obj(properties)
 
 
 def advertised(context):
@@ -60,7 +68,7 @@ def advertised(context):
     return functions
 
 
-def publication(name, parameters):
+def publication(name, parameters, workflow=None):
     """Check transport shape even if a provider ignores strict mode. No execution."""
     def validate(value, spec):
         kind = spec['type']
@@ -78,6 +86,6 @@ def publication(name, parameters):
             if 'enum' in spec and value not in spec['enum']: raise ValueError('research_function_enum')
         elif value < spec['minimum']: raise ValueError('research_function_line_range')
     kind = FUNCTIONS[name]
-    validate(parameters,schema(kind))
+    validate(parameters,schema(kind,workflow))
     return {'type':kind,'title':parameters['title'],
             'content':{k:v for k,v in parameters.items() if k != 'title'}}

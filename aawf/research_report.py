@@ -27,6 +27,9 @@ def review_markdown(checks):
         out += [f"Question {row['question_id']} — reviewer judged **{row['status']}**: {row['rationale']}"]
     for row in checks['claim_checks']:
         out += [f"Claim {row['claim_id']} — reviewer judged **{row['status']}**: {row['rationale']}"]
+    for part in checks.get('part_checks', []):
+        out.append(f"Required part {part['part_id']} — {part['status']}")
+        out.extend(f"{e['claim_id']} — “{e['quote']}”" for e in part['evidence'])
     for row in checks['citation_reads']:
         coverage = 'complete' if not row['missing_lines'] else 'missing lines ' + ', '.join(map(str,row['missing_lines']))
         out += [f"Host-recorded read coverage for {row['claim_id']}: {row['source_id']} lines {row['start_line']}–{row['end_line']} — {coverage}."]

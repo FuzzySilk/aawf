@@ -851,7 +851,7 @@ class OpenAIProvider:
         elif functions and functions[0]['name'] in RESEARCH_FUNCTIONS:
             parameters = decode(texts[0], 'function_arguments')
             try:
-                args = publication(functions[0]['name'], parameters)
+                args = publication(functions[0]['name'], parameters, (context or {}).get('research_workflow'))
             except ValueError as exc:
                 reject(str(exc))
             action = {'action':'publish_artifact'}

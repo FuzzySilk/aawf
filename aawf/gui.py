@@ -462,6 +462,8 @@ class Dashboard:
                            'python_sandbox': data.get('python_sandbox', state['task']['context'].get('python_sandbox', False)),
                            'reasoning_effort': data.get('reasoning_effort')}
                 saved_context = state['task']['context']
+                if (saved_context.get('research_contract') or {}).get('version') == 2:
+                    task.context['research_contract']['version'] = 2  # Preserve the saved review contract.
                 if saved_context.get('operator_file_approval'):
                     raise RunSettingsError('This run requires its trusted terminal approval host.')
                 if saved_context.get('role_providers'):
