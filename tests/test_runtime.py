@@ -79,6 +79,57 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         controller.root_id = root.id
         return root
 
+    async def test_flexible_solo_solver_finishes_with_independent_verifier(self):
+        from aawf.gui import validate_request
+        task = validate_request({'request_id':'solo-reviewed-test', 'preset':'flexible', 'objective':'Inspect',
+                                 'team':{'delegation':'disabled','review':'required'}})[2]
+        c = self.controller(task, ReviewReservationProvider())
+        result = await c.run()
+        self.assertEqual(result.status, 'completed')
+        self.assertTrue(result.verified)
+        self.assertCountEqual([a.role for a in c.agents.values()], ['lead','verifier'])
+
+    async def test_flexible_fixed_negative_finding_survives_synthesis(self):
+        from aawf.gui import validate_request
+        task = validate_request({'request_id':'negative-flexible', 'preset':'flexible', 'objective':'Find a route',
+            'team':{'delegation':'fixed', 'review':'optional', 'approaches':['Check route A']}})[2]
+        c = self.controller(task)
+        lead = self.root(c)
+        worker = c._new_agent(task.fixed_subtasks[0], lead)
+        finding = c._publish(worker, 'finding', 'Route A closed', 'The bridge is closed.')['id']
+        worker.turns_used = 1
+        await c._complete(worker, 'Route A is infeasible.', [finding])
+        final = c._publish(lead, 'route', 'Use B', 'Use route B because A is closed.', [finding])['id']
+        await c._complete(lead, 'Use route B', [final])
+        self.assertEqual(c._artifact(c.final['artifacts'][0])['evidence'], [finding])
+        self.assertFalse(c._verified(final))
+
+    async def test_optional_review_allows_unreviewed_work_and_binds_rejections(self):
+        from aawf.gui import validate_request
+        task = validate_request({'request_id':'optional-test', 'preset':'flexible', 'objective':'Inspect',
+                                 'team':{'delegation':'disabled','review':'optional','verifier_slots':2}})[2]
+        c = self.controller(task)
+        lead = self.root(c)
+        candidate = c._publish(lead, 'answer', 'Candidate', 'First answer')['id']
+        c._completion_preflight(lead, [candidate], [])
+        reviewer = c.agents[c._verify(lead, candidate)['agent_id']]
+        with self.assertRaises(PolicyDenied):
+            c._completion_preflight(lead, [candidate], [])
+        evidence = c._publish(reviewer, 'inspection', 'Observed issue', 'Answer missed a requirement')['id']
+        c._report(reviewer, 'failed', ['Incorrect answer'], [evidence],
+                  criterion_checks=inspection_checks(task, [evidence], 'failed'))
+        renamed = c._publish(lead, 'answer', 'Renamed', 'First answer')['id']
+        with self.assertRaisesRegex(PolicyDenied, 'rejected content'):
+            c._completion_preflight(lead, [renamed], [])
+        revised = c._publish(lead, 'answer', 'Revised', 'Repaired answer')['id']
+        with self.assertRaises(PolicyDenied):
+            c._completion_preflight(lead, [revised], [])
+        second = c.agents[c._verify(lead, revised)['agent_id']]
+        proof = c._publish(second, 'inspection', 'Recalculation', 'I checked the revised answer')['id']
+        c._report(second, 'passed', ['Correction checked'], [proof],
+                  criterion_checks=inspection_checks(task, [proof]))
+        c._completion_preflight(lead, [revised], [])
+
     async def test_demo_parallelism_verification_and_audit(self):
         case = builtin_cases()[0]
         controller = self.controller(make_task(case), ScriptedProvider(), tools=Registry(case.tools()))

@@ -12,7 +12,7 @@ let pendingResume = null, sandboxReady = false;
 let pythonProfiles = [];
 let briefRows = [];
 const preferenceIds = ['goal', 'acceptance', 'completion-reserve', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
-preferenceIds.push('team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
+preferenceIds.push('flex-delegation', 'flex-review', 'flex-workers', 'flex-channel', 'team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
 preferenceIds.push('investigation-outcomes');
 preferenceIds.push('work-ledger');
 preferenceIds.push('lead-recovery');
@@ -25,7 +25,12 @@ function capabilityNote() {
     ($('web-urls').value.trim() || $('web-search').checked ? ' · read-only web research' : '');
   $('file-assignment-options').hidden = !$('python-sandbox').checked;
 }
-function effectiveMode() { return $('team-preset').value ? ($('team-preset').value === 'solo' ? 'single' : 'fixed') : $('mode').value; }
+function effectiveMode() {
+  const preset = $('team-preset').value;
+  if (!preset) return $('mode').value;
+  if (preset === 'flexible') return $('flex-delegation').value === 'fixed' ? 'fixed' : 'adaptive';
+  return preset === 'solo' ? 'single' : 'fixed';
+}
 function explorationPreset() { return $('team-preset').value === 'collaborative_swarm' || ($('team-preset').value === 'controlled_experiment' && $('experiment-strategy').value !== 'decomposition'); }
 function workerObjectives() { return $(explorationPreset() ? 'team-approaches' : 'fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean); }
 function syncTeam() {
@@ -42,9 +47,15 @@ function syncTeam() {
   $('fixed-team-fields').hidden = effectiveMode() !== 'fixed';
   $('worker-brief-options').hidden = exploration || !workerObjectives().length;
   for (const id of ['subtasks-label', 'fixed-subtasks', 'fixed-count-note']) $(id).hidden = exploration;
-  const workers = effectiveMode() === 'fixed' ? workerObjectives().length : 0;
-  const reviewers = preset === 'solo' ? 0 : Number($('verifier-slots').value);
+  const flexible = preset === 'flexible';
+  $('subtasks-label').textContent = flexible ? 'Worker assignments or approaches · one per line' : 'Worker assignments · one per line';
+  $('flex-options').hidden = !flexible;
+  $('flex-workers').disabled = !flexible || $('flex-delegation').value !== 'adaptive';
+  if (flexible) $('verifier-slots').disabled = $('flex-review').value === 'disabled';
+  const workers = flexible && $('flex-delegation').value === 'adaptive' ? Number($('flex-workers').value) : effectiveMode() === 'fixed' ? workerObjectives().length : 0;
+  const reviewers = preset === 'solo' || (flexible && $('flex-review').value === 'disabled') ? 0 : Number($('verifier-slots').value);
   const descriptions = {
+    flexible: 'Delegation and independent review use separate policies.',
     solo: 'One solver. Independent verification is disabled explicitly.',
     coordinated_team: 'Workers have separate assignments and use lead relays. Shared files are not isolated. Strict independent final review.',
     collaborative_swarm: 'Workers explore the full goal and can exchange findings directly. Strict independent final review.',
@@ -54,7 +65,7 @@ function syncTeam() {
   $('team-note').textContent = preset ? descriptions[preset] + ` Requires ${needed} lifetime slots (${workers} workers, ${reviewers} verifiers, one lead). Current allowance: ${$('max-agents').value}. Budget stays unchanged.` +
     (exploration && ($('reserve-final-review').checked || $('investigation-outcomes').checked || $('work-ledger').checked || $('lead-recovery').checked || $('simple-recovery').checked) ? ' One of those verifier slots is protected until all workers submit and the lead combines their results.' : '') :
     'Preserves the existing execution mode below. Choose a preset to configure a team explicitly.';
-  if (effectiveMode() !== 'single') {
+  if (effectiveMode() !== 'single' && !(flexible && $('flex-review').value === 'disabled')) {
     const available = Math.max(0, Number($('max-agents').value) - 1 - workers);
     const attempts = preset ? Math.min(reviewers, available) : available;
     $('team-note').textContent += ` With the current assignments, up to ${attempts} fresh reviews fit: ${Math.min(1, attempts)} first review and ${Math.max(0, attempts - 1)} rechecks. Each early review uses one attempt.`;
@@ -555,6 +566,13 @@ function settings() {
   syncFileAssignments();
   const preset = $('team-preset').value;
   const team = preset && preset !== 'solo' ? {max_active_solvers: numeric('solver-limit'), verifier_slots: numeric('verifier-slots')} : {};
+  if (preset === 'flexible') {
+    team.delegation = $('flex-delegation').value;
+    team.review = $('flex-review').value;
+    team.communication = $('flex-channel').value;
+    if (team.delegation === 'adaptive') team.worker_slots = numeric('flex-workers');
+    if (team.review === 'disabled') team.verifier_slots = 0;
+  }
   if (explorationPreset()) team.approaches = workerObjectives();
   if (explorationPreset() && $('investigation-outcomes').checked) team.investigation_outcomes = true;
   if (explorationPreset() && $('work-ledger').checked) team.work_ledger = true;
@@ -661,7 +679,7 @@ $('refresh-history').onclick = async () => { try { await config(); await history
 $('search').oninput = () => { renderKey = ''; render(); };
 $('clear-filter').onclick = () => { selectedAgent = null; renderKey = ''; render(); };
 for (const id of ['fixed-subtasks', 'team-approaches', 'max-agents', 'verifier-slots', 'reserve-final-review', 'investigation-outcomes', 'work-ledger', 'lead-recovery', 'simple-recovery']) $(id).addEventListener('input', () => { syncTeam(); syncFileAssignments(); savePreferences(); });
-for (const id of ['team-preset', 'experiment-strategy']) $(id).addEventListener('change', () => {
+for (const id of ['team-preset', 'experiment-strategy', 'flex-delegation', 'flex-review', 'flex-workers']) $(id).addEventListener('change', () => {
   syncTeam(); syncFileAssignments();
   if (effectiveMode() === 'fixed') $('mode').closest('details').open = true;
 });

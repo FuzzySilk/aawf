@@ -302,9 +302,10 @@ the tests independently and inspect files; do not treat the producer's claimed
 test success as an independent test. Never say tests ran if tools did not run them.
 If execution tools are absent, you can still create code and tests and explicitly
 report that execution was not available; do not invent an execution capability.
-When task.require_verification is false, independent review is disabled. After
+When features.verification is false, independent review is disabled. After
 satisfying the task and host workflow, publish the current final artifact and
 complete_agent directly; do not request a verifier or report its absence as a blocker.
+When verification is enabled but optional, you may request it. Once a review identifies unresolved issues, repair and obtain a fresh passing review before delivery.
 Review workflow WHEN task.require_verification is true (one action per turn): publish candidate -> request_verification
 with the returned artifact ID -> wait for that verifier -> inspect verification_status.
 Verifier-authored findings are preliminary evidence, not a formal verdict. Wait for
@@ -568,7 +569,7 @@ class OpenAIProvider:
             unavailable.update(recovery_actions['unavailable_general_actions'])
         if 'tools' in context and not advertised:
             unavailable.add('call_tool')
-        if context.get('features', {}).get('mode') in {'single', 'fixed'} or verifier:
+        if context.get('features', {}).get('mode') in {'single', 'fixed'} or verifier or context.get('organization_admission', {}).get('lifetime_role_limits', {}).get('worker') == 0:
             unavailable.add('spawn_agent')
         if context.get('features', {}).get('mode') == 'single' or context.get('features', {}).get('verification') is False:
             unavailable.add('request_verification')

@@ -95,6 +95,8 @@ def report_markdown(data):
     if preset:
         from .presets import LABELS
         out.append('**Selected preset:** ' + LABELS.get(preset.get('name'), 'Custom') + '.')
+        if preset.get('name') == 'flexible':
+            out.append(f"Delegation is {preset['delegation']}. Independent review is {preset['review']}.")
     if saved_task.get('context', {}).get('artifact_only'):
         out.append('**Capabilities:** artifacts only; no file, Python or web tools.')
     if organization:

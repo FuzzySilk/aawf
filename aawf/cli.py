@@ -70,14 +70,15 @@ def budget_from(args):
 
 
 def run_task(args):
-    from .presets import expand_request, validate_artifact_only
+    from .presets import expand_request, validate_artifact_only, preset_record
     from .organization import Organization
     if args.single and args.preset not in (None, 'solo'):
         raise ValueError('--single conflicts with the chosen preset')
     if (args.project_dir is not None or args.project_file) and (not args.python_sandbox or args.project_dir is None):
         raise ProjectInputError('--project-dir and --project-file require --python-sandbox.')
     team = {key: value for key, value in {
-        'approaches': args.approach or None, 'max_active_solvers': args.solver_limit,
+        'delegation': getattr(args, 'delegation', None), 'review': getattr(args, 'review_policy', None),
+        'worker_slots': getattr(args, 'worker_slots', None), 'approaches': args.approach or None, 'max_active_solvers': args.solver_limit,
         'verifier_slots': args.verifier_slots, 'final_review_slots': args.final_review_slots,
         'investigation_outcomes': True if args.investigation_outcomes else None,
         'work_ledger': True if args.work_ledger else None,
@@ -107,7 +108,7 @@ def run_task(args):
     if reserve and request.get('mode') != 'single' and not args.single:
         context['completion_reserve_percent'] = reserve
     if args.artifact_only: context['artifact_only'] = True
-    if args.preset: context['execution_preset'] = {'version': 1, 'name': args.preset}
+    if args.preset: context['execution_preset'] = preset_record(request)
     configure_research(context, args.research_question, args.research_requirement)
     from .acceptance_profiles import contract as acceptance_contract
     selected = acceptance_contract(args.acceptance_profile, args.python_sandbox)
@@ -129,8 +130,9 @@ def run_task(args):
     if review_briefs - {b['worker'] for b in briefs}:
         raise ValueError('--review-brief needs a corresponding --worker-brief for that worker')
     task = Task(args.objective, tuple(args.acceptance), budget=budget_from(args), context=context, worker_briefs=briefs,
-                features=Features(mode=mode, verification=mode != 'single'), require_verification=mode != 'single',
-                fixed_subtasks=tuple(args.worker), organization=org)
+                features=Features(mode=mode, verification=org.verification != 'disabled' if org else mode != 'single'),
+                require_verification=org.verification == 'required' if org else mode != 'single',
+                fixed_subtasks=tuple(request.get('fixed_subtasks', ())), organization=org)
     if args.worker_files and len(args.worker_files) != org.workers:
         raise ValueError('Provide one --worker-files JSON list per worker')
     return task
@@ -342,6 +344,9 @@ def main(argv=None):
     run.add_argument("--acceptance", action="append", default=[])
     run.add_argument("--single", action="store_true", help="Single-agent baseline; independent verification disabled")
     from .presets import NAMES
+    run.add_argument('--delegation', choices=('disabled', 'adaptive', 'fixed'), help='Flexible harness worker policy')
+    run.add_argument('--review-policy', choices=('disabled', 'optional', 'required'), help='Flexible harness independent review policy')
+    run.add_argument('--worker-slots', type=int, help='Lifetime worker capacity for the flexible harness')
     run.add_argument('--preset', choices=NAMES, help='Explicit team strategy; omitted preserves legacy adaptive behavior')
     run.add_argument('--worker', action='append', default=[], help='Decomposed worker assignment, repeat once per worker')
     run.add_argument('--worker-brief', nargs=2, metavar=('N', 'TEXT'), action='append', default=[],

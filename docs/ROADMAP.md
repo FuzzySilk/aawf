@@ -1200,9 +1200,12 @@ preserve the strict profile, and explicitly select review/delegation policies.
   behavior before implementation. This is a design commitment, not a request to
   remove every boundary or give agents unrestricted host access.
   [Execution contract and implementation gates](execution-admission.md#proposed-execution-contract-for-flexible-tasks).
-- [ ] Implement the designed opt-in profile through the CLI and dashboard.
-  Verify its policy combinations, evidence reporting, and legacy compatibility
-  against the acceptance cases in the two design documents above.
+- [x] Implement the opt-in profile through the CLI and dashboard. The nine
+  delegation/review combinations resolve consistently in both entry points.
+  A live solo solver completed a deliverable with independent review. Local
+  controls covered an unreviewed dashboard draft, retained negative findings,
+  rejected and corrected artifacts, unsupported tool combinations and legacy presets.
+  [Run instructions](team-presets.md#proposed-flexible-harness-profile).
 
 ## Suggested sequence
 

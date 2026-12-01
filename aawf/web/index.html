@@ -34,10 +34,17 @@ Propose non-invasive tests"></textarea>
         <select id="team-preset">
           <option value="">Existing behavior · advanced execution mode</option>
           <option value="solo">Solo · one agent, no independent review</option>
+          <option value="flexible">Flexible harness · choose delegation and review</option>
           <option value="coordinated_team">Coordinated Team · separate assignments</option>
           <option value="collaborative_swarm">Collaborative Swarm · shared problem, different approaches</option>
           <option value="controlled_experiment">Controlled Experiment · choose strategy and communication</option>
         </select>
+        <div id="flex-options" hidden>
+          <label for="flex-delegation">Delegation</label><select id="flex-delegation"><option value="adaptive">Lead decides</option><option value="disabled">Lead works alone</option><option value="fixed">Fixed assignments</option></select>
+          <label for="flex-review">Independent review</label><select id="flex-review"><option value="required">Required</option><option value="optional">Optional</option><option value="disabled">Disabled</option></select>
+          <label for="flex-workers">Adaptive worker slots</label><input id="flex-workers" type="number" min="1" max="30" value="2">
+          <label for="flex-channel">Communication</label><select id="flex-channel"><option value="direct_peer">Direct peer exchange</option><option value="coordinator_mediated">Through the lead</option><option value="isolated">Isolated</option></select>
+        </div>
         <label for="completion-reserve">Reserve for lead integration and independent review (%)</label>
         <input id="completion-reserve" type="number" min="0" max="99" step="1" value="0">
         <p class="field-note" id="team-note" aria-live="polite"></p>

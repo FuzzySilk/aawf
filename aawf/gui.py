@@ -81,7 +81,7 @@ def validate_request(data):
         if data.get('project_files'):
             raise ProjectInputError('Project inputs require a Python build run, not the scripted demo.')
         return request_id, kind, None, None
-    from .presets import expand_request, validate_artifact_only
+    from .presets import expand_request, validate_artifact_only, preset_record
     try:
         data = expand_request(data)
     except ValueError as exc:
@@ -115,13 +115,15 @@ def validate_request(data):
     subtasks = data.get('fixed_subtasks', [])
     if not isinstance(subtasks, list) or any(not isinstance(s, str) or not s.strip() or len(s) > 8000 for s in subtasks):
         raise RunSettingsError('Each worker assignment must be nonempty text, up to 8,000 characters')
+    flexible = data.get('preset') == 'flexible'
+    review = organization.verification if flexible else 'disabled' if mode == 'single' else 'required'
     if mode == 'fixed':
         worker_count = organization.workers if organization and organization.version >= 4 else len(subtasks)
-        if not worker_count or worker_count + 2 > budget.max_agents or budget.max_agent_depth < 1:
+        if not worker_count or worker_count + 1 + int(review != 'disabled') > budget.max_agents or budget.max_agent_depth < 1:
             raise RunSettingsError('Fixed teams need at least one worker assignment, depth of at least one, and slots for every worker plus the lead and a final verifier')
     elif subtasks:
         raise RunSettingsError('Worker assignments require fixed-team mode')
-    if mode == "adaptive" and budget.max_agents < 2:
+    if mode == "adaptive" and budget.max_agents < 2 and review != 'disabled':
         raise ValueError("Adaptive mode needs at least two lifetime slots, including its verifier")
     effort = data.get("reasoning_effort") or None
     if effort is not None and effort not in REASONING_EFFORTS:
@@ -146,7 +148,7 @@ def validate_request(data):
     if 'artifact_only' in data:
         context['artifact_only'] = data['artifact_only']
     if data.get('preset'):
-        context['execution_preset'] = {'version': 1, 'name': data['preset']}
+        context['execution_preset'] = preset_record(data)
     from .acceptance_profiles import contract as acceptance_contract
     selected = acceptance_contract(data.get('acceptance_profile'), python_sandbox)
     if selected:
@@ -172,7 +174,8 @@ def validate_request(data):
         validate_artifact_only(context)
         task = Task(goal.strip(), tuple(x.strip() for x in acceptance), budget=budget,
                     context=context, worker_briefs=data.get('worker_briefs', ()),
-                    features=Features(mode=mode, verification=mode != "single"), require_verification=mode != "single",
+                    features=Features(mode=mode, verification=review != 'disabled'),
+                    require_verification=review == 'required',
                     fixed_subtasks=tuple(s.strip() for s in subtasks), organization=organization)
     except ValueError as exc:
         raise RunSettingsError(str(exc)) from None

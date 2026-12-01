@@ -484,7 +484,11 @@ class ProgramWorkflow:
                          and all(isinstance(p, str) for p in a['content']['filenames'])
                          and sorted(a['content']['filenames']) == sorted(files)]
             reviews = [self.controller._review_status(a['id']) for a in manifests]
-            if not self.controller.task.require_verification:
+            if self.controller.task.context.get('execution_preset', {}).get('review') == 'optional':
+                next_step = ("Publish the current program manifest, satisfy host checks, then choose independent "
+                             "review or complete with its ID. If a review rejected the work, repair the source "
+                             "and obtain a fresh passing verdict on the corrected manifest.")
+            elif not self.controller.task.require_verification:
                 if manifests:
                     next_step = "Independent verification is disabled for this task. Use complete_agent with your current manifest ID when the requirements are satisfied. Source-bound full-suite tests and all required files are still mandatory."
                 else:

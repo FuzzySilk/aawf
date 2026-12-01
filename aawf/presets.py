@@ -3,8 +3,16 @@ from dataclasses import asdict
 
 from .organization import OrganizationV2, OrganizationV3, OrganizationV4, OrganizationV5, OrganizationV6, OrganizationV7, OrganizationV8, OrganizationV9
 
-NAMES = ('solo', 'coordinated_team', 'collaborative_swarm', 'controlled_experiment')
-LABELS = dict(zip(NAMES, ('Solo', 'Coordinated Team', 'Collaborative Swarm', 'Controlled Experiment')))
+NAMES = ('solo', 'coordinated_team', 'collaborative_swarm', 'controlled_experiment', 'flexible')
+LABELS = dict(zip(NAMES, ('Solo', 'Coordinated Team', 'Collaborative Swarm', 'Controlled Experiment', 'Flexible harness')))
+
+
+def preset_record(request):
+    record = {'version': 1, 'name': request['preset']}
+    if request['preset'] == 'flexible':
+        record.update(delegation=request['team'].get('delegation', 'adaptive'),
+                      review=request['organization']['verification'])
+    return record
 
 
 def expand_request(data):
@@ -22,6 +30,33 @@ def expand_request(data):
         raise ValueError('Unknown team preset')
     if data.get('organization') is not None:
         raise ValueError('Choose a preset or an organization declaration, not both')
+    if name == 'flexible':
+        if set(settings) - {'delegation', 'review', 'communication', 'max_active_solvers', 'verifier_slots', 'worker_slots', 'approaches'}:
+            raise ValueError('Unsupported flexible profile setting')
+        delegation = settings.get('delegation', 'adaptive')
+        if delegation not in ('disabled', 'adaptive', 'fixed'):
+            raise ValueError('Choose disabled, adaptive or fixed delegation')
+        mode = 'fixed' if delegation == 'fixed' else 'adaptive'
+        if data.get('mode', mode) != mode:
+            raise ValueError('Mode conflicts with flexible delegation')
+        assignments = data.get('fixed_subtasks', [])
+        if 'approaches' in settings:
+            if assignments or delegation != 'fixed':
+                raise ValueError('Choose fixed delegation and supply either assignments or approaches')
+            assignments = settings['approaches']
+        if not isinstance(assignments, (list, tuple)) or bool(assignments) != (mode == 'fixed'):
+            raise ValueError('Only fixed delegation takes mandatory worker assignments')
+        if any(not isinstance(s, str) or not s.strip() or len(s) > 8000 for s in assignments):
+            raise ValueError('Provide nonempty worker assignments')
+        review = settings.get('review', 'required')
+        slots = settings.get('worker_slots', len(assignments) if mode == 'fixed' else 2 if delegation == 'adaptive' else 0)
+        if (delegation == 'disabled' and slots != 0) or (delegation == 'adaptive' and slots == 0):
+            raise ValueError('Worker slots must match the delegation policy')
+        org = OrganizationV3(population=mode, workers=len(assignments) if mode == 'fixed' else None,
+            worker_slots=slots, verifier_slots=settings.get('verifier_slots', 0 if review == 'disabled' else 1),
+            verification=review, communication=settings.get('communication', 'direct_peer'),
+            max_active_solvers=settings.get('max_active_solvers', 2))
+        return dict(data, team=settings, mode=mode, fixed_subtasks=list(assignments), organization=asdict(org))
     allowed = set() if name == 'solo' else {'max_active_solvers', 'verifier_slots'}
     if name in ('collaborative_swarm', 'controlled_experiment'):
         allowed.add('approaches')

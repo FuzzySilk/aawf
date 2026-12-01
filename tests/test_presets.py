@@ -27,6 +27,28 @@ def request(preset=None, **changes):
 
 
 class PresetTests(unittest.TestCase):
+    def test_flexible_cli_and_dashboard_resolve_all_policy_combinations(self):
+        for delegation in ('disabled', 'adaptive', 'fixed'):
+            for review in ('disabled', 'optional', 'required'):
+                with self.subTest(delegation=delegation, review=review):
+                    assignments = ['Investigate'] if delegation == 'fixed' else []
+                    task = validate_request(request('flexible', team={'review': review, 'delegation': delegation},
+                                                    fixed_subtasks=assignments))[2]
+                    stream = io.StringIO()
+                    with contextlib.redirect_stdout(stream):
+                        args = ['--worker', 'Investigate'] if assignments else []
+                        code = main(['run', 'Work', '--preset', 'flexible', '--delegation', delegation,
+                                     '--review-policy', review, '--preview', *args])
+                    self.assertEqual(code, 0)
+                    preview = json.loads(stream.getvalue())['task']
+                    self.assertEqual(preview['organization'], asdict(task.organization))
+                    self.assertEqual(task.require_verification, review == 'required')
+                    self.assertEqual(task.features.verification, review != 'disabled')
+                    self.assertEqual(task.organization.worker_slots == 0, delegation == 'disabled')
+        with self.assertRaises(ValueError):
+            validate_request(request('flexible', python_sandbox=True,
+                team={'delegation': 'fixed', 'communication': 'isolated'}, fixed_subtasks=['A']))
+
     def test_legacy_defaults_and_explicit_solo_are_distinct(self):
         old = validate_request(request())[2]
         self.assertIsNone(old.organization)
@@ -194,6 +216,24 @@ class PresetDashboardTests(unittest.TestCase):
         snapshot = self.wait(id_)
         self.assertEqual(snapshot['state'], 'completed', snapshot['error'])
         self.assertTrue(any(ctx['tools'] for ctx in self.providers[0].contexts))
+
+    def test_flexible_dashboard_can_deliver_unreviewed_draft(self):
+        from aawf import Decision, Usage
+        from tests.test_runtime import IdleProvider
+        class Draft(IdleProvider):
+            async def next(self, ctx, limit):
+                if ctx['agent']['step'] == 0:
+                    return Decision('publish_artifact', {'type':'draft', 'title':'Note', 'content':'14'}, Usage(1,1,0))
+                return Decision('complete_agent', {'summary':'Draft answer', 'artifacts':[ctx['last_result']['id']]}, Usage(1,1,0))
+        self.dashboard.live_factory = lambda **kwargs: Draft()
+        id_ = self.dashboard.start(request('flexible', artifact_only=True,
+                                            team={'review':'optional', 'delegation':'disabled'}))
+        result = self.wait(id_)['result']
+        self.assertEqual(result['status'], 'completed')
+        self.assertFalse(result['verified'])
+        self.assertEqual(result['agents_used'], 1)
+        self.assertEqual(result['verification_summary'], [])
+        self.assertIn('Independent review is optional', self.dashboard.report(id_, markdown=True))
 
     def test_artifact_only_continuation_preserves_policy_and_completed_workers(self):
         first = ExplorationProvider(stop=True)

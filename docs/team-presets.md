@@ -8,6 +8,7 @@ not override budgets, permissions, review results or saved-run policies.
 | Preset | Work arrangement | Communication and review |
 | --- | --- | --- |
 | Solo | One solver, no workers | Independent verification explicitly disabled |
+| Flexible harness | Lead alone, adaptive hiring or fixed assignments | Required, optional or disabled independent review. Direct peers by default. |
 | Coordinated Team | Fixed workers with separate assignments | Existing lead relays; shared files are not isolated; required independent final review |
 | Collaborative Swarm | Fixed workers tackling the full goal with different declared approaches | Direct peer exchange; required independent final review |
 | Controlled Experiment | Choose decomposition, independent attempts or collaborative exploration | Choose a compatible communication policy; required independent final review |
@@ -175,7 +176,27 @@ credentials loaded and no access to the user's live run history.
 
 ## Proposed flexible harness profile
 
-**Design proposal, December 1, 2026. Runtime implementation is future work.**
+**Available in the dashboard and CLI as of December 1, 2026.**
+In the dashboard choose **Flexible harness**, **Lead works alone**, and
+**Required** to assign one solver and a separate reviewer. One verifier slot
+covers one review. Set two if a repair may need a second review. The global
+agent allowance must cover the lead plus the configured worker and verifier slots.
+
+Preview the equivalent CLI task without spending API credit:
+
+```text
+python -m aawf run "Write a packing decision for 17 rolls in bags of four" --preset flexible --delegation disabled --review-policy required --verifier-slots 1 --max-agents 2 --artifact-only --preview
+```
+
+Remove `--preview` and choose `--provider openai` with a configured model and
+run budget for live execution. For fixed delegation supply one `--worker`
+assignment per worker or use repeated `--approach` options to investigate the
+shared objective. For adaptive delegation, `--worker-slots` limits hires.
+The first optional review can be skipped. A failed or unresolved verdict makes
+a passing final review mandatory. Reports state both the policy and the actual
+outcome. A fresh live test completed the packing task with one solver and one
+independent verifier. Other policy combinations have local test coverage.
+
 Select this profile explicitly when creating a task. An omitted profile keeps
 the existing CLI, dashboard and saved-run behavior. Record the resolved profile
 version and settings in the run manifest so a resumed run uses its original policy.

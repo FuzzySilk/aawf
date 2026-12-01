@@ -172,6 +172,7 @@ Use **How should the agents work?** to choose the arrangement:
 | Existing behavior | Uses the advanced execution mode; adaptive is the default and the lead decides whether to delegate |
 | Solo | One solver; no independent verifier |
 | Coordinated Team | Fixed workers with separate assignments and independent final review |
+| Flexible harness | Choose worker delegation and independent review separately. A lead can work alone and still request a verifier. |
 | Collaborative Swarm | Fixed workers explore the same goal with different declared approaches and direct peer messaging |
 | Controlled Experiment | One run with an explicit strategy and compatible communication policy |
 

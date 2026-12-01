@@ -1022,7 +1022,20 @@ class Controller:
                     (c["status"] != "rejected" and any(claims[id_]["status"] != "rejected" for id_ in c["contradictions"]))]
         if disputed:
             raise PolicyDenied(f"Unresolved disputed claims: {disputed}")
-        if self.task.require_verification and not all(self._verified(id_) for id_ in artifact_ids):
+        required = self.task.require_verification
+        preset = self.task.context.get('execution_preset') or {}
+        if preset.get('name') == 'flexible' and preset.get('review') == 'optional':
+            reviews = self.store.records(self.id, 'verification')
+            rejected = [self._artifact(r['artifact_id']) for r in reviews if r['verdict'] != 'passed']
+            if rejected:
+                required = True
+                for ref in artifact_ids:
+                    selected = self._artifact(ref)
+                    if any(canonical(old['content']) == canonical(selected['content']) for old in rejected):
+                        raise PolicyDenied('Repair the rejected content and obtain fresh independent review.')
+            if any(a.verification_target in artifact_ids for a in self.agents.values()):
+                required = True
+        if required and not all(self._verified(id_) for id_ in artifact_ids):
             raise VerificationRequired([self._review_status(id_) for id_ in artifact_ids if not self._verified(id_)])
 
     async def _complete(self, agent, summary, artifacts=None, unresolved=None, confidence=None):
