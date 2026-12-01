@@ -18,6 +18,8 @@ from argparse import Namespace
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from html import escape
+from .acceptance_profiles import PROFILES as ACCEPTANCE_PROFILES
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -668,7 +670,11 @@ def make_server(dashboard, port=8765):
                 return
             try:
                 if path == "/":
-                    self.send(200, (assets / "index.html").read_text(encoding="utf-8").replace("__SESSION_TOKEN__", token), "text/html; charset=utf-8")
+                    options = ''.join(f'<option value="{escape(key)}">{escape(spec["label"])}</option>'
+                                      for key, spec in ACCEPTANCE_PROFILES.items())
+                    page = (assets / "index.html").read_text(encoding="utf-8")
+                    self.send(200, page.replace("__SESSION_TOKEN__", token).replace("__ACCEPTANCE_OPTIONS__", options),
+                              "text/html; charset=utf-8")
                 elif path in ("/app.js", "/app.css"):
                     self.send(200, (assets / path[1:]).read_text(encoding="utf-8"), "text/javascript; charset=utf-8" if path.endswith(".js") else "text/css; charset=utf-8")
                 elif path == "/api/config":

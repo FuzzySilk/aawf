@@ -440,6 +440,17 @@ class DashboardHTTPTests(unittest.TestCase):
                 self.assertTrue(json.loads(body)["error"])
         self.assertEqual(self.dashboard.history(), [])
 
+    def test_dashboard_offers_each_registered_behavior_check(self):
+        from aawf.acceptance_profiles import PROFILES, contract
+        status, _, page = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        select = page.split('id="acceptance-profile">')[1].split('</select>')[0]
+        self.assertEqual(set(re.findall(r'value="([^"]+)"', select)), {'none', *PROFILES})
+        for profile in ('csv_totals_v1', 'text_toolkit_v1'):
+            task = validate_request({'request_id': 'profile-from-dashboard', 'objective': 'Build CLI',
+                'python_sandbox': True, 'acceptance_profile': profile})[2]
+            self.assertEqual(task.context['host_acceptance'], contract(profile))
+
     def test_origin_host_session_and_no_arbitrary_file_access(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
         for path in ("/api/config", "/api/runs"):

@@ -1,5 +1,6 @@
 """Versioned host-owned acceptance profiles. No agent/user-supplied executable code."""
 import hashlib
+from .program_cases import CSV_CHECKS, TOOLKIT_CHECKS
 
 LOG_REPORT_CHECKS = r'''"""Independent checks; never included in the agents' workspace or context."""
 import copy
@@ -184,6 +185,10 @@ for raw in (b'', b'x', b'xyz'):
 '''
 
 PROFILES = {
+    "csv_totals_v1": {"label": "CSV category totals", "code": CSV_CHECKS,
+        "description": "Checks csv_report.summarize and its CLI for signed amounts, quoted categories, errors and input preservation."},
+    "text_toolkit_v1": {"label": "Text analysis toolkit", "code": TOOLKIT_CHECKS,
+        "description": "Checks text statistics, literal line filtering, Unicode handling and the toolbox CLI."},
     "counter_capture_v1": {"label": "Installed counter", "code": COUNTER_CHECKS_V1,
         "description": "Checks the installed counter against independent readings and the public input contract."},
     "customer_csv_v1": {"label": "Customer CSV interface", "code": CUSTOMER_CSV_CHECKS,

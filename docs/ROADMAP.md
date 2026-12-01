@@ -394,9 +394,10 @@ the broader modularization commitment remains in section 6.
   All five saved tests, external behavior checks and regression mutation checks
   pass. End-to-end completion remains unchecked above.
   [Evidence](host-acceptance.md#approved-continuation--november-3-2026).
-- [ ] Add host-owned acceptance profiles for other concrete programming contracts.
-  Arbitrary uploaded checks, generic automatic check generation and a check editor
-  are not implemented by the first Log report CLI profile.
+- [x] Add host-owned acceptance profiles for other concrete programming contracts.
+  The dashboard and CLI offer the registered checks, including CSV totals and
+  the text-analysis toolkit. Both use the evaluator's Docker-tested contracts.
+  The dashboard sends only the selected profile ID, and the host binds its hash.
 - [ ] Catch stale README text, missing/weak regression tests, vacuous behavioral
   checks and invented secondary defects more reliably.
 - [ ] Add adversarial persistence/error-path checks, including writes after a failed
