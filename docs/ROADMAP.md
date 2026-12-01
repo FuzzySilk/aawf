@@ -400,8 +400,12 @@ the broader modularization commitment remains in section 6.
   The dashboard sends only the selected profile ID, and the host binds its hash.
 - [ ] Catch stale README text, missing/weak regression tests, vacuous behavioral
   checks and invented secondary defects more reliably.
-- [ ] Add adversarial persistence/error-path checks, including writes after a failed
-  storage load, which an earlier generated to-do program's tests missed.
+- [x] Add adversarial persistence/error-path checks. The storage repair benchmark
+  v3 checks the original bytes after an invalid UTF-8 load and two refused
+  saves, including an empty-list save. Docker rejected a defective implementation
+  that raised the expected exception after erasing the file. The reference passed.
+  Separate to-do controls also caught a damaged-session save that overwrote
+  another session's repair.
 - [ ] **In progress:** Improve research citation precision and complete-question coverage on varied
   real tasks. Extend partial-support controls and measure both false approvals
   and false rejections; do not claim that read coverage proves truth.

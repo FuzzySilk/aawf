@@ -240,6 +240,15 @@ class RealAcceptanceTests(unittest.IsolatedAsyncioTestCase):
                 grade = await grade_program(case, workspace, runner)
                 self.assertTrue(grade['passed'], grade)
                 if case.name == 'storage_repair':
+                    # This variant refuses the save but destroys the bytes first.
+                    damaged_save = STORAGE.replace('validate(tasks); load_tasks(path)',
+                        "validate(tasks)\n    if path.exists() and path.read_bytes().startswith(bytes([255])):"
+                        "\n        path.write_text('[]'); raise StorageError('unreadable')\n    load_tasks(path)")
+                    workspace.write('task_store.py', damaged_save)
+                    grade = await grade_program(case, workspace, runner)
+                    self.assertTrue(grade['producer_suite_pass'])
+                    self.assertFalse(grade['host_behavior_pass'])
+                    self.assertIn('Save after failed load changed unreadable bytes', grade['host_checks']['stderr'])
                     for name, content in case.seed_files.items(): workspace.write(name, content)
                     grade = await grade_program(case, workspace, runner)
                     self.assertTrue(grade['producer_suite']['success'])

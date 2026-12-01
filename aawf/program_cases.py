@@ -111,6 +111,15 @@ with tempfile.TemporaryDirectory() as folder:
             except StorageError: pass
             else: raise AssertionError('Damaged storage accepted or overwritten')
             assert path.read_bytes() == before
+    damaged_bytes = bytes([255, 254, 0])
+    path.write_bytes(damaged_bytes)
+    for operation in (lambda: load_tasks(str(path)),
+                      lambda: save_tasks(str(path), []),
+                      lambda: save_tasks(path, good)):
+        try: operation()
+        except StorageError: pass
+        else: raise AssertionError('Invalid encoding accepted')
+        assert path.read_bytes() == damaged_bytes, 'Save after failed load changed unreadable bytes'
     path.write_text(json.dumps(good), encoding='utf-8'); before = path.read_bytes()
     for invalid in ([{'id': 0, 'text': 'x', 'done': False}], [{'id': 3, 'text': '', 'done': False}], {}):
         try: save_tasks(path, invalid)
@@ -193,5 +202,5 @@ def program_cases():
             {'task_store.py': 'import json\nfrom pathlib import Path\nclass StorageError(Exception): pass\ndef load_tasks(path):\n    try: return json.loads(Path(path).read_text(encoding="utf-8"))\n    except (OSError, ValueError): return []\ndef save_tasks(path, tasks):\n    Path(path).write_text(json.dumps(tasks), encoding="utf-8")\n',
              'test_task_store.py': 'import tempfile, unittest\nfrom pathlib import Path\nfrom task_store import load_tasks, save_tasks\nclass Tests(unittest.TestCase):\n    def test_round_trip(self):\n        with tempfile.TemporaryDirectory() as d:\n            p=Path(d)/"tasks.json"\n            save_tasks(p, [])\n            self.assertEqual(load_tasks(p), [])\n',
              'README.md': 'Task storage module. Run tests with python -m unittest discover.\n'},
-            version=2, fixed_files=(('task_store.py',), (), ('test_task_store.py',))),
+            version=3, fixed_files=(('task_store.py',), (), ('test_task_store.py',))),
     ]
