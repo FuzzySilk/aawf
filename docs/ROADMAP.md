@@ -1091,10 +1091,10 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 - [ ] Add curated Python package profiles when concrete tasks need them, retaining
   pinned environments, offline execution and review/export provenance.
 - [ ] Support additional programming languages and suitable isolated build/test tools.
-- [ ] Extend repository investigation and refactoring beyond selected local imports:
-  controlled remote Git inputs and reviewable application of changes. Remote fetch
-  and automatic patch application are not implemented.
+- [x] Extend repository investigation and refactoring beyond selected local imports:
+  controlled remote Git inputs and reviewable application of changes. Public GitHub inputs and operator-reviewed, single-file application are available.
   - [x] Import operator-selected UTF-8 sources from a public GitHub repository at a full commit SHA. The host stages a new directory and records origin and hashes before the ordinary project import.
+  - [x] Preview added, modified or deleted files from an exported changes ZIP, confirm the exact file by digest, and reject a changed local baseline. Repeating an applied change preserves the destination.
 - [x] Validate richer research, coherent writing and knowledge-work workflows with
   appropriate deliverables and acceptance checks.
   The SQLite research case exercises citation and coverage checks. A

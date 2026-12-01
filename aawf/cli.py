@@ -170,6 +170,10 @@ async def execute(args):
         state = await prepare_profile(args.profile)
         print(state['message'])
         return 0
+    if args.command == 'project-apply':
+        from .apply_change import review_change
+        print(json.dumps(review_change(args.bundle, args.directory, args.file, args.confirm), indent=2))
+        return 0
     if args.command == 'project-fetch':
         from .repo_inputs import fetch_selected
         print(json.dumps(fetch_selected(args.repository, args.commit, args.file, args.output), indent=2))
@@ -480,6 +484,11 @@ def main(argv=None):
     trace.add_argument("database", type=Path)
     trace.add_argument("--task")
     trace.add_argument("--output", type=Path, default=Path("runs/trace.html"))
+    apply = sub.add_parser('project-apply', help='Preview one exported change and apply its exact reviewed bytes')
+    apply.add_argument('bundle', type=Path)
+    apply.add_argument('directory', type=Path)
+    apply.add_argument('--file', required=True)
+    apply.add_argument('--confirm', help='Fingerprint from the preview')
     fetch = sub.add_parser('project-fetch', help='Fetch selected public GitHub files at an immutable commit')
     fetch.add_argument('repository')
     fetch.add_argument('--commit', required=True)

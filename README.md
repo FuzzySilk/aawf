@@ -573,6 +573,8 @@ of truth. Confidence is explicitly a model/agent report, not calibrated probabil
 
 Use `python -m aawf project-fetch OWNER/REPO --commit FULL_SHA --file src/app.py --output fetched-project`. Repeat `--file` for each input. Inspect the files and origin manifest, then use `--project-dir fetched-project --project-file src/app.py --python-sandbox` on a run. Fetching is a host operation and uses no model credit.
 
+To bring a change back, download the run's changes ZIP. Run `python -m aawf project-apply changes.zip MY_CHECKOUT --file src/app.py` to inspect the diff, change type and before/after hashes. Repeat it with `--confirm DIGEST_FROM_PREVIEW` to apply that file. Use a checkout you control and keep other writers stopped during application. Each file is a separate decision, including deletions.
+
 ## Evaluation without misleading conclusions
 
 To choose a workload, run `python -m examples.task_families`. The catalog covers
