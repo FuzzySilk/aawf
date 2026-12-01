@@ -1064,6 +1064,7 @@ belongs in this track and is not blocked by the comparison prerequisite.
     Saved runs can be inspected without another model call. Paused runs and
     workspaces that no longer match the delivered source leave retention
     unconfirmed.
+  - [x] Report successful worker reads by exact path and content, separating rereads by the same worker from an additional worker's first exposure. Failed calls and verifier reads are excluded.
 - [ ] **S7 — Progressive small-population validation:** expand from 1 and 2 toward
   3, 5 and 8 reasoning agents with repeats and uncertainty reporting as resources
   permit. The full population/topology matrix is a target, not an automatic paid

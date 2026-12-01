@@ -13,6 +13,18 @@ from examples.programming_scorecard import scorecard
 
 
 class ProgrammingScorecardTests(unittest.TestCase):
+    def test_overlap_requires_the_same_path_bytes_and_worker_role(self):
+        from aawf.programming_scorecard import version_readers
+        events = []
+        for actor, path, body in [('a','x','1'),('a','x','1'),('b','x','1'),('reviewer','x','1'),
+                                  ('a','x','2'),('b','y','1'),('b','x',None)]:
+            events.append(dict(event_type='TOOL_CALLED',agent_id=actor,payload=dict(tool='read_file',arguments={'path':path})))
+            events.append(dict(event_type='TOOL_FAILED' if body is None else 'TOOL_COMPLETED',agent_id=actor,
+                               payload=dict(tool='read_file',result=body)))
+        _, counts = version_readers(events,{}, {'a','b'})
+        self.assertEqual(counts,dict(successful_reads=5,distinct_file_versions=3,same_worker_rereads=1,
+                                     additional_worker_first_reads=1))
+
     def test_receipt_is_paired_once_with_a_change_decided_after_delivery(self):
         events = []
         def event(kind, actor, **payload):

@@ -7,12 +7,16 @@ from .sandbox import source_snapshot
 from .tools import PolicyDenied
 
 
-def version_readers(events, handoffs):
+def version_readers(events, handoffs, worker_ids):
     """Match successful full-file reads after an observed write or handoff of those bytes."""
     versions, pending, readers = {}, {}, {}
+    worker_reads = {}
+    total = repeats = shared = 0
     for event in events:
         kind, actor, payload = event['event_type'], event['agent_id'], event['payload']
-        if kind == 'FILE_HANDOFF_RECORDED':
+        if kind == 'TASK_RESUMED':
+            pending.clear()
+        elif kind == 'FILE_HANDOFF_RECORDED':
             h = payload['record']
             for path, digest in h['files'].items():
                 if digest:
@@ -31,9 +35,18 @@ def version_readers(events, handoffs):
                     versions.setdefault(version, set()).add(actor)
             elif payload['tool'] == 'read_file' and path and isinstance(result, str):
                 version = (path, hashlib.sha256(result.encode('utf-8')).hexdigest())
+                if actor in worker_ids:
+                    total += 1
+                    previous = worker_reads.setdefault(version, set())
+                    if actor in previous:
+                        repeats += 1
+                    elif previous:
+                        shared += 1
+                    previous.add(actor)
                 for worker in versions.get(version, set()) - {actor}:
                     readers.setdefault((worker, *version), set()).add(actor)
-    return readers
+    return readers, dict(successful_reads=total, distinct_file_versions=len(worker_reads),
+                         same_worker_rereads=repeats, additional_worker_first_reads=shared)
 
 
 def file_retention(path, digest, final_hashes, changed_label):
@@ -127,7 +140,7 @@ def programming_scorecard(data, files_dir, run):
     accepted = next((r['status'] for r in reversed(host) if final_digest and r['source_snapshot_sha256'] == final_digest), None)
     peer = observations(data)
     names = agent_names(agents)
-    exact_reads = version_readers(events, handoffs)
+    exact_reads, read_counts = version_readers(events, handoffs, {a['id'] for a in agents if a['role'] == 'worker'})
     costs = {a['id']: dict(name=names[a['id']], role=a['role'], calls=0, tokens=0, model_usd=0., tool_usd=0.) for a in agents}
     coordination_actions = {}
     messages, receipts, reads = {}, {}, {}
@@ -178,7 +191,7 @@ def programming_scorecard(data, files_dir, run):
     return dict(run=run, status=result['status'], verified=result['verified'], host_check=accepted,
                 final_source_matched=hashes is not None, elapsed_seconds=result['elapsed_time'], cost=result['cost'],
                 peer_sent=peer['peer_messages_sent'], peer_delivered=peer['peer_messages_delivered'],
-                workers=workers, accounts=list(costs.values()), coordination_actions=coordination_actions,
+                workers=workers, accounts=list(costs.values()), coordination_actions=coordination_actions, worker_reads=read_counts,
                 messages_before_edits=edits_after_delivery(events, names, hashes))
 
 
@@ -186,6 +199,12 @@ def detail_markdown(c):
     host = c['host_check']
     check = f"The host check recorded **{host}** for the delivered source." if host else "The delivered source has no confirmed host check."
     lines = [f"Workers received {c['peer_delivered']} of {c['peer_sent']} direct peer messages. {check}", '']
+    reads = c.get('worker_reads')
+    if reads:
+        lines.extend([f"Workers made {reads['successful_reads']} successful full-file reads across {reads['distinct_file_versions']} distinct path/content pairs. "
+                      f"A worker reread its own previously seen version {reads['same_worker_rereads']} time(s). "
+                      f"An additional worker first read a version already seen by a peer {reads['additional_worker_first_reads']} time(s). "
+                      "Shared reads can support independent work or review.", ''])
     if not c['final_source_matched']:
         lines.extend(['File retention is unconfirmed. It requires a completed program and saved files matching its source hash.', ''])
     if not c['workers']:
