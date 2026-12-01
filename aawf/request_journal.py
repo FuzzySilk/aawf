@@ -26,7 +26,8 @@ class RequestJournal:
 
     def lease(self):
         path = self.workspace.path('dashboard-execution.sqlite')
-        self.workspace.path(path.name + '-journal')
+        for suffix in ('-journal', '-wal', '-shm'):
+            self.workspace.path(path.name + suffix)
         db = sqlite3.connect(path, timeout=0, check_same_thread=False)
         try:
             db.execute('BEGIN IMMEDIATE')

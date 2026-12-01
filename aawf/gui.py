@@ -347,6 +347,8 @@ class Dashboard:
         except RequestConflict:
             existing = self.journal.lookup(key, fingerprint)
             if existing:
+                if existing not in self.runs:
+                    self._restore_handles()
                 return existing
             raise
         try:

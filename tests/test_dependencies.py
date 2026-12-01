@@ -198,7 +198,11 @@ class DashboardProfileTests(unittest.TestCase):
                     dashboard.resume(id_,dict(request_id='profile-changed'))
                 with self.assertRaises(ValueError):
                     dashboard.resume(id_,dict(request_id='profile-switch',python_profile='stdlib'))
-                self.assertNotIn('profile-changed',dashboard.requests)
+                seen.clear()
+                dashboard.sandbox_probe=probe
+                self.assertEqual(dashboard.resume(id_,dict(request_id='profile-changed')),id_)
+                dashboard.runs[id_].future.result(timeout=5)
+                self.assertEqual(seen[-1],dict(profile='yaml',image_id=IMAGE))
             finally:dashboard.close()
 
 

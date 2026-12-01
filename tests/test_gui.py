@@ -215,6 +215,11 @@ class DashboardTests(unittest.TestCase):
         self.assertAlmostEqual(after['metrics']['cost'], .022)
         self.assertEqual(after['budget']['max_external_cost'], 2)
         self.assertEqual(after['metrics']['uncertain_calls'], 1)
+        self.dashboard.close()
+        self.dashboard = Dashboard(self.root, settings_loader=lambda: self.fail('Retry loaded a provider'))
+        self.assertEqual(self.dashboard.resume(id_, request), id_)
+        self.assertIsNone(self.dashboard.runs[id_].future)
+        self.assertEqual(self.dashboard.snapshot(id_)['metrics']['cost'], after['metrics']['cost'])
         self.assertEqual(len(self.dashboard.history()), 1)
 
     def test_worker_briefs_follow_worker_ids_across_dashboard_restart(self):
