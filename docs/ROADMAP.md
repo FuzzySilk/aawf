@@ -1172,8 +1172,9 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 
 ## 6. Architecture cleanup — owner-requested future work
 
-- [ ] Separate execution/lifecycle, scheduling/admission, coordination and policies
+- [x] Separate execution/lifecycle, scheduling/admission, coordination and policies
   from the large runtime controller into cohesive modules.
+  See the [runtime module map](architecture.md#from-goal-to-deliverable).
 - [ ] Define clearer scheduler and agent interfaces. Decide whether separate role
   classes add value; the original example folder tree is a reference, not a mandate.
 - [ ] Preserve autonomy, provider independence, permissions, verifier isolation,

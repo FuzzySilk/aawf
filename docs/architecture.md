@@ -14,6 +14,14 @@ mark the task complete without passing host checks.
 
 ## From goal to deliverable
 
+The controller in `aawf/runtime.py` owns task state and validates action
+dispatch. `agent_execution.py` runs the shared agent loop and task lifecycle.
+`scheduling.py` admits solver turns and reserves verifier capacity.
+`peer_messages.py` handles mailbox delivery and broadcast through the routes
+and quotas in `communication.py`. Common action validation and terminal
+states live in `runtime_rules.py`. These modules operate on the same host
+event loop and audit store.
+
 ```mermaid
 flowchart TB
     Goal["Goal + success criteria + limits"] --> Mode{"Execution mode"}

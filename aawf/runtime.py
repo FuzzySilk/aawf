@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Callable
 
 from .budgets import BudgetExceeded, Ledger
-from .models import Agent, Task, TaskResult, positive
-from .providers import Decision, Provider, ProviderError, Usage
+from .models import Agent, Task, positive
+from .providers import Provider
 from .store import Store, canonical, identifier
 from .tools import Permission, PolicyDenied, Registry
 from .validation import requirements, contract_hash, validate_checks, report_covers_contract
@@ -18,42 +18,9 @@ from .context import CONTEXT_SECTIONS, focus_worker_context, focus_verifier_cont
 from .research import workflow as research_workflow
 from .identity import agent_names, role_label
 
-TERMINAL = {"completed", "blocked", "failed", "cancelled", "budget_exhausted", "paused"}
-VERIFICATION_TYPES = {"independent_review", "reproduction", "source_check", "test_execution", "counterexample_search"}
-
-
-class VerificationRequired(PolicyDenied):
-    """Completion remains denied; structured feedback identifies the exact targets."""
-    def __init__(self, targets):
-        super().__init__("Every final artifact needs a passing independent verification with no failed/unresolved reports. "
-                         "Follow verification_required for the exact artifact IDs; old reviews do not cover new revisions. "
-                         "Verifier-authored evidence usually supports a reviewed deliverable; select that deliverable rather than requesting review of its review notes unless those notes are intentionally your final output.")
-        self.targets = targets
-
-
-def text(value, name, limit=50_000):
-    if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        raise ValueError(f"{name} must be nonempty text, at most {limit} characters")
-    return value
-
-
-def strings(value, name):
-    if not isinstance(value, list) or len(value) > 100 or any(not isinstance(x, str) or len(x) > 50_000 for x in value):
-        raise ValueError(f"{name} must be a list of at most 100 strings")
-    return value
-
-
-def validate_confidence(value):
-    if value is None:
-        return None
-    positive(value, "confidence", zero=True)
-    if value > 1:
-        raise ValueError("Confidence must be between 0 and 1")
-    return value
-
-
-def normalized(value):
-    return " ".join(value.casefold().split()).rstrip(".!?")
+from .runtime_rules import (TERMINAL, VERIFICATION_TYPES, VerificationRequired, normalized,
+                            strings, text, validate_confidence)
+from . import agent_execution, peer_messages
 
 
 class Controller:
@@ -364,225 +331,13 @@ class Controller:
             self._budget_changed.set()
 
     async def _prepare_model_call(self, agent, recovery_feedback, recovery_messages):
-        messages = list(recovery_messages)
-        while True:
-            if self._halt.is_set() or self.ledger.overrun:
-                raise BudgetExceeded("Task halted at a budget boundary")
-            context = self._context(agent)
-            messages.extend(context['messages'])
-            context['messages'] = list(messages)
-            self._pending_messages[agent.id] = list(messages)
-            if recovery_feedback:
-                context['protocol_recovery'] = recovery_feedback
-            estimate = self.provider.estimate(context, self.task.budget.max_output_tokens)
-            if not isinstance(estimate, Usage):
-                raise ProviderError("Provider estimate must return Usage")
-            try:
-                reservation = self.ledger.reserve(agent.id, estimate.tokens, estimate.cost)
-                return context, estimate, reservation
-            except BudgetExceeded as exc:
-                if not self.ledger.blocked_by_reservations(agent.id, estimate.tokens, estimate.cost):
-                    self.emit('MODEL_BUDGET_BLOCKED', {'reason': str(exc), **exc.diagnostics}, agent)
-                    raise
-            # No await between failed admission and clearing: settlement cannot
-            # be missed on the controller's single event loop. The task deadline
-            # and cancellation still bound this wait. It spends no model turn.
-            self._budget_changed.clear()
-            self.emit('MODEL_BUDGET_WAIT', {'reason': 'Waiting for in-flight usage to settle',
-                                          'requested_tokens': estimate.tokens,
-                                          'requested_cost': estimate.cost}, agent)
-            async with self.admission.suspended(agent):
-                await self._budget_changed.wait()
-                self.emit('MODEL_BUDGET_READY', {}, agent)
-            # Rebuild context and estimate before trying again: workers/reviewers
-            # may have finished or sent messages while this agent was waiting.
+        return await agent_execution.prepare_model_call(self, agent, recovery_feedback, recovery_messages)
 
     async def _run_agent(self, agent):
-        agent.status = "running"
-        self._save_agent(agent, "AGENT_RUNNING")
-        recovery_attempt = 0
-        recovery_feedback = None
-        recovery_messages = self._pending_messages.get(agent.id, [])
-        try:
-            for step in range(agent.turns_used, self.task.budget.max_steps_per_agent):
-                async with self.admission.turn(agent):
-                    if self._halt.is_set() or self.ledger.overrun:
-                        raise BudgetExceeded("Task halted at a budget boundary")
-                    agent.steps = step
-                    output_limit = self.task.budget.max_output_tokens
-                    context, estimate, reservation = await self._prepare_model_call(agent, recovery_feedback, recovery_messages)
-                    self.emit("MODEL_REQUESTED", {"reserved_tokens": estimate.tokens, "reserved_cost": estimate.cost,
-                                                   "recovery_attempt": recovery_attempt,
-                                                   "context_profile": context.get('context_profile', {})}, agent)
-                    agent.turns_used += 1
-                    try:
-                        decision = await self.provider.next(copy.deepcopy(context), output_limit)
-                    except BaseException as exc:
-                        usage = exc.usage if isinstance(exc, ProviderError) else None
-                        self.emit("MODEL_FAILED", {"error_type": type(exc).__name__, "usage_uncertain": usage is None,
-                                                   "message": exc.safe_message if isinstance(exc, ProviderError) else "Provider request interrupted or failed",
-                                                   "diagnostics": exc.diagnostics if isinstance(exc, ProviderError) else {},
-                                                   "recovery_attempt": recovery_attempt}, agent,
-                                  token_cost=usage.tokens if usage else estimate.tokens, tool_cost=usage.cost if usage else estimate.cost)
-                        self._settle(reservation, usage.tokens if usage else estimate.tokens,
-                                           usage.cost if usage else estimate.cost, uncertain=usage is None)
-                        if (isinstance(exc, ProviderError) and exc.retryable and usage is not None
-                                and recovery_attempt < self.task.budget.max_action_retries
-                                and step + 1 < self.task.budget.max_steps_per_agent):
-                            recovery_attempt += 1
-                            recovery_messages = context["messages"]
-                            recovery_feedback = {
-                                "instruction": "The previous response was rejected before any action executed. Return one concise valid action envelope. Do not repeat already completed actions in recent_history.",
-                                "attempt": recovery_attempt, "diagnostics": exc.diagnostics,
-                            }
-                            self.emit("MODEL_RECOVERY_SCHEDULED", {"attempt": recovery_attempt}, agent)
-                            continue  # Next iteration must reserve again; no dispatch on failure.
-                        raise
-                    if not isinstance(decision, Decision) or not isinstance(decision.usage, Usage):
-                        self._settle(reservation, estimate.tokens, estimate.cost, uncertain=True)
-                        raise ProviderError("Provider must return Decision with validated Usage")
-                    self.emit("MODEL_COMPLETED", {"action": decision.action, "cost": decision.usage.cost,
-                                                  "usage": asdict(decision.usage), "diagnostics": decision.diagnostics,
-                                                  "recovery_attempt": recovery_attempt}, agent,
-                              token_cost=decision.usage.tokens)
-                    self._settle(reservation, decision.usage.tokens, decision.usage.cost)
-                    recovery_attempt = 0
-                    recovery_feedback = None
-                    recovery_messages = []
-                    try:
-                        result = await self.dispatch(agent, decision.action, copy.deepcopy(decision.arguments))
-                    except (ValueError, TypeError, KeyError, PolicyDenied) as exc:
-                        result = {"error": str(exc), "error_type": type(exc).__name__}
-                        from .diagnostics import CompletionDenied
-                        if isinstance(exc, CompletionDenied):
-                            result['error_type'] = 'PolicyDenied'  # Preserve existing action-error consumers.
-                        if isinstance(exc, VerificationRequired):
-                            result["verification_required"] = exc.targets
-                        if isinstance(exc, PolicyDenied):
-                            from .diagnostics import diagnose_block
-                            result['diagnosis'] = diagnose_block(self, agent, decision.action, decision.arguments, exc)
-                        self.emit("POLICY_BLOCKED" if isinstance(exc, PolicyDenied) else "ACTION_REJECTED", result, agent)
-                    agent.last_result = result
-                    # Keep exact arguments only for the most recent call so adapters
-                    # can present a real call/output pair without duplicating old code.
-                    for previous in agent.history:
-                        previous.pop("arguments", None)
-                    entry = {"action": decision.action, "arguments": copy.deepcopy(decision.arguments), "result": result}
-                    if decision.action == "call_tool":
-                        entry["tool"] = decision.arguments.get("name")
-                        tool_arguments = decision.arguments.get("arguments")
-                        entry["path"] = tool_arguments.get("path") if isinstance(tool_arguments, dict) else None
-                    agent.history.append(entry)
-                    agent.history = agent.history[-8:]
-                    self._pending_messages[agent.id] = []
-                    if self.action_observer and agent.status not in TERMINAL:
-                        reason = self.action_observer(agent, decision.action, decision.arguments, result)
-                        if reason:
-                            agent.status, agent.summary = 'blocked', reason
-                            self._save_agent(agent, 'AGENT_STALLED')
-                            if agent.id == self.root_id:
-                                self._pause_requested = True
-                            elif agent.role != 'verifier' and self.agents[agent.parent_id].status not in TERMINAL:
-                                self._notify_parent(agent, reason, type='BLOCKER', priority='high')
-                    if agent.status in TERMINAL:
-                        return
-                    await asyncio.sleep(0)  # Fairness for providers that return synchronously.
-            raise BudgetExceeded("Agent step limit reached; no unbounded polling/retries")
-        except asyncio.CancelledError:
-            agent.status = "paused" if self._pause_requested else "cancelled"
-            agent.summary = "Paused by task controller" if self._pause_requested else "Cancelled by task controller"
-            self._save_agent(agent, "AGENT_PAUSED" if self._pause_requested else "AGENT_CANCELLED")
-            raise
-        except BudgetExceeded as exc:
-            agent.status = "budget_exhausted"
-            agent.summary = str(exc)
-            self._save_agent(agent, "BUDGET_EXHAUSTED")
-        except Exception as exc:
-            agent.status = "failed"
-            agent.summary = exc.safe_message if isinstance(exc, ProviderError) else f"Agent failed: {type(exc).__name__}"
-            self._save_agent(agent, "AGENT_FAILED")
+        await agent_execution.run_agent(self, agent)
 
     async def run(self):
-        if self._used:
-            raise RuntimeError("Controllers are single-use")
-        self.communication.validate_host()
-        self._used = True
-        self.started = time.monotonic() - self._elapsed_before
-        if self._resuming:
-            self.emit('TASK_RESUMED', {'task': asdict(self.task), 'elapsed_before': self._elapsed_before})
-        else:
-            self.emit("TASK_STARTED", asdict(self.task))
-        from .run_manifest import session_configuration
-        self.emit('SESSION_CONFIGURED', session_configuration(self))
-        if self._resuming:
-            root = self.agents[self.root_id]
-            # Publish the whole restored roster before any model request. Restore
-            # itself is read-only because the dashboard also uses it for preflight.
-            for agent in self.agents.values():
-                if agent.status == 'pending':
-                    self._save_agent(agent, 'AGENT_RESUMED')
-            async def finished():
-                return
-            for agent in self.agents.values():
-                self.runners[agent.id] = asyncio.create_task(self._run_agent(agent) if agent.status == 'pending' else finished())
-        else:
-            root = self._new_agent(self.task.objective, role="lead")
-            self.root_id = root.id
-        try:
-            if not self._resuming and self.task.features.mode == "fixed":
-                assignments = self.task.context.get('fixed_file_assignments')
-                objectives = ([self.task.objective] * self.exploration.config.workers
-                              if self.exploration.config else self.task.fixed_subtasks)
-                for index, objective in enumerate(objectives):
-                    snapshot = {"task": self.task.objective}
-                    if self.exploration.config:
-                        snapshot['exploration'] = self.exploration.assignment(index)
-                    worker = self._new_agent(objective, root, snapshot=snapshot, fixed_worker_number=index + 1,
-                                             files=assignments[index] if assignments is not None else None)
-                    if self.exploration.config:
-                        self.emit('EXPLORATION_ASSIGNED', {'agent_id': worker.id, **snapshot['exploration']}, worker)
-            await asyncio.wait_for(asyncio.shield(self.runners[root.id]), timeout=max(0, self.task.budget.max_wall_time - self._elapsed_before))
-            if root.status == 'budget_exhausted':
-                self._pause_requested = True
-        except asyncio.TimeoutError:
-            self._pause_requested = True
-            self.emit("BUDGET_EXHAUSTED", {"reason": "wall time"})
-        except asyncio.CancelledError:
-            if not self._stop_requested and not self._pause_requested:
-                raise
-        except (ValueError, PolicyDenied, BudgetExceeded) as exc:
-            self.emit("TASK_SETUP_FAILED", {"reason": str(exc)})
-        finally:
-            self._halt.set()
-            for runner in self.runners.values():
-                if not runner.done():
-                    runner.cancel()
-            await asyncio.gather(*self.runners.values(), return_exceptions=True)
-            for agent in self.agents.values():
-                if agent.status not in TERMINAL:
-                    agent.status = "paused" if self._pause_requested else "cancelled"
-                    agent.summary = "Paused before execution" if self._pause_requested else "Cancelled before execution"
-                    self._save_agent(agent, "AGENT_PAUSED" if self._pause_requested else "AGENT_CANCELLED")
-        artifacts = self.store.records(self.id, "artifact")
-        reports = self.store.records(self.id, "verification")
-        final = self.final or {}
-        events = self.store.events(self.id)
-        costs = self.ledger.totals(root.id)
-        costs["model_cost"] = round(sum(e["payload"].get("cost", 0) if e["event_type"] == "MODEL_COMPLETED" else e["tool_cost"]
-                                        for e in events if e["event_type"] in {"MODEL_COMPLETED", "MODEL_FAILED"}), 8)
-        costs["tool_cost"] = round(sum(e["tool_cost"] for e in events if e["event_type"] == "TOOL_CALLED"), 8)
-        status = "completed" if self.final else ("paused" if self._pause_requested else "cancelled" if self._stop_requested else "blocked" if root.status == "blocked" else "failed" if root.status == "failed" else "partial")
-        verified = bool(final) and bool(final.get("artifacts")) and all(self._verified(id_) for id_ in final["artifacts"])
-        result = TaskResult(self.id, status,
-                            {"summary": final.get("summary", "Stopped by user" if self._stop_requested else root.summary or "Task stopped before acceptance"),
-                             "artifacts": [a for a in artifacts if a["id"] in final.get("artifacts", [])] if final else artifacts},
-                            verified, final.get("confidence"), final.get("artifacts", []),
-                            final.get("unresolved", []) if final else [a.summary for a in self.agents.values() if a.status != "completed" and a.summary],
-                            len(self.agents), costs, time.monotonic() - self.started, reports)
-        self.store.put(self.id, "result", {"id": self.id, **result.to_dict()}, "TASK_COMPLETED")
-        from .continuation import save_checkpoint
-        save_checkpoint(self, result)
-        return result
+        return await agent_execution.run_task(self)
 
     def _artifact(self, artifact_id):
         return self.store.get(self.id, "artifact", artifact_id)
@@ -633,53 +388,13 @@ class Controller:
                              "evidence": r["evidence"], "criterion_checks": r.get('criterion_checks', [])} for r in reports], "next_action": next_action}
 
     def _peer_allowed(self, sender, recipient):
-        if self.communication.config:
-            return self.communication.message_allowed(sender, recipient)
-        return (self.task.features.peer_messaging and self.task.features.mode != "fixed") or sender.parent_id == recipient.id or recipient.parent_id == sender.id
-
-    def _prepare_message(self, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None):
-        if recipient_id not in self.agents:
-            raise ValueError("Unknown recipient")
-        recipient = self.agents[recipient_id]
-        if recipient.status in TERMINAL:
-            raise PolicyDenied("Recipient has already stopped")
-        if recipient.role == "verifier" or agent.role == "verifier":
-            raise PolicyDenied("Verifier evidence is isolated from persuasive peer messages")
-        if not self._peer_allowed(agent, recipient):
-            raise PolicyDenied("Message route is denied by the communication policy" if self.communication.config else "Peer messaging is disabled; parent/child messages remain available")
-        if type not in {"FYI", "QUESTION", "REQUEST", "CONTRADICTION", "BLOCKER", "HANDOFF"} or priority not in {"normal", "high"}:
-            raise ValueError("Invalid message type or priority")
-        if len(self.mailboxes[recipient_id]) >= 100:
-            raise PolicyDenied("Recipient mailbox is full")
-        record = {"id": identifier("message"), "from": agent.id, "to": recipient_id,
-                  "message": text(message, "message", 8000), "type": type, "priority": priority,
-                  "artifact_refs": self._evidence(artifact_refs or [], agent)}
-        return record
-
-    def _deliver_message(self, agent, record):
-        recipient_id = record['to']
-        self.store.put(self.id, "message", record, "MESSAGE_SENT", agent.id)
-        if record['priority'] == "high":
-            self.mailboxes[recipient_id].insert(0, record)
-        else:
-            self.mailboxes[recipient_id].append(record)
-        self.peer_waits.message_arrived(recipient_id)
-        return record
+        return peer_messages.peer_allowed(self, sender, recipient)
 
     def _send(self, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None):
-        record = self._prepare_message(agent, recipient_id, message, type, priority, artifact_refs)
-        self.communication.admit_messages([record])
-        return self._deliver_message(agent, record)
+        return peer_messages.send(self, agent, recipient_id, message, type, priority, artifact_refs)
 
     def _notify_parent(self, agent, message, **kwargs):
-        try:
-            return self._send(agent, agent.parent_id, message, **kwargs)
-        except PolicyDenied as exc:
-            if not self.communication.config:
-                raise
-            # The authoritative handoff/status is recorded even if delivery is capped.
-            self.emit('NOTIFICATION_SUPPRESSED', {'reason': str(exc)}, agent)
-            return None
+        return peer_messages.notify_parent(self, agent, message, **kwargs)
 
     async def dispatch(self, agent, action, args):
         self.communication.validate_host()
@@ -953,27 +668,10 @@ class Controller:
         return self._send(agent, agent_id, message, type, priority, artifact_refs)
 
     def _read_message(self, agent, message_id):
-        if agent.role == 'verifier':
-            raise PolicyDenied('Verifier evidence is isolated from peer messages')
-        message = self.store.get(self.id, 'message', message_id)
-        if agent.id not in {message['from'], message['to']}:
-            raise PolicyDenied('Only the sender or recipient can read this message')
-        return message
+        return peer_messages.read(self, agent, message_id)
 
     def _broadcast(self, agent, message, category="finding"):
-        if category not in {"finding", "warning", "blocker", "decision", "question"}:
-            raise ValueError("Unknown broadcast category")
-        if self.communication.config and agent.role == 'verifier':
-            raise PolicyDenied('Verifier evidence is isolated from messages and broadcasts')
-        recipients = [a for a in self.agents.values() if a.id != agent.id and a.status not in TERMINAL and a.role != "verifier" and self._peer_allowed(agent, a)]
-        if not recipients:
-            self.emit("BROADCAST_NO_RECIPIENTS", {"recipient_count": 0}, agent)
-            return {"recipient_count": 0, "message": "No active eligible recipients. Broadcast does not reach the human. Choose a useful task action."}
-        if self.communication.config:
-            records = [self._prepare_message(agent, a.id, f"[{category}] {message}", "BLOCKER" if category == "blocker" else "FYI") for a in recipients]
-            self.communication.admit_messages(records)  # No partial fan-out on a policy/limit failure.
-            return [self._deliver_message(agent, record) for record in records]
-        return [self._send(agent, a.id, f"[{category}] {message}", "BLOCKER" if category == "blocker" else "FYI") for a in recipients]
+        return peer_messages.broadcast(self, agent, message, category)
 
     def _claim(self, agent, claim, evidence=None, contradictions=None, confidence=None):
         contradictions = strings(contradictions or [], "contradictions")
