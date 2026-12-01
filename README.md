@@ -553,7 +553,7 @@ edit passed its own installation's Docker checks and failed the other's. See
 and [saved continuation](docs/transport-and-worker-continuation.md).
 
 Distributed agents, learned scheduling, unrestricted multi-language/package
-execution, automatic worker replacement, an incident/discovery memory library
+execution, automatic worker replacement, automatic retrieval of relevant lessons
 and general recovery from ambiguous crashes remain planned work. The harness
 does not guarantee a successful solution or calibrated verifier judgments.
 
