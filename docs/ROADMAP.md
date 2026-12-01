@@ -254,8 +254,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   coverage-loss mutation remains recorded.
 - [ ] Measure context reduction and reasoning settings across varied tasks, including
   the cost of additional reads. Demonstrate useful progress per dollar.
-- [ ] Retest the corrected single-agent programming path with a real model; the
-  instruction fix has automated coverage but the broader live comparison remains pending.
+- [x] Retest the corrected single-agent programming path with a real model.
+  On December 1 one GPT-5.4/medium agent completed the CSV totals CLI. Its
+  unittest suite and the separate host behavior checks passed in Docker on
+  the same source snapshot. Broader matched comparisons remain in Section 7.
 
 ## 1A. Configurable teams and swarm foundations — next core milestone
 
