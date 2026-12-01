@@ -1179,8 +1179,13 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   classes add value; the original example folder tree is a reference, not a mandate.
   The shared agent loop consumes the typed solver-turn interface. Roles remain
   data so all restored roles follow the same lifecycle.
-- [ ] Preserve autonomy, provider independence, permissions, verifier isolation,
+- [x] Preserve autonomy, provider independence, permissions, verifier isolation,
   budgets, audit records and continuation compatibility. Validate saved-run resumes.
+  The pre-refactor wheel paused after a side-effecting tool call. The refactored
+  controller resumed its SQLite checkpoint with the original agent and task
+  IDs, cumulative charges and turn history. The side effect occurred once and
+  the audit chain verified. Protocol, budget, communication, review and
+  continuation regression suites also passed.
 
 ## 6A. Stable integration interface — future callers can use AAWF
 
