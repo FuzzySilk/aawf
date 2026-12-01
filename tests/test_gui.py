@@ -49,6 +49,22 @@ class DashboardTests(unittest.TestCase):
             time.sleep(.02)
         self.fail("Run did not reach expected state")
 
+    def test_saved_history_reads_only_new_results_and_tracks_external_continuation(self):
+        from aawf.store import Store
+        from contextlib import closing
+        with closing(Store(self.root / 'external' / 'trace.sqlite')) as store:
+            for number in range(105):
+                task = f'task{number}'
+                store.event(task, 'TASK_STARTED', dict(objective=task))
+                store.put(task, 'result', dict(id='r', status='paused'), 'TASK_COMPLETED')
+            rows = self.dashboard.history()
+            self.assertEqual(len(rows), 105)
+            with patch('aawf.gui.json.loads', side_effect=AssertionError('Unchanged history was decoded again')):
+                self.assertEqual(rows, self.dashboard.history())
+            store.put('task0', 'result', dict(id='r', status='completed'), 'TASK_COMPLETED')
+            rows = self.dashboard.history()
+            self.assertEqual([r['objective'] for r in rows if r['state'] == 'completed'], ['task0'])
+
     def test_demo_end_to_end_and_history_survives_restart(self):
         id_ = self.dashboard.start(dict(request_id="demo-request-1", kind="demo"))
         result = self.wait(id_)

@@ -1152,6 +1152,12 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   - [x] Index event pages and record updates by task and sequence for databases
     shared by multiple tasks. Opening an existing store for writing installs
     the indexes; read-only inspection works with the original schema.
+  - [x] Discover saved runs incrementally. Refreshes pick up new tasks and
+    externally continued results without decoding unchanged results. The
+    Recent runs list still displays the newest 150 entries.
+    Validation included a shared database with 105 saved tasks, a later
+    continuation, and comparison of every snapshot field against the previous
+    implementation on two recorded reviews in active and terminal states.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
   - [x] Add the installed `aawf-gui` dashboard shortcut and exercise it from
     a fresh Windows environment using a locally built wheel.

@@ -221,6 +221,8 @@ class Dashboard:
         self.requests = {}
         self._poll_lock = threading.Lock()
         self._poll_key = self._poll_trace = None
+        self._history_lock = threading.Lock()
+        self._history_cursors = {}
         self.lock = threading.RLock()
         self.closed = False
         self.loop = asyncio.new_event_loop()
@@ -500,18 +502,32 @@ class Dashboard:
 
     def history(self):
         # Include CLI runs, including separate tasks appended to the same database.
+        with self._history_lock:
+            return self._history()
+
+    def _history(self):
         with self.lock:
-            known = {(r.directory, r.task_id) for r in self.runs.values()}
+            known = {(r.directory, r.task_id): r for r in self.runs.values()}
         for directory in sorted(self.root.iterdir(), key=lambda p: p.name):
             if not directory.is_dir():
                 continue
             try:
                 with closing(self._database(directory)) as db:
-                    rows = db.execute("SELECT task_id,body FROM records WHERE kind='result' ORDER BY seq DESC LIMIT 100").fetchall()
-                    for task_id, body in rows:
-                        if (directory, task_id) in known:
-                            continue
+                    db.execute('BEGIN')
+                    stat = (directory / 'trace.sqlite').stat()
+                    identity = (stat.st_dev, stat.st_ino)
+                    previous, cursor = self._history_cursors.get(directory, (None, 0))
+                    last = db.execute('SELECT coalesce(max(seq),0) FROM records').fetchone()[0]
+                    if previous != identity or last < cursor:
+                        cursor = 0
+                    for task_id, body in db.execute("SELECT task_id,body FROM records WHERE seq>? AND kind='result' ORDER BY seq", (cursor,)):
                         result = json.loads(body)
+                        existing = known.get((directory, task_id))
+                        if existing:
+                            with self.lock:
+                                if existing.id.startswith('saved_') and existing.state not in ACTIVE:
+                                    existing.state = result['status']
+                            continue
                         events = [json.loads(row[0]) for row in db.execute("SELECT body FROM events WHERE task_id=? ORDER BY seq LIMIT 4", (task_id,))]
                         start = next((event for event in events if event["event_type"] == "TASK_STARTED"), None)
                         kind = next((event["payload"].get("kind", "saved") for event in events if event["event_type"] == "DASHBOARD_RUN_CREATED"), "saved")
@@ -519,9 +535,9 @@ class Dashboard:
                             continue
                         id_ = "saved_" + hashlib.sha256((directory.name + task_id).encode()).hexdigest()[:24]
                         with self.lock:
-                            self.runs.setdefault(id_, Run(id_, directory, task_id, start["payload"]["objective"],
+                            known[directory, task_id] = self.runs.setdefault(id_, Run(id_, directory, task_id, start["payload"]["objective"],
                                 result["status"], start["timestamp"], kind=kind))
-                        known.add((directory, task_id))
+                    self._history_cursors[directory] = identity, last
             except (ValueError, OSError, sqlite3.Error, KeyError, TypeError):
                 continue
         with self.lock:
