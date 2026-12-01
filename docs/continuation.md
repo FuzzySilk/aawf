@@ -152,3 +152,9 @@ worker-trial runner also preserves or explicitly overrides the saved socket
 timeout. Neither restarts completed workers, refunds uncertain usage or weakens
 the original acceptance contract. Completed examples are historical results and
 cannot be resumed again. These scripts are available from the source checkout.
+
+## An interrupted edit with a pending peer call
+
+When the dashboard can verify the saved file against the write intent and identify exactly one pending peer model request, open the interrupted run and choose **Settle pending call**. Use the provider's reported total tokens and cost with a short receipt reference, or explicitly charge the full reservation as uncertain. Use a reference you can safely keep in the run trace.
+
+Settlement records the charge and the continuation checkpoint together. Submitting the same settlement again returns its existing outcome. Conflicting amounts or changed file contents require inspection. Once the run is eligible, choose **Continue** to resume the same team. If the editor repeats the identical recovered action, the host checks the file digest and acknowledges the existing change. Read-only turns and saved checkpoints preserve that protection until a fresh mutation to that path succeeds. An overrun remains recorded and blocks automatic continuation.
