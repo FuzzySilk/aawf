@@ -571,6 +571,13 @@ of truth. Confidence is explicitly a model/agent report, not calibrated probabil
 
 ## Evaluation without misleading conclusions
 
+To choose a workload, run `python -m examples.task_families`. The catalog covers
+constraint reasoning, debugging, research, component programming and writing.
+Each entry explains how the agents divide the work, what the host can check and
+where human judgment is still needed. Use `--check memo` for the writing
+controls or `--check all` for all five. These checks use no model credit. The
+debugging and component-programming checks require the prepared Docker sandbox.
+
 ```powershell
 python -m aawf demo --mode single
 python -m aawf demo --mode fixed

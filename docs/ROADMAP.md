@@ -916,10 +916,15 @@ belongs in this track and is not blocked by the comparison prerequisite.
   communication conditions. Hold model, tools, inputs and external acceptance
   comparable; account for synthesis and review costs across all conditions.
   Declare equal-total-resource and equal-per-agent-resource experiments separately.
-- [ ] **S5 — Representative task families:** curate reasoning problems, debugging
+- [x] **S5 — Representative task families:** curate reasoning problems, debugging
   with hidden causes, evidence-based research synthesis and component programming.
   Keep decomposition results distinct from same-problem exploration. Begin with
   tasks whose scoring is trustworthy; research-quality limitations stay visible.
+  Run `python -m examples.task_families` to see the five workloads, their team
+  structures, acceptance evidence and known scoring limits. Use `--check all`
+  to repeat their free controls. The research entry includes a recorded false
+  approval and uses synthetic reviewer controls for repeatable local testing.
+  The catalog supplies workloads for the controlled comparison under S4.
   - [x] Add a two-worker Python storage repair case with direct peer communication.
     In the free Docker controls, the seed passes an ordinary save and fails the
     byte-preservation regression. The reference repair passes both the regression
