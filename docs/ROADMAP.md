@@ -463,8 +463,9 @@ the broader modularization commitment remains in section 6.
   are no longer offered generic verification submission. Host authority remains
   unchanged. Full offline suite: 344 tests, 14 opt-in skips.
   [Behavior and limits](research-evidence.md#avoiding-invalid-tool-calls).
-- [ ] Measure whether the saved-ID and role-advertisement changes reduce live
+- [x] Measure whether the saved-ID and role-advertisement changes reduce live
   invocation errors; offline checks do not establish a live reliability improvement.
+  - 2026-12-01: One live matched probe per condition tested reading an existing source and routing a lead draft for review. Both the current advertisement and an isolated ablation chose both correct next actions. This sample detected no reduction in errors. An initial ablation shared a schema object with the parser and failed; its result is excluded and its reservation retained. Run examples.research_decisions tool-selection.
 - [ ] Calibrate confidence against observed correctness and human assessment.
 
 ## 2A. Useful small swarms and controlled experiments — early parallel track
