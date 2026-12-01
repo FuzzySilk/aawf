@@ -118,7 +118,8 @@ class WorkerInterruptionTests(unittest.TestCase):
             class Continued:
                 def __init__(self):
                     self.inspected = False
-                    self.edit_seen = asyncio.Event()
+                    self.edit_sent = False
+                    self.edit_acknowledged = asyncio.Event()
                     self.peer_seen = asyncio.Event()
                 def estimate(self,*args): return Usage(10,12,.023)
                 async def next(self,c,limit):
@@ -126,13 +127,15 @@ class WorkerInterruptionTests(unittest.TestCase):
                     if who=='Worker 1' and not self.inspected:
                         self.inspected = True
                         return Decision('query_agents',{},Usage(1,1,.001))
-                    if who=='Worker 1' and not self.edit_seen.is_set():
-                        self.edit_seen.set()
+                    if who=='Worker 1' and not self.edit_sent:
+                        self.edit_sent = True
                         return Decision('call_tool',{'name':'edit_file','arguments':{'path':'notes.py','old_text':'value = 1',
                             'new_text':'value = 1 + 1'}},Usage(1,1,.001))
+                    if who=='Worker 1' and (c.get('last_result') or {}).get('already_applied'):
+                        self.edit_acknowledged.set()
                     if who=='Worker 2': self.peer_seen.set()
                     if who=='Lead':
-                        await asyncio.wait_for(self.edit_seen.wait(),4)
+                        await asyncio.wait_for(self.edit_acknowledged.wait(),8)
                         await asyncio.wait_for(self.peer_seen.wait(),4)
                     return Decision('report_blocker',{'reason':'Reached the fixture stopping point'},Usage(1,1,.001))
             with closing(Dashboard(folder,settings_loader=lambda:{},live_factory=lambda **_:Continued(),
@@ -152,7 +155,7 @@ class WorkerInterruptionTests(unittest.TestCase):
                 self.assertEqual(source.read_bytes(),b'value = 1 + 1\n')
                 self.assertEqual(source.stat().st_mtime_ns,timestamp)
                 kinds = [e['event_type'] for e in after['events']]
-                self.assertEqual(kinds.count('RECOVERED_ACTION_ACKNOWLEDGED'),1)
+                self.assertEqual(kinds.count('RECOVERED_ACTION_ACKNOWLEDGED'),1, kinds)
                 self.assertEqual(kinds.count('TASK_RESUMED'),1)
                 self.assertEqual(sum(e['payload'].get('settled_request_id')==event_id for e in after['events']),1)
                 self.assertFalse(dashboard.settle_request(directory.name,event_id,usage))
