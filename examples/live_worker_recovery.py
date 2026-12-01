@@ -130,8 +130,9 @@ async def run(args, provider=None):
     controls = preflight(profile)
     if not args.live:
         print(json.dumps(controls),flush=True); return controls
-    if args.max_cost is None or not 0 < args.max_cost <= 1:
-        raise ValueError('Authorize a positive total cost cap up to $1')
+    ceiling = 2 if profile == 'failed-approach' else 1
+    if args.max_cost is None or not 0 < args.max_cost <= ceiling:
+        raise ValueError(f'Authorize a positive total cost cap up to ${ceiling}')
     router = BoundedProvider(None, args.max_live_calls)
     directory = args.output.absolute()
     if directory.exists(): raise ValueError('Use a fresh output directory; no automatic overwrite or rerun')
@@ -146,7 +147,10 @@ async def run(args, provider=None):
     if profile=='failed-approach':
         from examples import failed_approach
         contract=failed_approach.contract(contract); task=failed_approach.task(task,contract)
-        task=replace(task, context={**task.context, 'recovery_finalization': {'version': 1}})
+        task=replace(task, context={**task.context, 'recovery_finalization': {'version': 1}},
+            objective=task.objective + '\nLead: When changing course because a worker disproved a restriction, '
+            'name that worker as the source of the follow-up. Cite any supporting partial findings too. '
+            'Choose the source from the actual findings. A complete solution may still be reused.')
     directory.mkdir(parents=True, exist_ok=False)
     trial.schedule.write(directory/'experiment.json', {'version':1,'kind':'live_worker_recovery','profile':profile,'task':asdict(task),
         'contract':contract.descriptor(),'provider_kind':'live_openai' if settings else 'scripted_test',

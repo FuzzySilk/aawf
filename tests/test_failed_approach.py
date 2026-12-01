@@ -155,6 +155,9 @@ class FailedApproachControls(unittest.IsolatedAsyncioTestCase):
             result = await runner.run(SimpleNamespace(live=False, profile='failed-approach'))
             self.assertTrue(result['restricted_hypothesis_refutable'] and result['overall_task_feasible'])
             self.assertFalse(result['forced_worker_outcomes'])
+            for profile, excessive in [('failed-approach', 2.01), ('baseline', 1.01)]:
+                with self.subTest(profile=profile), self.assertRaisesRegex(ValueError, 'cost cap'):
+                    await runner.run(SimpleNamespace(live=True, profile=profile, max_cost=excessive))
             with tempfile.TemporaryDirectory() as folder:
                 with self.assertRaisesRegex(ValueError, 'fresh'):
                     await runner.run(SimpleNamespace(live=True, profile='failed-approach', max_cost=1,

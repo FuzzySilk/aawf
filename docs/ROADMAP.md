@@ -669,9 +669,13 @@ the broader modularization commitment remains in section 6.
   its reservation offline. Paused reports identify the artifacts with passing
   verdicts. One lead call completed the reviewed final within the existing cap.
   Both worker contributions and the closed follow-up survived final acceptance.
-- [ ] **Recovery anchored directly to a negative worker result.** The completed
-  example combined negative and partial findings. Its formal follow-up selected
-  the partial worker, leaving the original negative-source research question open.
+- [x] **Recovery anchored directly to a negative worker result.** On December 1,
+  a live worker proved that four dependencies pushed the earliest smoke test to
+  minute 12. The lead explicitly selected that worker's negative report, used the
+  other worker's bound, checked a revised schedule and closed its follow-up.
+  A separate verifier recalculated the final schedule and the host accepted it.
+  The task gave conditional guidance on selecting the source. This establishes
+  one observed recovery under guidance. The earlier partial-source run stands.
 - [x] **November 16, 2026 — Immediate correction guidance and focused live repair:**
   versioned guidance names the exact failed source and follows plan/publication/
   check states without forcing every worker to solve the objective. A separately
