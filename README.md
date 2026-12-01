@@ -328,7 +328,7 @@ python -m aawf run "Create a command-line unit converter with tests and a README
 The image is inspected locally and pinned by its immutable ID for each task.
 Execution has no network, package installation, host mounts, or API credentials.
 Execution supports **Python standard-library programs** and explicitly prepared
-[dependency profiles](docs/python-dependencies.md), currently also PyYAML. Agents
+[dependency profiles](docs/python-dependencies.md), including PyYAML and release-version comparison with packaging. Agents
 cannot install arbitrary packages. They can write desktop GUI source, but the
 sandbox cannot display windows; GUI behavior needs manual checking. Other language
 runtimes are not built in. Runtime-created files are discarded between
@@ -580,6 +580,8 @@ Use `python -m aawf project-fetch OWNER/REPO --commit FULL_SHA --file src/app.py
 To bring a change back, download the run's changes ZIP. Run `python -m aawf project-apply changes.zip MY_CHECKOUT --file src/app.py` to inspect the diff, change type and before/after hashes. Repeat it with `--confirm DIGEST_FROM_PREVIEW` to apply that file. Use a checkout you control and keep other writers stopped during application. Each file is a separate decision, including deletions.
 
 ## Evaluation without misleading conclusions
+
+The [delegation evidence catalog](docs/delegation-evidence.md) follows three worker contributions through to a repair, a delivered export, and a confirmed schedule.
 
 To choose a workload, run `python -m examples.task_families`. The catalog covers
 constraint reasoning, debugging, research, component programming and writing.

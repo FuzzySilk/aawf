@@ -1259,7 +1259,7 @@ programming/research harness or direct peer collaboration.
   failures, uncertainty, cost, time and useful worker output. Avoid large paid batches by default.
 - [ ] Measure communication, context forking, duplicated work, review effectiveness
   and scaling rather than inferring benefits from successful demonstrations.
-- [ ] Collect trustworthy examples of when delegation helps.
+- [x] Collect trustworthy examples of when delegation helps. The [evidence catalog](delegation-evidence.md) distinguishes a matched change in implementation, a delivered customer requirement, and confirmation of an already-correct schedule. The matched-resource comparison remains open.
 - [ ] Train/evaluate an optional learned scheduler against the current heuristic on
   held-out tasks. It remains advisory to deterministic host permissions and limits.
 - [ ] Investigate semantic duplicate-work detection and distributed execution.
