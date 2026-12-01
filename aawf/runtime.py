@@ -899,7 +899,7 @@ class Controller:
         if self.file_ownership:
             self.file_ownership.before_write(agent, name, arguments)
         guard = self.recovered_edit_guard
-        if guard and guard['actor'] == agent.id and guard['turn'] == agent.turns_used and guard['tool'] == name:
+        if guard and guard['actor'] == agent.id and guard['tool'] == name:
             from .file_recovery import digest, observed
             if digest(canonical(arguments).encode()) == guard['args_hash']:
                 if observed(self.recovery_workspace, guard['path']) != guard['sha256']:
@@ -928,6 +928,8 @@ class Controller:
             raise
         finally:
             self._settle(reservation, 0, tool.cost)
+        if guard and name in ('edit_file','write_file') and arguments.get('path') == guard['path']:
+            self.recovered_edit_guard = None
         completion = {"tool": name, "result": result}
         if 'write_intent' in payload:
             completion['write_call_id'] = call['event_id']

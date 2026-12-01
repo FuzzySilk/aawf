@@ -84,7 +84,7 @@ def settle(store, directory, task_id, request_id, usage):
             if agent['id']==receipt['agent_id']:
                 agent['last_result'] = {'reconciled_write':receipt}
                 if receipt['outcome']=='expected_bytes_present':
-                    state['recovered_edit_guard'] = {'actor':agent['id'],'turn':agent['turns_used']+1,
+                    state['recovered_edit_guard'] = {'actor':agent['id'],
                         'tool':receipt['tool'],'args_hash':digest(canonical(call['payload']['arguments']).encode()),
                         'path':receipt['path'],'sha256':receipt['observed_sha256']}
         store._event(task_id,'MODEL_FAILED',{'error_type':'InterruptedProviderCall','message':'Response lost during process interruption',

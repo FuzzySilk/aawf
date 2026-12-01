@@ -26,7 +26,8 @@ def checkpoint_state(controller, elapsed, status):
              'mailboxes': controller.mailboxes, 'pending_messages': controller._pending_messages,
              'accounts': {k: asdict(v) for k, v in controller.ledger.accounts.items()},
              'tool_calls': controller.ledger.tool_calls, 'uncertain_calls': controller.ledger.uncertain_calls,
-             'overrun': controller.ledger.overrun, 'elapsed': elapsed, 'status': status}
+             'overrun': controller.ledger.overrun, 'elapsed': elapsed, 'status': status,
+             'recovered_edit_guard': controller.recovered_edit_guard}
 
 
 def save_checkpoint(controller, result):

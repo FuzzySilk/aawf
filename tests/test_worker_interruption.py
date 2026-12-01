@@ -117,11 +117,15 @@ class WorkerInterruptionTests(unittest.TestCase):
                     dashboard.settle_request(directory.name,event_id,{'mode':'reservation'})
             class Continued:
                 def __init__(self):
+                    self.inspected = False
                     self.edit_seen = asyncio.Event()
                     self.peer_seen = asyncio.Event()
                 def estimate(self,*args): return Usage(10,12,.023)
                 async def next(self,c,limit):
                     who = c['agent']['display_name']
+                    if who=='Worker 1' and not self.inspected:
+                        self.inspected = True
+                        return Decision('query_agents',{},Usage(1,1,.001))
                     if who=='Worker 1' and not self.edit_seen.is_set():
                         self.edit_seen.set()
                         return Decision('call_tool',{'name':'edit_file','arguments':{'path':'notes.py','old_text':'value = 1',
