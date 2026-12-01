@@ -1091,8 +1091,11 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   and automatic patch application are not implemented.
 - [ ] Validate richer research, coherent writing and knowledge-work workflows with
   appropriate deliverables and acceptance checks.
-- [ ] Improve input management and support additional attachment types. Current
-  selected source imports do not imply generic/binary attachment support.
+- [x] Improve input management and support additional attachment types. The
+  GUI and local API accept shared Markdown, plain text, reStructuredText and
+  TSV references independently of programming mode. Inputs are bounded,
+  checked for credential patterns, saved in the task and fingerprinted in
+  its manifest. Binary attachments remain outside this text-only feature.
 - [ ] Add host-owned approval requests for restricted tools, bound to the exact
   action/data being approved, with a usable approval interface.
 

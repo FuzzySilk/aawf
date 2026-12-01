@@ -41,7 +41,7 @@ class CallerDashboard(Dashboard):
 
     def start(self, data):
         allowed = {'request_id', 'objective', 'acceptance', 'budget', 'fixed_subtasks',
-                   'required_files', 'project_files', 'python_sandbox', 'acceptance_profile'}
+                   'reference_documents', 'required_files', 'project_files', 'python_sandbox', 'acceptance_profile'}
         if not isinstance(data, dict) or set(data) - allowed:
             raise RunSettingsError('Caller request includes settings outside its grant')
         if (data.get('python_sandbox') or data.get('project_files')) and not self.grant.allow_python:

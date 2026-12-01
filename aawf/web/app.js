@@ -703,6 +703,15 @@ async function startRun(kind) {
   error(''); submitting = true; controls();
   try {
     const data = kind === 'demo' ? {kind: 'demo'} : settings();
+    const references = Array.from($('reference-documents').files);
+    if (kind !== 'demo' && references.length) {
+      if (references.length > 4 || references.reduce((n, file) => n + file.size, 0) > 16384)
+        throw Error('Choose up to four reference documents totaling 16 KiB.');
+      if (new Set(references.map(f => f.name.toLowerCase())).size !== references.length)
+        throw Error('Reference document names must be distinct.');
+      data.reference_documents = Object.fromEntries(await Promise.all(references.map(async file =>
+        [file.name, new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer())])));
+    }
     // Keep the same identifier if a response is lost and the user retries unchanged settings.
     const signature = JSON.stringify(data);
     if (!pendingStart || pendingStart.signature !== signature) pendingStart = {signature, id: crypto.randomUUID()};
@@ -727,6 +736,15 @@ function setTab(next) {
   if (current) render(); else $('content-panel').replaceChildren(...[...welcome.childNodes].map(n => n.cloneNode(true)));
 }
 $('goal-form').onsubmit = e => { e.preventDefault(); startRun('live'); };
+$('reference-documents').onchange = () => {
+  const files = Array.from($('reference-documents').files);
+  $('reference-list').textContent = files.map(f => f.name).join(', ');
+  $('clear-references').hidden = !files.length;
+};
+$('clear-references').onclick = () => {
+  $('reference-documents').value = '';
+  $('reference-documents').onchange();
+};
 $('goal-form').addEventListener('change', () => { syncTeam(); capabilityNote(); savePreferences(); controls(); });
 $('goal-form').addEventListener('input', savePreferences);
 for (const id of ['completion-reserve', 'max-cost']) $(id).addEventListener('input', syncTeam);

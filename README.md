@@ -123,6 +123,11 @@ Use **Saved runs** to search the full goal text, including older CLI runs in
 the configured runs directory. **Next** and **Previous** move through 25
 matches at a time. Select a match to open its timeline and report.
 
+Use **Shared reference documents** to supply up to four UTF-8 Markdown, text,
+reStructuredText or TSV files (16 KiB combined). The lead, workers and
+independent reviewers see the same source material. The files are saved with
+the task and sent to its configured model. Python build mode is optional.
+
 Trusted local programs can submit a task and read its settled result using
 the [versioned task/result contract](docs/architecture.md#local-task-and-result-contract-v1).
 

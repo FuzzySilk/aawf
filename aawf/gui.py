@@ -38,6 +38,7 @@ from .store import Store
 from .dashboard_trace import DashboardTrace
 from .integration_contract import settled_result, task_request
 from .request_journal import RequestConflict, RequestJournal
+from .project_inputs import reference_documents
 from .agent_timing import AgentTiming
 from .tools import FileWorkspace, PolicyDenied, Registry
 from .project_inputs import (validate_files, preview as preview_project, seed_project,
@@ -69,7 +70,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
+    if not isinstance(data, dict) or set(data) - {"reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -78,6 +79,8 @@ def validate_request(data):
     if kind not in ("live", "demo"):
         raise ValueError("Choose a live run or the scripted demo")
     if kind == "demo":
+        if 'reference_documents' in data:
+            raise RunSettingsError('Shared reference documents require a live task')
         if data.get("role_models"):
             raise RunSettingsError("Role models require a live run")
         if data.get('worker_briefs'):
@@ -146,6 +149,8 @@ def validate_request(data):
     if required_files and not python_sandbox:
         raise ValueError("Required output files require Python build mode")
     context = {"python_sandbox": python_sandbox, "required_files": required_files, 'python_profile': profile}
+    if 'reference_documents' in data:
+        context['reference_documents'] = reference_documents(data['reference_documents'])
     if 'reviewed_program_summary' in data:
         context['reviewed_program_summary'] = data['reviewed_program_summary']
     routes = model_routes(data.get('role_models', {}))

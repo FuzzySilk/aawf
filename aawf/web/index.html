@@ -20,6 +20,10 @@
       <form id="goal-form">
         <label for="goal">Goal</label>
         <textarea id="goal" rows="5" maxlength="16000" placeholder="Investigate an intermittent CI build failure. Compare possible causes and propose safe diagnostic tests." required></textarea>
+        <label for="reference-documents">Shared reference documents <span class="optional">Optional</span></label>
+        <input type="file" id="reference-documents" multiple accept=".md,.txt,.rst,.tsv">
+        <p class="field-note">All agents and reviewers can read these files. Choose up to four UTF-8 files, 16 KiB total.</p>
+        <span class="quiet" id="reference-list"></span><button type="button" class="text-button" id="clear-references" hidden>Clear documents</button>
         <label for="acceptance">What does success look like? <span class="optional">Optional</span></label>
         <textarea id="acceptance" rows="3" placeholder="One criterion per line, for example:
 Include three distinct hypotheses

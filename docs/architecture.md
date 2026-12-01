@@ -53,6 +53,7 @@ through the same validator as a GUI submission.
 | --- | --- |
 | `request_id`, `objective` | Caller-generated identifier of 8–64 letters, digits, underscores or hyphens, and the goal text. Repeat the same payload and ID to retrieve the original run, including after a server restart. |
 | `project_files`, `web_research` | Selected relative filenames mapped to text for a Python build, or controlled research settings including approved sources. Host paths and credentials belong to the host. |
+| `reference_documents` | Object mapping up to four filenames to UTF-8 text, up to 16 KiB combined. Shared with every agent as source material. Supported suffixes are .md, .txt, .rst and .tsv. |
 | `python_sandbox`, `python_profile`, `artifact_only` | Requested execution capabilities. The host checks supported configurations and tool permissions. |
 | `budget` | Cumulative limits such as `max_agents`, `max_tokens`, `max_external_cost`, `max_wall_time` and `max_steps_per_agent`. Omitted values use the dashboard defaults. |
 | `mode`, `fixed_subtasks`, `organization` | Select single, fixed or adaptive execution and optional versioned organization settings. Fixed-team settings must fit the agent allowance. |

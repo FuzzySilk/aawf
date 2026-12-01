@@ -22,7 +22,7 @@ class ProjectInputError(ValueError):
     """Safe host-authored messages; never echo file contents or credentials."""
 
 
-def validate_paths(paths):
+def validate_paths(paths, extensions=EXTENSIONS):
     try:
         validate_required_files(paths)
     except ValueError:
@@ -36,14 +36,16 @@ def validate_paths(paths):
         stem = Path(parts[-1]).stem
         if (any(p.startswith('.') or p in EXCLUDED for p in parts)
                 or stem in {'credentials', 'secrets', 'secret', 'token', 'tokens', 'password', 'passwords'}
-                or Path(name).suffix.lower() not in EXTENSIONS):
+                or Path(name).suffix.lower() not in extensions):
+            if extensions != EXTENSIONS:
+                raise ProjectInputError('Choose a supported reference document outside private or generated folders.')
             raise ProjectInputError('Only Python, Markdown, text, TOML, JSON and CSV source files outside private/generated folders may be imported.')
 
 
-def validate_files(files):
+def validate_files(files, *, extensions=EXTENSIONS):
     if not isinstance(files, dict) or not 1 <= len(files) <= MAX_FILES:
         raise ProjectInputError('Select between 1 and 200 source files.')
-    validate_paths(list(files))
+    validate_paths(list(files), extensions)
     total = 0
     for body in files.values():
         if not isinstance(body, str):
@@ -61,6 +63,16 @@ def validate_files(files):
                 or re.search(r'''(?im)["']?(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)["']?\s*[:=]\s*["'][^"'\r\n]{8,}["']''', body)):
             raise ProjectInputError('Selected source appears to contain credentials. Remove credentials or deselect that file before importing.')
     return dict(sorted(files.items()))
+
+
+def reference_documents(files):
+    if not isinstance(files, dict) or not 1 <= len(files) <= 4 or any(
+            not isinstance(name, str) or '/' in name for name in files):
+        raise ProjectInputError('Choose one to four named reference documents')
+    checked = validate_files(files, extensions={'.md', '.txt', '.rst', '.tsv'})
+    if sum(len(body.encode('utf-8')) for body in checked.values()) > 16_384:
+        raise ProjectInputError('Shared reference documents exceed 16 KiB of UTF-8 text')
+    return checked
 
 
 def fingerprint(files):
