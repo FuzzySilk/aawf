@@ -361,13 +361,23 @@ class Dashboard:
                 if head != checkpoint_anchor:
                     raise RequestConflict('The checkpoint changed while preparing this continuation')
             if not existing:
-                if fingerprint and checkpoint_anchor is None and getattr(self, 'grant', None) and len(self.journal.runs()) >= self.grant.max_runs:
+                if checkpoint_anchor is None and getattr(self, 'grant', None) and len(self.journal.runs()) >= self.grant.max_runs:
                     raise RunSettingsError('Caller lifetime run allowance exhausted')
                 self.journal.record(key, fingerprint, run)
             run.state, run.error, run.controller, run.cancel_requested = 'starting', None, None, False
             self.runs[run.id] = run
-            run.future = asyncio.run_coroutine_threadsafe(self._execute(run, task, settings, **kwargs), self.loop)
-            run.future.add_done_callback(lambda _: lease.close())
+            async def execute_with_lease():
+                try:
+                    await self._execute(run, task, settings, **kwargs)
+                finally:
+                    lease.close()
+            work = execute_with_lease()
+            try:
+                run.future = asyncio.run_coroutine_threadsafe(work, self.loop)
+            except BaseException:
+                work.close()
+                run.state, run.future = 'interrupted', None
+                raise
             return run.id
         except BaseException:
             lease.close()
@@ -551,6 +561,10 @@ class Dashboard:
                 fingerprint = self.journal.fingerprint('cancel' if cancel else 'pause', id_, {})
                 if self.journal.lookup(request_id, fingerprint):
                     return False
+                if run.future is None and run.state == 'interrupted':
+                    # Another process might own this handle. Acknowledge a
+                    # control only if it can be delivered or execution has stopped.
+                    self.journal.lease().close()
                 self.journal.record(request_id, fingerprint, run)
             if run.state not in ACTIVE:
                 return False
@@ -999,7 +1013,7 @@ def make_server(dashboard, port=8765, *, caller_token=None):
                 # Validation errors are host-authored, but JSON decoding errors
                 # can echo input. Keep the HTTP error text fixed.
                 self.send(400, {"error": "Invalid run settings. Check the goal, limits and .env configuration."})
-            except OSError:
+            except (OSError, sqlite3.Error):
                 self.send(500, {"error": "Unable to start or stop the run"})
 
     class LocalHTTPServer(ThreadingHTTPServer):

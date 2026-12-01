@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,6 +9,34 @@ from aawf.request_journal import RequestConflict
 
 
 class RestartTests(unittest.TestCase):
+    def test_crash_after_model_reservation_never_replays_the_call(self):
+        script = """
+import os, sys, time
+from aawf import Usage
+from aawf.gui import Dashboard
+class Fixture:
+    def estimate(self, context, limit): return Usage(5,5,.01)
+    async def next(self, context, limit): os._exit(74)
+d = Dashboard(sys.argv[1], settings_loader=lambda:{}, live_factory=lambda **_: Fixture())
+d.start({'objective':'A potentially in-flight operation','request_id':'pending-provider'})
+time.sleep(10)
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            child = subprocess.run([sys.executable, '-c', script, directory], timeout=20)
+            self.assertEqual(child.returncode, 74)
+            dashboard = Dashboard(directory, settings_loader=lambda: self.fail('Retry reached the provider'))
+            try:
+                run = dashboard.start({'request_id':'pending-provider','objective':'A potentially in-flight operation'})
+                snapshot = dashboard.snapshot(run)
+                self.assertEqual(snapshot['state'], 'interrupted')
+                self.assertFalse(snapshot['can_resume'])
+                self.assertEqual(snapshot['metrics']['requests_in_flight'], 1)
+                self.assertEqual(snapshot['metrics']['reserved_cost'], .01)
+                self.assertTrue(snapshot['integrity'])
+                self.assertEqual(sum(e['event_type']=='MODEL_REQUESTED' for e in snapshot['events']), 1)
+            finally:
+                dashboard.close()
+
     def test_process_death_between_receipt_and_launch(self):
         script = """
 import os, sys, time

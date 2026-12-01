@@ -5,12 +5,13 @@ const activeStates = new Set(['starting', 'running', 'stopping']);
 let selectedRun = null, selectedAgent = null, current = null, tab = 'timeline';
 let timelinePage = null, pageRequest = 0;
 let liveReady = false, submitting = false, polling = false, runs = [], ticks = 0;
-let renderKey = '', historyKey = '', pendingStart = null;
+let renderKey = '', historyKey = '';
+const pendingRequests = new Map();
 let historyCursors = [''], nextHistory = null, activeRunId = null, historyRequest = 0, historyTimer;
 let projectFiles = null, filesLoading = false;
 let projectChanges = null, changesLoading = false;
 let inputFiles = {}, inputReviewed = false, inputLoading = false, inputVersion = 0, inputError = false;
-let pendingResume = null, sandboxReady = false;
+let sandboxReady = false;
 let pythonProfiles = [];
 let briefRows = [];
 const preferenceIds = ['goal', 'acceptance', 'completion-reserve', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
@@ -699,6 +700,25 @@ function settings() {
     budget: {max_external_cost: numeric('max-cost'), max_agents: numeric('max-agents'), max_wall_time: numeric('timeout'),
       max_tokens: numeric('max-tokens'), max_output_tokens: numeric('max-output'), max_steps_per_agent: numeric('max-steps'), max_action_retries: numeric('retries')}};
 }
+async function retryKey(operation, identity) {
+  const bytes = new TextEncoder().encode(JSON.stringify(identity));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const signature = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+  const key = 'aawf.pending.' + operation;
+  let pending = pendingRequests.get(key);
+  try { pending = JSON.parse(localStorage.getItem(key)) || pending; } catch {}
+  if (pending?.signature !== signature || !pending.id) pending = {signature, id: crypto.randomUUID()};
+  pendingRequests.set(key, pending);
+  try { localStorage.setItem(key, JSON.stringify(pending)); } catch {}
+  return pending.id;
+}
+function acknowledgeRequest(operation, id) {
+  const key = 'aawf.pending.' + operation;
+  if (pendingRequests.get(key)?.id === id) pendingRequests.delete(key);
+  try {
+    if (JSON.parse(localStorage.getItem(key))?.id === id) localStorage.removeItem(key);
+  } catch {}
+}
 async function startRun(kind) {
   error(''); submitting = true; controls();
   try {
@@ -713,11 +733,9 @@ async function startRun(kind) {
         [file.name, new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer())])));
     }
     // Keep the same identifier if a response is lost and the user retries unchanged settings.
-    const signature = JSON.stringify(data);
-    if (!pendingStart || pendingStart.signature !== signature) pendingStart = {signature, id: crypto.randomUUID()};
-    data.request_id = pendingStart.id;
+    data.request_id = await retryKey('start', data);
     const response = await api('/api/runs', 'POST', data);
-    pendingStart = null;
+    acknowledgeRequest('start', data.request_id);
     tab = 'timeline'; setTab(tab); await selectRun(response.id);
   } catch (e) { error(e.message); }
   finally { submitting = false; controls(); }
@@ -774,12 +792,12 @@ $('resume-form').onsubmit = async e => {
   e.preventDefault(); if (!current || submitting) return;
   const data = {budget: Object.fromEntries(Object.keys(resumeFields).map(key => [key, Number($('resume-' + key).value)])),
                 python_sandbox: $('resume-python').checked, note: $('resume-note').value};
-  const signature = JSON.stringify([current.id, data]);
-  if (!pendingResume || pendingResume.signature !== signature) pendingResume = {signature, id: crypto.randomUUID()};
-  data.request_id = pendingResume.id; submitting = true; controls(); $('resume-error').hidden = true;
+  const runId = current.id;
+  submitting = true; controls(); $('resume-error').hidden = true;
   try {
-    const response = await api('/api/runs/' + current.id + '/resume', 'POST', data);
-    pendingResume = null; await selectRun(response.id); await history();
+    data.request_id = await retryKey('resume', [runId, data]);
+    const response = await api('/api/runs/' + runId + '/resume', 'POST', data);
+    acknowledgeRequest('resume', data.request_id); await selectRun(response.id); await history();
   } catch (e) { $('resume-error').textContent = e.message; $('resume-error').hidden = false; }
   finally { submitting = false; controls(); }
 };

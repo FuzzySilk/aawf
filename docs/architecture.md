@@ -85,6 +85,9 @@ work. Object key order is immaterial. A changed payload or operation using
 the same key returns 409. Receipts live alongside the run directories in
 `dashboard-requests.sqlite`; back up the entire runs directory. Historical
 submissions made before receipts were introduced have no recoverable request key.
+The GUI retains the key and SHA-256 fingerprint of an unacknowledged start or
+resume in browser storage. Retrying the same form after a reload reuses that
+key. The receipt contains no goal text, attachment contents or API credential.
 
 An exact retry can launch the originally reserved handle if the process died
 before creating its workspace. Once the workspace exists, a retry only returns
