@@ -73,6 +73,9 @@ def settle(store, directory, task_id, request_id, usage):
             ledger.settle(reserved,*charged,uncertain=uncertain)
         except BudgetExceeded:
             pass  # Preserve the actual reported overrun. Normal continuation refuses it.
+        receipt = {**receipt, 'message': ('File inspection is complete. The peer call was settled. '
+                   + ('Reported usage exceeded its reservation; check the run budget.' if ledger.overrun
+                      else 'Continue the same run from this checkpoint.'))}
         state.update(accounts={k:asdict(v) for k,v in ledger.accounts.items()},overrun=ledger.overrun,
                      uncertain_calls=ledger.uncertain_calls,reconciled_write=receipt)
         for agent in state['agents']:

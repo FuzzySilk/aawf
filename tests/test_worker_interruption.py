@@ -134,6 +134,7 @@ class WorkerInterruptionTests(unittest.TestCase):
             with closing(Dashboard(folder,settings_loader=lambda:{},live_factory=lambda **_:Continued(),
                     sandbox_probe=lambda **_:dict(ready=True,image_id='sha256:'+'a'*64))) as dashboard:
                 before = dashboard.snapshot(directory.name)
+                self.assertIn('peer call was settled', before['error'])
                 self.assertTrue(before['can_resume'])
                 self.assertEqual(before['metrics']['requests_in_flight'],0)
                 self.assertEqual(before['metrics']['tokens'], prior_tokens+7)
