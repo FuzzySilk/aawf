@@ -1088,8 +1088,9 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   See [worker briefs](team-presets.md#worker-briefs).
 - [ ] Validate optional Brave Search with a real configured key. URL reading already
   works without it; this is waiting on the owner's key, not an implementation blocker.
-- [ ] Add curated Python package profiles when concrete tasks need them, retaining
+- [x] Add curated Python package profiles when concrete tasks need them, retaining
   pinned environments, offline execution and review/export provenance.
+  The YAML and release-version profiles pin wheel hashes and retain runtime metadata. The versions profile validates epoch, development, release-candidate and post-release ordering in the offline sandbox.
 - [ ] Support additional programming languages and suitable isolated build/test tools.
 - [x] Extend repository investigation and refactoring beyond selected local imports:
   controlled remote Git inputs and reviewable application of changes. Public GitHub inputs and operator-reviewed, single-file application are available.

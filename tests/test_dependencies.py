@@ -206,6 +206,24 @@ class DashboardProfileTests(unittest.TestCase):
             finally:dashboard.close()
 
 
+@unittest.skipUnless(os.environ.get('AAWF_VERSION_TESTS')=='1','opt-in prepared release-version profile')
+class ReleaseVersionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pep440_release_order_under_locked_environment(self):
+        state = sandbox_status('versions')
+        self.assertTrue(state['ready'], state)
+        env = state['execution_environment']
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = FileWorkspace(directory)
+            workspace.write('releases.py', "from packaging.version import Version\ndef ordered(rows): return sorted(rows, key=Version)\n")
+            runner = DockerPython(workspace, state['image_id'], env)
+            result = await runner.run_check("from releases import ordered\n"
+                "rows = ['2.0', '2.0rc1', '1!0.1', '2.0.post1', '2.0.dev1']\n"
+                "assert ordered(rows) == ['2.0.dev1','2.0rc1','2.0','2.0.post1','1!0.1']")
+            self.assertTrue(result['success'], result)
+            self.assertEqual(result['execution_environment'], env)
+            self.assertEqual(env['packages'], ['packaging==25.0'])
+
+
 @unittest.skipUnless(os.environ.get('AAWF_DEPENDENCY_TESTS')=='1','opt-in prepared YAML image check')
 class YAMLIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_yaml_program_publication_independent_review_and_exact_completion(self):

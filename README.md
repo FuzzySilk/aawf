@@ -569,6 +569,10 @@ converted into executable checks. For objective correctness, supply a trusted
 `verified: true` means the specified independent review gate passed, not a guarantee
 of truth. Confidence is explicitly a model/agent report, not calibrated probability.
 
+### Python release-version tasks
+
+For tasks that compare or sort Python package versions, prepare the approved environment once with `python -m aawf sandbox-prepare --profile versions`. Select **Release versions** in the GUI or pass `--python-sandbox --python-profile versions` on a run. Setup installs the pinned packaging 25.0 wheel. Agent and verifier execution use the same offline image.
+
 ### Import selected files from GitHub
 
 Use `python -m aawf project-fetch OWNER/REPO --commit FULL_SHA --file src/app.py --output fetched-project`. Repeat `--file` for each input. Inspect the files and origin manifest, then use `--project-dir fetched-project --project-file src/app.py --python-sandbox` on a run. Fetching is a host operation and uses no model credit.

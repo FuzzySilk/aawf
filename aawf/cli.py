@@ -370,7 +370,7 @@ def main(argv=None):
     check = sub.add_parser("sandbox-check", help="Check the local Docker Python sandbox without running generated code")
     check.add_argument('--profile', choices=PROFILES, default='stdlib')
     prepare = sub.add_parser('sandbox-prepare', help='Prepare a host-approved package image; uses network, no API credits')
-    prepare.add_argument('--profile', choices=['yaml'], required=True)
+    prepare.add_argument('--profile', choices=PROFILES[1:], required=True)
     gui = sub.add_parser("gui", help="Open the local goal-entry and live agent dashboard")
     gui.add_argument("--port", type=int, default=8765)
     gui.add_argument("--runs-dir", type=Path, default=Path("runs"))

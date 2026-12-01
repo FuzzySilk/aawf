@@ -90,7 +90,7 @@ def sandbox_status(profile='stdlib', image_id=None):
         if result.returncode or not re.fullmatch(r"sha256:[0-9a-f]{64}", result.stdout.strip()):
             message = 'The saved immutable Python image is missing. Restore that image or start a new run.' if image_id else (
                 f'Prepare the Python image once: docker pull {IMAGE}' if profile == 'stdlib'
-                else 'Prepare YAML support once: python -m aawf sandbox-prepare --profile yaml')
+                else f'Prepare this profile once: python -m aawf sandbox-prepare --profile {profile}')
             return {'ready': False, 'message': message}
         resolved = result.stdout.strip()
         if image_id is not None and resolved != image_id:
@@ -98,7 +98,7 @@ def sandbox_status(profile='stdlib', image_id=None):
         if profile != 'stdlib':
             labels = _probe('image', 'inspect', resolved, '--format', '{{json .Config.Labels}}')
             if labels.returncode or (json.loads(labels.stdout) or {}).get(LABEL) != spec['lock_sha256']:
-                return {'ready': False, 'message': 'Dependency image lock mismatch. Run python -m aawf sandbox-prepare --profile yaml'}
+                return {'ready': False, 'message': f'Dependency image lock mismatch. Run python -m aawf sandbox-prepare --profile {profile}'}
         return {'ready': True, 'image_id': resolved, 'execution_environment': environment(profile, resolved),
                 'message': 'Python 3.12 sandbox ready / no network / ' + spec['label']}
     except (OSError, ValueError, subprocess.SubprocessError):
