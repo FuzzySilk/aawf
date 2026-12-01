@@ -103,3 +103,57 @@ population milestone was open at this stage. The subsequent
 [V3 communication implementation](communication-policies.md) completes the direct-peer
 integration with scripted validation. Live collaboration quality and restricted
 shared-tool workspace visibility remain unproven or pending.
+
+## Proposed execution contract for flexible tasks
+
+This is the execution design for the [optional flexible harness profile](team-presets.md#proposed-flexible-harness-profile).
+The following rules apply when implementing its first version.
+
+**Authority.** At admission the host resolves the operator's requested tools against
+its own registered capabilities, workspace scope, permission decisions and run budget.
+Reject unsupported requests with the affected capability named. Save the resolved
+grant. A child can receive a subset of its parent's grant. The verifier receives
+independent inspection tools and its own evidence channel. A peer message, file,
+web page or model response cannot confer a grant. Only host-approved inputs enter
+the run workspace. API credentials stay with the provider. Keep the current
+offline container boundary for executing generated programs.
+
+**Budgets and stopping.** Require finite token, cost, wall-time, turn, tool and
+lifetime-agent limits. Charge descendants cumulatively and reserve each external
+call before dispatch. Apply any configured completion reserve to worker branches.
+Check concurrency independently of lifetime capacity. Peer messages deliver
+information to existing work; they cannot automatically create a new agent or
+revive a completed worker. End a successful run when the lead submits an eligible
+deliverable and required host checks and review have settled. A negative worker
+result releases execution capacity and remains available to the lead. The lead
+may change approach, recruit within remaining slots, or finish with a blocker.
+
+| Boundary | Saved state and disposition |
+| --- | --- |
+| Budget admission fails | Save a resumable pause at a settled boundary, the limiting resource, remaining allowance and next reservation. Preserve previous charges and worker evidence. |
+| User stops or cancels | Stop dispatching, settle or conservatively account for in-flight work, retain the last settled outputs and record the stop reason. |
+| Tool permission or source evidence is missing | Record the unmet requirement. Permit another authorized approach within budget. If none succeeds, return the blocker and partial work. |
+| Review rejects the deliverable | Retain the rejection against its artifact and source digest. Require repair and independent review before accepting that work, including a renamed copy. |
+| Action outcome is unknown after interruption | Retain the original request identity, record uncertainty and reconcile before permitting a side-effecting retry. An unresolved outcome blocks replay. |
+
+**Continuation.** The host may increase cumulative limits on explicit operator
+authorization. Continue from the saved artifact versions, action receipts and
+ledger. Prior review attaches to the exact reviewed version. Holding a fresh
+budget or receiving another message does not reopen a concluded investigation
+or approve a changed deliverable.
+
+**Evidence and reporting.** Export the final deliverable and separately list useful
+partial artifacts. For each contribution, retain author, version, evidence links
+and the lead's stated use or rejection. Label that explanation as the lead's
+account. Record observed exchanges independently. Show run status, selected
+review policy, review requested/performed/outcome, host checks executed with
+their target versions, unresolved issues, usage and uncertain charges in both
+machine-readable and human-readable results. An unreviewed completion has
+`verified=false`. A passed host check records the behavior it tested. Self-reported
+confidence cannot turn it into an independent verdict.
+
+Implementation gates include an optional-review draft with no verdict, a strict
+run paused before review, a rejected draft resubmitted unchanged, an attempted
+permission escalation through a message, and a negative worker result retained
+through successful synthesis. Compare legacy preset outputs and continuation
+against their saved policy versions before enabling the profile.

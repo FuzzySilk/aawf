@@ -1196,9 +1196,13 @@ preserve the strict profile, and explicitly select review/delegation policies.
   and host-granted tools for open-ended objectives. Allow a more flexible swarm
   without silently changing the original bounded profile's behavior.
   [Profile design and implementation acceptance cases](team-presets.md#proposed-flexible-harness-profile).
-- [ ] Specify its tool authority, stopping conditions, budgets and evidence/reporting
+- [x] Specify its tool authority, stopping conditions, budgets and evidence/reporting
   behavior before implementation. This is a design commitment, not a request to
   remove every boundary or give agents unrestricted host access.
+  [Execution contract and implementation gates](execution-admission.md#proposed-execution-contract-for-flexible-tasks).
+- [ ] Implement the designed opt-in profile through the CLI and dashboard.
+  Verify its policy combinations, evidence reporting, and legacy compatibility
+  against the acceptance cases in the two design documents above.
 
 ## Suggested sequence
 
