@@ -1142,6 +1142,8 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   - [x] Establish an offline polling benchmark with 4,002 synthetic events,
     idle refreshes and refreshes after two new events. Reproduce it with
     `python -m examples.dashboard_polling`.
+  - [x] Accumulate agent timing intervals across reads. An in-flight estimate
+    in one poll cannot change the recorded end time in the next poll.
 - [ ] Improve installation, launcher convenience and testing on more operating systems.
   - [x] Add the installed `aawf-gui` dashboard shortcut and exercise it from
     a fresh Windows environment using a locally built wheel.

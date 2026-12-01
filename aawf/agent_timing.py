@@ -44,86 +44,101 @@ def concurrency(rows, workers):
     return dict(peak=peak, worker_peak=worker_peak, overlap=overlap, worker_overlap=worker_overlap)
 
 
-def agent_timing(events, agents, now=None):
-    """now is supplied only for a live dashboard snapshot. Paused gaps have no width."""
-    names = agent_names(agents)
-    rows, opened, peer_waits = [], {}, {}
-    origin = None
-    offset = elapsed = 0.
-    segment = 0
+class AgentTiming:
+    """Accumulate recorded intervals. Rendering an open interval never closes it."""
+    def __init__(self, names):
+        self.names = names
+        self.rows = []
+        self.opened = {}
+        self.peer_waits = {}
+        self.origin = None
+        self.offset = self.elapsed = 0.
+        self.segment = 0
 
-    def finish(actor, end, outcome):
-        row = opened.pop(actor)
-        row.update(end=end, outcome=outcome)
+    def finish(self, actor, end, outcome):
+        self.opened.pop(actor).update(end=end, outcome=outcome)
 
-    for event in events:
+    def observe(self, event):
         kind = event['event_type']
         if (kind not in STARTS and kind not in ENDS and kind not in STOPS and
                 kind not in ('TASK_STARTED', 'TASK_RESUMED', 'TASK_COMPLETED', 'SOLVER_SLOT_ACQUIRED',
                              'MODEL_BUDGET_BLOCKED', 'CHECKPOINT_SAVED')):
-            continue
+            return
         try:
             timestamp = datetime.fromisoformat(event['timestamp'].replace('Z', '+00:00'))
         except (AttributeError, KeyError, ValueError):
-            continue
+            return
         if timestamp.tzinfo is None:
-            continue
+            return
         if kind in ('TASK_STARTED', 'TASK_RESUMED'):
-            for actor in list(opened):
-                finish(actor, elapsed, 'end unrecorded')
-            origin, offset = timestamp, elapsed
-            peer_waits.clear()
-            segment += 1
-            continue
-        if origin is None:
-            continue
-        elapsed = max(elapsed, offset + (timestamp - origin).total_seconds())
+            for actor in list(self.opened):
+                self.finish(actor, self.elapsed, 'end unrecorded')
+            self.origin, self.offset = timestamp, self.elapsed
+            self.peer_waits.clear()
+            self.segment += 1
+            return
+        if self.origin is None:
+            return
+        self.elapsed = max(self.elapsed, self.offset + (timestamp - self.origin).total_seconds())
         actor = event.get('agent_id')
         p = event.get('payload', {})
         if kind in ('TASK_COMPLETED', 'CHECKPOINT_SAVED'):
-            for other in list(opened):
-                finish(other, elapsed, 'end unrecorded')
-            origin = None
-        elif actor in names:
-            old = opened.get(actor)
+            for other in list(self.opened):
+                self.finish(other, self.elapsed, 'end unrecorded')
+            self.origin = None
+        elif actor in self.names:
+            old = self.opened.get(actor)
             if kind in STARTS:
                 if old:
                     # A peer/budget wake may immediately enter the solver queue.
-                    finish(actor, elapsed, 'next activity observed' if old['kind'] not in WORK else 'end unrecorded')
+                    self.finish(actor, self.elapsed, 'next activity observed' if old['kind'] not in WORK else 'end unrecorded')
                 detail = ''
                 if kind == 'TOOL_CALLED':
                     detail = p.get('tool', '')
                 elif kind == 'WAIT_STARTED':
-                    detail = ', '.join(names.get(target, target) for target in p.get('agent_ids', []))
-                row = dict(agent_id=actor, name=names[actor], kind=STARTS[kind], detail=detail,
-                           segment=segment, start=elapsed)
-                rows.append(row)
-                opened[actor] = row
+                    detail = ', '.join(self.names.get(target, target) for target in p.get('agent_ids', []))
+                row = dict(agent_id=actor, name=self.names[actor], kind=STARTS[kind], detail=detail,
+                           segment=self.segment, start=self.elapsed)
+                self.rows.append(row)
+                self.opened[actor] = row
                 if kind == 'WAIT_STARTED':
-                    peer_waits[actor] = row
+                    self.peer_waits[actor] = row
             elif old:
                 if ENDS.get(kind) == old['kind']:
                     outcome = 'failed' if kind in ('MODEL_FAILED', 'TOOL_FAILED') else 'finished'
-                    finish(actor, elapsed, outcome)
+                    self.finish(actor, self.elapsed, outcome)
                 elif kind == 'SOLVER_SLOT_ACQUIRED' and old['kind'] in ('slot', 'budget', 'peer'):
-                    finish(actor, elapsed, 'solver slot acquired')
+                    self.finish(actor, self.elapsed, 'solver slot acquired')
                 elif kind in STOPS or (kind == 'MODEL_BUDGET_BLOCKED' and old['kind'] == 'budget'):
-                    finish(actor, elapsed, 'end unrecorded')
+                    self.finish(actor, self.elapsed, 'end unrecorded')
             # WAIT_RESUMED follows reacquiring a solver slot. Its reason belongs
             # to the peer interval, even if a separate slot wait intervened.
-            if kind == 'WAIT_RESUMED' and actor in peer_waits:
-                peer_waits.pop(actor)['outcome'] = p.get('wake_reason', 'resumed').replace('_', ' ')
+            if kind == 'WAIT_RESUMED' and actor in self.peer_waits:
+                self.peer_waits.pop(actor)['outcome'] = p.get('wake_reason', 'resumed').replace('_', ' ')
             elif kind in STOPS:
-                peer_waits.pop(actor, None)
-    current = {}
-    if origin is not None and now is not None:
-        elapsed = max(elapsed, offset + (now - origin).total_seconds())
-        current = dict(opened)
-    for actor in list(opened):
-        finish(actor, elapsed, 'in progress' if actor in current else 'end unrecorded')
-    workers = {a['id'] for a in agents if a['role'] == 'worker'}
-    return dict(rows=rows, current=current, seconds=elapsed, segments=segment,
-                roles=dict(Counter(a['role'] for a in agents)), **concurrency(rows, workers))
+                self.peer_waits.pop(actor, None)
+
+    def snapshot(self, agents, now=None):
+        live = self.origin is not None and now is not None
+        elapsed = max(self.elapsed, self.offset + (now - self.origin).total_seconds()) if live else self.elapsed
+        rows, current = [], {}
+        for saved in self.rows:
+            row = saved.copy()
+            if 'end' not in row:
+                row.update(end=elapsed, outcome='in progress' if live else 'end unrecorded')
+                if live:
+                    current[row['agent_id']] = row
+            rows.append(row)
+        workers = {a['id'] for a in agents if a['role'] == 'worker'}
+        return dict(rows=rows, current=current, seconds=elapsed, segments=self.segment,
+                    roles=dict(Counter(a['role'] for a in agents)), **concurrency(rows, workers))
+
+
+def agent_timing(events, agents, now=None):
+    timing = AgentTiming(agent_names(agents))
+    for event in events:
+        timing.observe(event)
+    return timing.snapshot(agents, now)
 
 
 def timing_markdown(timing):

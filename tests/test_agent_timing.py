@@ -1,7 +1,8 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from aawf.agent_timing import agent_timing, timing_chart, timing_markdown
+from aawf.agent_timing import AgentTiming, agent_timing, timing_chart, timing_markdown
+from aawf.identity import agent_names
 
 
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -15,6 +16,16 @@ def event(second, kind, actor=None, **payload):
 
 
 class TimingTests(unittest.TestCase):
+    def test_live_observation_does_not_close_or_extend_recorded_activity(self):
+        timing = AgentTiming(agent_names(AGENTS))
+        timing.observe(event(0, 'TASK_STARTED'))
+        timing.observe(event(1, 'MODEL_REQUESTED', 'a'))
+        visible = timing.snapshot(AGENTS, START + timedelta(seconds=10))
+        timing.observe(event(3, 'MODEL_FAILED', 'a'))
+        ended = timing.snapshot(AGENTS)
+        self.assertEqual(visible['current']['a']['end'], 10)
+        self.assertEqual((ended['rows'][0]['end'], ended['rows'][0]['outcome']), (3, 'failed'))
+
     def test_created_worker_is_scheduled_before_its_runner_starts(self):
         events = [event(0, 'TASK_STARTED'), event(1, 'AGENT_SPAWNED', 'b')]
         self.assertEqual(agent_timing(events, AGENTS, START + timedelta(seconds=2))['current']['b']['kind'], 'scheduled')
