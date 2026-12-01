@@ -140,8 +140,8 @@ reviews, budgets or communication policies as if they used new settings.
 
 Internal refactors must test existing workflows and saved-run continuation.
 Any unavoidable breaking change or removal needs explicit discussion with the owner.
-No feature is removed or declared obsolete by this document. New configuration,
-integration and swarm milestones below are planned, not already implemented.
+No feature is removed or declared obsolete by this document. The checkboxes
+below track which configuration, integration and swarm milestones have shipped.
 
 MOSAIC, MOSAIC DevSecOps and the Glass Bead Cognitive Laboratory remain separate,
 deferred projects. Future use of AAWF is possible through its integration contract;
@@ -1174,7 +1174,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 
 - [x] Separate execution/lifecycle, scheduling/admission, coordination and policies
   from the large runtime controller into cohesive modules.
-  See the [runtime module map](architecture.md#from-goal-to-deliverable).
+  See the [runtime module map](architecture.md#runtime-module-boundaries).
 - [x] Define clearer scheduler and agent interfaces. Decide whether separate role
   classes add value; the original example folder tree is a reference, not a mandate.
   The shared agent loop consumes the typed solver-turn interface. Roles remain
@@ -1194,10 +1194,13 @@ implement it once core task/result semantics settle. The harness remains useful
 on its own through the CLI and GUI. An integration interface does not imply
 remote multi-user hosting or merge a caller's internal responsibilities into AAWF.
 
-- [ ] **I1 — Versioned task/result contract:** specify goal, selected inputs,
+- [x] **I1 — Versioned task/result contract:** specify goal, selected inputs,
   capabilities/permissions, resource limits, organization and acceptance policy;
   return explicit completion/paused/failed status, outputs, artifacts, review and
   acceptance evidence, usage and unresolved issues. Define compatibility rules.
+  The [v1 local contract](architecture.md#local-task-and-result-contract-v1)
+  accepts the dashboard's bounded request settings and returns an audited
+  settled result, including historical acceptance evidence and uncertain usage.
 - [ ] **I2 — External lifecycle controls:** support submission, status/events,
   pause/resume with cumulative limits, cancellation and artifact retrieval.
   Define request identity and retry semantics to avoid duplicate runs/side effects.

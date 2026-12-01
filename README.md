@@ -123,6 +123,9 @@ Use **Saved runs** to search the full goal text, including older CLI runs in
 the configured runs directory. **Next** and **Previous** move through 25
 matches at a time. Select a match to open its timeline and report.
 
+Trusted local programs can submit a task and read its settled result using
+the [versioned task/result contract](docs/architecture.md#local-task-and-result-contract-v1).
+
 From this directory, using the same Python environment as the CLI:
 
 ```powershell

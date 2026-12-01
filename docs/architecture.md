@@ -1,6 +1,6 @@
 # AAWF architecture and execution model
 
-Current capability overview checked November 17, 2026. Dated experiment results
+Runtime and local integration sections updated December 1, 2026. Dated experiment results
 are linked from the [validation index](validation.md).
 
 **AAWF means Adaptive Agentic Work Framework.** It coordinates model-driven agents
@@ -12,7 +12,7 @@ The host owns execution authority. An LLM response proposes one action; it canno
 directly grant permissions, increase budgets, alter the acceptance criteria, or
 mark the task complete without passing host checks.
 
-## From goal to deliverable
+## Runtime module boundaries
 
 The controller in `aawf/runtime.py` owns task state and validates action
 dispatch. `agent_execution.py` runs the shared agent loop and task lifecycle.
@@ -30,6 +30,55 @@ for execution and `suspended(agent)` for peer or budget waits. Both are
 asynchronous context managers. Lifetime role admission and review capacity
 remain separate operations on `ExecutionAdmission`. A provider supplies
 `estimate` and `next`; it receives no scheduler handle.
+
+## Local task and result contract v1
+
+A trusted local caller can use the running dashboard on loopback. Send the
+dashboard session token in `X-AAWF-Token` and send POST bodies as
+`application/json`. The same-origin, size, validation and one-active-run
+checks apply. Keep the token private. This interface assumes the caller has
+the authority of the local dashboard user.
+
+`POST /api/v1/runs` accepts an envelope with the integer `version` and a
+`task` object. This minimal example starts the free scripted demo.
+
+```json
+{"version":1,"task":{"request_id":"local-demo-001","kind":"demo"}}
+```
+
+For live work use `kind: "live"`. The host interprets these task fields
+through the same validator as a GUI submission.
+
+| Field | Meaning |
+| --- | --- |
+| `request_id`, `objective` | Caller-generated identifier of 8–64 letters, digits, underscores or hyphens, and the goal text. Reuse an identifier only for the same submission. The running dashboard deduplicates it in memory. |
+| `project_files`, `web_research` | Selected relative filenames mapped to text for a Python build, or controlled research settings including approved sources. Host paths and credentials belong to the host. |
+| `python_sandbox`, `python_profile`, `artifact_only` | Requested execution capabilities. The host checks supported configurations and tool permissions. |
+| `budget` | Cumulative limits such as `max_agents`, `max_tokens`, `max_external_cost`, `max_wall_time` and `max_steps_per_agent`. Omitted values use the dashboard defaults. |
+| `mode`, `fixed_subtasks`, `organization` | Select single, fixed or adaptive execution and optional versioned organization settings. Fixed-team settings must fit the agent allowance. |
+| `acceptance`, `required_files`, `acceptance_profile` | Written success criteria, required Python project outputs and an optional host-owned acceptance profile. The host binds the selected profile. |
+
+HTTP 202 returns `{"version":1,"run_id":"…"}`. Use that run ID in
+`GET /api/v1/runs/{run_id}/result`. Unknown runs return 404. An active run
+or one without an intact, settled result returns 409. A settled response
+returns HTTP 200 with these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `version`, `run_id`, `task_id`, `status` | Envelope version, dashboard handle, persistent task identity, and one of `completed`, `paused`, `blocked`, `cancelled`, `failed` or `partial`. |
+| `output`, `open_questions` | The saved summary and artifact records, plus unresolved work. A paused or failed result may contain useful partial artifacts. |
+| `verified`, `reviews`, `evidence` | The saved final verification flag, independent review records and evidence IDs. |
+| `host_acceptance`, `result_event_id` | Recorded host checks with event IDs, in trace order, and the audited result event. Match source and contract identifiers when interpreting earlier attempts. An empty list means no such check was recorded. |
+| `usage`, `elapsed_seconds`, `agents_used` | Cumulative accounting including uncertain calls, recorded elapsed run time and lifetime agent count. |
+
+Clients should ignore unfamiliar response fields and reject unsupported
+envelope versions. Removing a field or changing its meaning requires a new
+major contract version. Nested organization settings retain their own version.
+The legacy GUI routes, checkpoint format and `result.json` retain their
+existing shapes. Durable retry identity across server restarts and separate
+caller budgets belong to the later lifecycle and authorization work.
+
+## From goal to deliverable
 
 ```mermaid
 flowchart TB

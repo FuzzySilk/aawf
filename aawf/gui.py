@@ -36,6 +36,7 @@ from .providers import OpenAIProvider, REASONING_EFFORTS
 from .runtime import Controller
 from .store import Store
 from .dashboard_trace import DashboardTrace
+from .integration_contract import settled_result, task_request
 from .agent_timing import AgentTiming
 from .tools import FileWorkspace, PolicyDenied, Registry
 from .project_inputs import (validate_files, preview as preview_project, seed_project,
@@ -779,6 +780,16 @@ def make_server(dashboard, port=8765):
                     self.send(200, dashboard.configuration())
                 elif path == "/api/runs":
                     self.send(200, dashboard.history())
+                elif re.fullmatch(r"/api/v1/runs/[a-z0-9_]+/result", path):
+                    snapshot = dashboard.snapshot(path.split('/')[4], full_events=True)
+                    if snapshot['state'] in ACTIVE:
+                        raise BusyError('Wait for the run to settle before reading its result')
+                    try:
+                        result = settled_result(snapshot)
+                    except ValueError:
+                        self.send(409, {'error': 'A settled, audit-verified result is unavailable'})
+                        return
+                    self.send(200, result)
                 elif path == "/api/history":
                     try:
                         query = parse_qs(urlsplit(self.path).query, strict_parsing=True, keep_blank_values=True, max_num_fields=3)
@@ -857,7 +868,7 @@ def make_server(dashboard, port=8765):
             path = urlsplit(self.path).path
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                limit = MAX_REQUEST_BYTES if path in {'/api/runs', '/api/project-preview'} else 100_000
+                limit = MAX_REQUEST_BYTES if path in {'/api/runs', '/api/v1/runs', '/api/project-preview'} else 100_000
                 if not 0 < length <= limit or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                     raise ValueError("Send a bounded JSON request")
                 data = json.loads(self.rfile.read(length))
@@ -867,6 +878,8 @@ def make_server(dashboard, port=8765):
                     self.send(200, preview_project(data['project_files']))
                 elif path == "/api/runs":
                     self.send(202, {"id": dashboard.start(data)})
+                elif path == "/api/v1/runs":
+                    self.send(202, {"version": 1, "run_id": dashboard.start(task_request(data))})
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/stop", path):
                     self.send(200, {"stopping": dashboard.stop(path.split("/")[3])})
                 elif re.fullmatch(r"/api/runs/[a-z0-9_]+/resume", path):

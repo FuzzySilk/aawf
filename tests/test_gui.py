@@ -580,6 +580,35 @@ class DashboardHTTPTests(unittest.TestCase):
         self.assertEqual(code, 400)
         self.assertIn('Enable', body)
 
+    def test_versioned_task_and_audited_result_contract(self):
+        endpoint = '/api/v1/runs'
+        envelope = {'version': 1, 'task': {'kind': 'demo', 'request_id': 'integration-demo'}}
+        self.assertEqual(self.request('POST', endpoint, envelope)[0], 403)
+        for invalid in ({**envelope, 'version': True}, {**envelope, 'version': 2},
+                        {**envelope, 'permission': 'all'}, {**envelope, 'task': {'api_key': 'invalid'}}):
+            self.assertEqual(self.request('POST', endpoint, invalid, authenticated=True)[0], 400)
+        code, _, body = self.request('POST', endpoint, envelope, authenticated=True)
+        self.assertEqual(code, 202)
+        run_id = json.loads(body)['run_id']
+        source = self.dashboard.runs[run_id]
+        source.future.result(timeout=8)
+        code, _, body = self.request('GET', endpoint + '/' + run_id + '/result', authenticated=True)
+        self.assertEqual(code, 200)
+        result = json.loads(body)
+        original = json.loads((source.directory / 'result.json').read_text())
+        self.assertEqual(result['version'], 1)
+        self.assertEqual(result['status'], 'completed')
+        self.assertEqual(result['usage'], original['cost'])
+        self.assertEqual(result['reviews'], original['verification_summary'])
+        self.assertEqual(result['output'], original['answer_or_artifact'])
+        self.assertEqual(result['host_acceptance'], [])
+        from aawf.integration_contract import settled_result
+        snapshot = self.dashboard.snapshot(run_id, full_events=True)
+        with self.assertRaises(ValueError):
+            settled_result({**snapshot, 'integrity': False})
+        with self.assertRaises(ValueError):
+            settled_result({**snapshot, 'events': snapshot['events'] + [{'event_type': 'TASK_RESUMED'}]})
+
     def test_http_start_snapshot_export_and_safe_validation(self):
         code, _, body = self.request("POST", "/api/runs", {"kind": "demo", "request_id": "http-demo-request"}, authenticated=True)
         self.assertEqual(code, 202)
