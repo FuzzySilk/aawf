@@ -488,6 +488,7 @@ the broader modularization commitment remains in section 6.
 - [ ] **Follow-up — Broader coordination and recovery:** extend work-item
   contracts to tool-based programming/research, evaluate correction strategies,
   implement bounded recovery/reassignment policy and the incident/discovery library.
+  - [x] Add a local incident/discovery library. Operators can search a private scope, inspect evidence, record a review and export one selected note as a reference document. Agents never receive the library automatically.
 - [x] **November 16, 2026 — Bounded lead recovery decisions (V8):**
   explicit opt-in records use of accounted evidence, a bounded lead-owned
   follow-up, or a host-continuation pause. State tokens, duplicate-safe control

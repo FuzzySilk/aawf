@@ -569,6 +569,15 @@ converted into executable checks. For objective correctness, supply a trusted
 `verified: true` means the specified independent review gate passed, not a guarantee
 of truth. Confidence is explicitly a model/agent report, not calibrated probability.
 
+### Reusing incident and discovery notes
+
+For reusable notes, run `python -m aawf lessons --library data/my-project search`.
+Use `add incident` or `add discovery` with a title, observation, evidence and
+advice. Inspect the resulting ID with `show ID`, then record your evidence check
+with `review ID --finding "What I checked"`. Use `export ID --output lesson.md`
+to produce one reference document for a future run. Each library directory
+belongs to its operator. Select the exported file explicitly when sharing it.
+
 ### Python release-version tasks
 
 For tasks that compare or sort Python package versions, prepare the approved environment once with `python -m aawf sandbox-prepare --profile versions`. Select **Release versions** in the GUI or pass `--python-sandbox --python-profile versions` on a run. Setup installs the pinned packaging 25.0 wheel. Agent and verifier execution use the same offline image.
