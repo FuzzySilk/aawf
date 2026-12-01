@@ -130,7 +130,7 @@ def run_manifest(data):
             task = p if kind == 'TASK_STARTED' else p['task']
             sessions.append({'number': len(sessions) + 1, 'start': kind, 'timestamp': event.get('timestamp'),
                              'settings': task_settings(task), 'runtime': None, 'agent_requests': {}, 'agents_created': [],
-                             'outcome': 'unrecorded'})
+                             'outcome': 'unrecorded', 'model_usage_by_role': {}})
         elif sessions:
             session = sessions[-1]
             if p.get('kind') == 'agent' and isinstance(p.get('record'), dict):
@@ -144,6 +144,14 @@ def run_manifest(data):
                 actor = event['agent_id']
                 calls = session['agent_requests']
                 calls[actor] = calls.get(actor, 0) + 1
+            elif kind in ('MODEL_COMPLETED', 'MODEL_FAILED'):
+                role = roster.get(event.get('agent_id'), {}).get('role', 'unknown')
+                usage = session['model_usage_by_role'].setdefault(role, {'calls': 0, 'tokens': 0, 'cost': 0, 'uncertain_calls': 0})
+                usage['calls'] += 1
+                usage['tokens'] += event.get('token_cost', 0)
+                charge = p.get('cost', 0) if kind == 'MODEL_COMPLETED' else event.get('tool_cost', 0)
+                usage['cost'] = round(usage['cost'] + charge, 12)
+                usage['uncertain_calls'] += int(bool(p.get('usage_uncertain')))
             elif kind == 'TASK_COMPLETED':
                 result = p.get('record', {})
                 session['outcome'] = result.get('status', 'unrecorded')
@@ -188,6 +196,9 @@ def manifest_markdown(manifest):
                 else:
                     desc = f"{route['adapter']} · model and reasoning unrecorded"
                 out.append(f"**{scope}** — {desc}")
+            for role, usage in s.get('model_usage_by_role', {}).items():
+                out.append(f"{role.capitalize()} model usage — {usage['calls']} calls, {usage['tokens']:,} tokens, "
+                           f"${usage['cost']:.6f}, {usage['uncertain_calls']} uncertain calls.")
             tools = ', '.join(runtime['tools']) or 'none'
             out.append(f"Registered tools: {tools}.")
             if runtime.get('session_call_cap') is not None:

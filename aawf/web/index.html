@@ -141,6 +141,10 @@ Seek counterexamples and alternatives</textarea>
           </div>
           <label for="effort">Reasoning effort</label><select id="effort"><option value="">Use .env / model default</option><option value="none">None</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option></select>
           <p class="field-note">Available effort levels depend on your configured model.</p>
+          <details><summary>Models by agent role</summary>
+            <p class="field-note">Leave a model blank to use the run default. Enter both prices in USD per million tokens for each override.</p>
+            <div id="role-model-fields"></div>
+          </details>
           <label for="retries">Malformed-response retries</label><input id="retries" type="number" min="0" max="5" step="1" value="2" required>
           <p class="field-note">Retries count toward the same budget and turn limit.</p>
         </details>

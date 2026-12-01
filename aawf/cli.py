@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import importlib
 import json
+import re
 import sys
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -13,6 +14,7 @@ from .evaluation import make_task, run_evaluations
 from .models import Budget, Features, Task
 from .providers import OpenAIProvider, REASONING_EFFORTS
 from .runtime import Controller
+from .role_models import ROLES, RoleProvider, model_routes
 from .smoke import smoke_controller
 from .store import Store
 from .tools import FileWorkspace, Registry, PolicyDenied
@@ -102,6 +104,24 @@ def run_task(args):
                            'max_searches': args.web_searches}) if args.web_url or args.web_host or args.web_search else None
     context = {'python_sandbox': args.python_sandbox, 'required_files': required_files,
                'python_profile': args.python_profile, 'web_research': web}
+    routes = {}
+    for role, model, input_price, output_price in getattr(args, 'role_model', []):
+        if role in routes:
+            raise ValueError('Duplicate role model selection')
+        routes[role] = {'model': model, 'input_price': float(input_price), 'output_price': float(output_price)}
+    for role, effort in getattr(args, 'role_effort', []):
+        if role not in routes or 'reasoning_effort' in routes[role]:
+            raise ValueError('--role-effort requires one matching --role-model')
+        routes[role]['reasoning_effort'] = effort
+    if routes:
+        context['role_models'] = model_routes(routes)
+    adapters = {}
+    for role, adapter in getattr(args, 'role_provider', []):
+        if role not in ROLES or role in adapters or role in routes or not re.fullmatch(r'[\w.]+:[\w]+', adapter):
+            raise ValueError('Choose one trusted module:factory or one model for each known role')
+        adapters[role] = adapter
+    if adapters:
+        context['role_providers'] = adapters
     reserve = getattr(args, 'completion_reserve_percent', 0)
     if not 0 <= reserve < 100:
         raise ValueError('Completion reserve must be from 0 to 99 percent')
@@ -295,6 +315,15 @@ async def execute(args):
             search_settings = brave_settings(args.env_file) if args.web_search else None
             configure_search(task, search_settings)
             provider = provider_factory(args)()
+            overrides = {}
+            for role, spec in task.context.get('role_models', {}).items():
+                route_args = argparse.Namespace(**{**vars(args), **spec})
+                settings = {**openai_settings(route_args), **spec}
+                overrides[role] = OpenAIProvider(**settings)
+            for role, adapter in task.context.get('role_providers', {}).items():
+                overrides[role] = provider_factory(argparse.Namespace(provider=adapter))()
+            if overrides:
+                provider = RoleProvider(provider, overrides)
             workspace = FileWorkspace(args.output / "files")
             capabilities = [] if task.context.get('artifact_only') else workspace.tools()
             if args.python_sandbox:
@@ -366,6 +395,11 @@ def main(argv=None):
     run.add_argument('--artifact-only', action='store_true', help='No file, Python or web tools; required for restricted experiments')
     run.add_argument('--worker-files', action='append', default=[], help='JSON list of writable paths, repeated for each worker in Python build mode')
     run.add_argument('--preview', action='store_true', help='Print resolved settings without credentials, model calls or creating a run')
+    run.add_argument('--role-model', nargs=4, action='append', default=[], metavar=('ROLE','MODEL','INPUT_PRICE','OUTPUT_PRICE'),
+                     help='OpenAI route with USD prices per million tokens; repeat for other roles')
+    run.add_argument('--role-effort', nargs=2, action='append', default=[], metavar=('ROLE','EFFORT'))
+    run.add_argument('--role-provider', nargs=2, action='append', default=[], metavar=('ROLE','MODULE:FACTORY'),
+                     help='Trusted host Python provider for this role (CLI only)')
     run.add_argument("--python-sandbox", action="store_true", help="Build a Python program with saved source, README and executed unittest checks in local Docker")
     run.add_argument('--web-url', action='append', default=[], help='Starting public HTTPS URL; enables read-only research on its exact host (repeatable)')
     run.add_argument('--web-host', action='append', default=[], help='Additional exact public host approved for research (repeatable)')

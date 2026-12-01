@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from html import escape
 from .acceptance_profiles import PROFILES as ACCEPTANCE_PROFILES
+from .role_models import ROLES, RoleProvider, model_routes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -63,7 +64,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
+    if not isinstance(data, dict) or set(data) - {"role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -72,6 +73,8 @@ def validate_request(data):
     if kind not in ("live", "demo"):
         raise ValueError("Choose a live run or the scripted demo")
     if kind == "demo":
+        if data.get("role_models"):
+            raise RunSettingsError("Role models require a live run")
         if data.get('worker_briefs'):
             raise RunSettingsError('Worker briefs require a live Python build request')
         if data.get('reviewed_program_summary'):
@@ -140,6 +143,9 @@ def validate_request(data):
     context = {"python_sandbox": python_sandbox, "required_files": required_files, 'python_profile': profile}
     if 'reviewed_program_summary' in data:
         context['reviewed_program_summary'] = data['reviewed_program_summary']
+    routes = model_routes(data.get('role_models', {}))
+    if routes:
+        context['role_models'] = routes
     reserve = data.get('completion_reserve_percent', 0)
     if type(reserve) is not int or not 0 <= reserve < 100:
         raise RunSettingsError("Completion reserve must be an integer percentage from 0 to 99")
@@ -282,6 +288,10 @@ class Dashboard:
                     sandbox = self._sandbox(task)
                 if effort is not None:
                     settings = {**settings, "reasoning_effort": effort}
+                if task.context.get('role_models'):
+                    default = {key: settings.get(key) for key in ('model', 'input_price', 'output_price', 'reasoning_effort')}
+                    task.context['role_models'] = model_routes({role: task.context['role_models'].get(role, default)
+                                                              for role in ROLES})
             id_ = "gui_" + uuid4().hex
             run = Run(id_, self.root / id_, objective=task.objective if task else "Scripted parallel research demo",
                       created=datetime.now(timezone.utc).isoformat(), kind=kind,
@@ -341,6 +351,17 @@ class Dashboard:
                            'budget': {**state['task']['budget'], **data.get('budget', {})},
                            'python_sandbox': data.get('python_sandbox', state['task']['context'].get('python_sandbox', False)),
                            'reasoning_effort': data.get('reasoning_effort')}
+                saved_context = state['task']['context']
+                if saved_context.get('role_providers'):
+                    raise RunSettingsError('Custom Python provider routes require their trusted CLI host')
+                request['role_models'] = saved_context.get('role_models', {})
+                if request['role_models'] and data.get('reasoning_effort'):
+                    raise RunSettingsError('Role-routed runs preserve the saved effort for each role')
+                preset = saved_context.get('execution_preset', {})
+                if preset.get('name') == 'flexible':
+                    org = request.pop('organization')
+                    request.update(preset='flexible', team={'delegation': preset['delegation'], 'review': preset['review'],
+                        **{key: org[key] for key in ('worker_slots','verifier_slots','communication','max_active_solvers')}})
                 _, _, task, effort = validate_request(request)
                 if 'web_search_cost' in state['task']['context']:
                     task.context['web_search_cost'] = state['task']['context']['web_search_cost']
@@ -402,7 +423,13 @@ class Dashboard:
                 provider = AnimatedDemo()
                 registry = Registry(case.tools())
             else:
-                provider = self.live_factory(**settings)
+                routes = task.context.get('role_models', {})
+                if routes:
+                    backends = {role: self.live_factory(**{**settings, **spec}) for role, spec in model_routes(routes).items()}
+                    default = None if set(backends) == set(ROLES) else self.live_factory(**settings)
+                    provider = RoleProvider(default, backends)
+                else:
+                    provider = self.live_factory(**settings)
                 workspace = FileWorkspace(run.directory / "files")
                 capabilities = [] if task.context.get('artifact_only') else workspace.tools()
                 if run.sandbox_image:

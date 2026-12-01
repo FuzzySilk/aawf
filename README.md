@@ -329,8 +329,8 @@ not exist (for example in a new checkout), copy `.env.example` to `.env` first.
 Keep the key local; do not paste it into chat. `.env` and `.env.*` are ignored by
 Git, except the blank-key `.env.example` template.
 
-The live test baseline is full `gpt-5.4` with medium reasoning. A programming
-trial uses the same model for the lead, workers and verifier. The template
+The live test baseline is full `gpt-5.4` with medium reasoning. By default,
+all roles use the same model. The template
 uses standard rates of $2.50 per million input tokens and $15.00 per million
 output tokens for prompts up to 272K input tokens. AAWF uses the configured
 rates for accounting. Adjust them for a different pricing tier or longer
@@ -343,6 +343,27 @@ AAWF_INPUT_PRICE=2.50
 AAWF_OUTPUT_PRICE=15.00
 AAWF_REASONING_EFFORT=medium
 ```
+
+In the dashboard, open **Models by agent role** to override the lead, worker,
+synthesizer or verifier. Enter the model ID and both prices per million tokens.
+An empty effort on an overridden model uses that model's default. Other roles
+retain the run settings. Dashboard continuations keep the saved routes and
+prices. Credentials are loaded locally.
+
+The CLI accepts the same overrides. For example, preview a GPT-5.5 verifier
+with a GPT-5.4 lead configured as above:
+
+```text
+python -m aawf run "Review a packing plan" --preset flexible --delegation disabled --review-policy required --role-model verifier gpt-5.5 5 30 --role-effort verifier medium --max-cost 0.85 --preview
+```
+
+Remove `--preview` to start the run. Supply prices appropriate to your tier
+and context length. Each backend estimates its own calls against the shared
+run limit. The report lists calls, tokens, accounted model cost and uncertain
+calls by role in each session. Tool costs remain in the overall run accounting.
+Trusted CLI callers can select an installed Python adapter for a role with
+`--role-provider ROLE module:factory`. The dashboard accepts OpenAI model
+settings and keeps executable adapter selection on the host.
 
 From the project directory, check configuration and then run the live smoke test:
 

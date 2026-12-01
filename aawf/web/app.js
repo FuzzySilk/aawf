@@ -17,6 +17,41 @@ preferenceIds.push('investigation-outcomes');
 preferenceIds.push('work-ledger');
 preferenceIds.push('lead-recovery');
 preferenceIds.push('simple-recovery');
+const modelRoles = ['lead', 'worker', 'synthesizer', 'verifier'];
+for (const role of modelRoles) {
+  const group = document.createElement('fieldset');
+  const legend = document.createElement('legend');
+  legend.textContent = role[0].toUpperCase() + role.slice(1);
+  group.append(legend);
+  for (const [key, title] of [['model', 'Model ID'], ['input_price', 'Input price'], ['output_price', 'Output price'], ['reasoning_effort', 'Reasoning effort']]) {
+    const id = 'route-' + role + '-' + key;
+    const label = document.createElement('label');
+    label.htmlFor = id;
+    label.textContent = title;
+    const input = key === 'reasoning_effort' ? $('effort').cloneNode(true) : document.createElement('input');
+    input.id = id;
+    if (key === 'reasoning_effort') input.options[0].textContent = 'Model default';
+    if (key.endsWith('_price')) { input.type = 'number'; input.step = 'any'; input.min = '0'; }
+    group.append(label, input);
+    preferenceIds.push(id);
+  }
+  $('role-model-fields').append(group);
+}
+
+function roleModels() {
+  const routes = {};
+  for (const role of modelRoles) {
+    const value = key => $('route-' + role + '-' + key).value.trim();
+    const model = value('model');
+    if (!model && !value('input_price') && !value('output_price') && !value('reasoning_effort')) continue;
+    if (!model || !(Number(value('input_price')) > 0 && Number(value('output_price')) > 0)) {
+      throw new Error('Set a model ID and both positive prices for the ' + role + ' override.');
+    }
+    routes[role] = {model, input_price: Number(value('input_price')), output_price: Number(value('output_price')),
+      reasoning_effort: value('reasoning_effort') || null};
+  }
+  return routes;
+}
 function savePreferences() {
   try { localStorage.setItem('aawf-form', JSON.stringify(Object.fromEntries(preferenceIds.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])))); } catch (_) {}
 }
@@ -586,7 +621,7 @@ function settings() {
   const briefs = effectiveMode() === 'fixed' && !explorationPreset() && $('python-sandbox').checked
     ? briefRows.flatMap((row, index) => row.text.trim()
       ? [{worker: index + 1, text: row.text, share_with_verifiers: row.review}] : []) : [];
-  return {kind: 'live', completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+  return {kind: 'live', role_models: roleModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
     ...(briefs.length ? {worker_briefs: briefs} : {}),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     ...teamSettings, artifact_only: $('artifact-only').checked, fixed_subtasks: effectiveMode() === 'fixed' && !explorationPreset() ? workerObjectives() : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,
@@ -604,12 +639,12 @@ function settings() {
 }
 async function startRun(kind) {
   error(''); submitting = true; controls();
-  const data = kind === 'demo' ? {kind: 'demo'} : settings();
-  // Keep the same identifier if a response is lost and the user retries unchanged settings.
-  const signature = JSON.stringify(data);
-  if (!pendingStart || pendingStart.signature !== signature) pendingStart = {signature, id: crypto.randomUUID()};
-  data.request_id = pendingStart.id;
   try {
+    const data = kind === 'demo' ? {kind: 'demo'} : settings();
+    // Keep the same identifier if a response is lost and the user retries unchanged settings.
+    const signature = JSON.stringify(data);
+    if (!pendingStart || pendingStart.signature !== signature) pendingStart = {signature, id: crypto.randomUUID()};
+    data.request_id = pendingStart.id;
     const response = await api('/api/runs', 'POST', data);
     pendingStart = null;
     tab = 'timeline'; setTab(tab); await selectRun(response.id);

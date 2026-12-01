@@ -1103,8 +1103,11 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   now display the resolved model, effort and shared cap before connecting, and
   accept per-run model and price overrides. See `--help` on
   `python -m examples.duplicate_import` or `python -m examples.todo_debug_team`.
-- [ ] Allow explicit per-role model/provider choices, including a different reviewer
-  model when useful. Preserve provider-independent controller behavior and accounting.
+- [x] Allow explicit per-role model/provider choices. CLI and dashboard runs can
+  select priced OpenAI models by role, and the CLI accepts trusted role-specific
+  adapters. Dashboard continuations preserve routed settings. A live GPT-5.4
+  lead and GPT-5.5 verifier completed one independently reviewed task. Per-role
+  calls and charges reconciled against the controller ledger.
 - [ ] Broader built-in live provider coverage is a possible extension of that work;
   custom provider factories already exist. Specific additional adapters are not yet selected.
 
