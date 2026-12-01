@@ -340,6 +340,14 @@ See [setup, boundaries and validation](docs/python-sandbox.md).
 
 ## A real model
 
+For a local CLI run, start Ollama with an installed model and supply its name. This example was tested with Qwen2.5 7B:
+
+```text
+python -m aawf run "Publish one sentence describing rain, then complete with its artifact ID." --single --provider ollama --model qwen2.5:7b --max-cost 0 --timeout 240 --output runs/local-rain
+```
+
+The adapter uses the daemon on loopback port 11434, checks local model metadata before sending task context, and reports prompt and generated tokens at zero external model cost. It uses a 16,384-token context window and checks a conservative prompt-size bound before dispatch. The initial live check covers single-agent artifact delivery. The dashboard and live OpenAI experiments keep their existing provider settings. [Ollama chat API](https://docs.ollama.com/api/chat)
+
 The included OpenAI adapter uses the Responses API with one JSON action per turn.
 Open `.env` in the project directory and fill in `OPENAI_API_KEY`. If `.env` does
 not exist (for example in a new checkout), copy `.env.example` to `.env` first.

@@ -4,6 +4,7 @@ from collections import Counter
 
 from .benchmarks import ScriptedProvider
 from .identity import agent_names
+from .ollama import OllamaProvider
 from .providers import OpenAIProvider
 from .store import canonical
 
@@ -15,6 +16,8 @@ def backend_settings(backend):
         return {'kind': 'openai', 'model': backend.model, 'reasoning_effort': backend.reasoning_effort,
                 'timeout_seconds': backend.timeout, 'input_usd_per_million': backend.input_price,
                 'output_usd_per_million': backend.output_price}
+    if isinstance(backend, OllamaProvider):
+        return {'kind':'ollama', 'model':backend.model, 'timeout_seconds':backend.timeout}
     return {'kind': 'custom', 'adapter': type(backend).__name__}
 
 
@@ -191,6 +194,8 @@ def manifest_markdown(manifest):
             for scope, route in runtime['routes'].items():
                 if route['kind'] == 'openai':
                     desc = f"OpenAI {route['model']} · reasoning {route['reasoning_effort'] or 'provider default'}"
+                elif route['kind'] == 'ollama':
+                    desc = f"Ollama {route['model']} - local inference"
                 elif route['kind'] == 'scripted':
                     desc = 'scripted fixture'
                 else:

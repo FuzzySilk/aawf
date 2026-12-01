@@ -1134,8 +1134,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   adapters. Dashboard continuations preserve routed settings. A live GPT-5.4
   lead and GPT-5.5 verifier completed one independently reviewed task. Per-role
   calls and charges reconciled against the controller ledger.
-- [ ] Broader built-in live provider coverage is a possible extension of that work;
-  custom provider factories already exist. Specific additional adapters are not yet selected.
+- [x] Add a second built-in live provider. The CLI can run an installed Ollama model on loopback. A single-agent Qwen2.5 7B run published and selected its final artifact with measured token usage. Larger local teams, programming and independent review on this model remain unvalidated.
 
 ## 5. Recovery, GUI and day-to-day use
 

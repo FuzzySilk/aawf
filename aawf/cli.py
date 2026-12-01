@@ -32,15 +32,22 @@ def provider_factory(args):
     if args.provider == "openai":
         settings = openai_settings(args)
         return lambda: OpenAIProvider(**settings)
+    if args.provider == "ollama":
+        from .ollama import OllamaProvider
+        if not getattr(args, 'model', None):
+            raise ValueError('Select an installed local Ollama model with --model.')
+        if any(getattr(args, key, None) is not None for key in ('input_price','output_price','reasoning_effort')):
+            raise ValueError('Ollama uses local inference without OpenAI prices or reasoning settings.')
+        return lambda: OllamaProvider(args.model, 90 if getattr(args, 'request_timeout', None) is None else args.request_timeout)
     module, separator, attribute = args.provider.partition(":")
     if not separator:
-        raise ValueError("Provider must be openai, scripted, or a trusted module:factory")
+        raise ValueError("Provider must be openai, ollama, scripted, or a trusted module:factory")
     # Host-selected plugins are executable trusted Python, never model-selected.
     return getattr(importlib.import_module(module), attribute)
 
 
 def add_provider(parser, default):
-    parser.add_argument("--provider", default=default, help="openai, scripted, or trusted module:factory")
+    parser.add_argument("--provider", default=default, help="openai, ollama, scripted, or trusted module:factory")
     add_openai_options(parser)
 
 
