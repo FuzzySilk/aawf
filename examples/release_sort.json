@@ -1,0 +1,8 @@
+{
+  "request_id": "example-release-sort",
+  "objective": "Build releases.ordered(values) for a release manager. Return a new list of the supplied version strings sorted in ascending PEP 440 order, retaining duplicates, spelling and input order among equivalent versions. Leave inputs untouched on success and on ValueError for a malformed version. Include unittest coverage. Document usage in README.md with exactly one fenced JSON example containing input and output arrays where the order changes.",
+  "python_sandbox": true,
+  "python_profile": "versions",
+  "required_files": ["releases.py", "test_releases.py", "README.md"],
+  "acceptance_profile": "release_sort_v1"
+}

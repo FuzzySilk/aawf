@@ -414,6 +414,7 @@ the broader modularization commitment remains in section 6.
   - [x] Obtain independent live verdicts on all three edge cases. The reviewer
     approved the renamed test and rejected each defective delivery on the
     planted criterion alone, across the initial trial and a targeted retry.
+  - [x] Add a release-ordering programming acceptance case. Independent Docker checks exercise release semantics, stable ties, input preservation and a worked README example. A reference passed; lexical sorting, in-place mutation and a stale example were rejected.
 - [x] Add adversarial persistence/error-path checks. The storage repair benchmark
   v3 checks the original bytes after an invalid UTF-8 load and two refused
   saves, including an empty-list save. Docker rejected a defective implementation

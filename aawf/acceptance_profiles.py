@@ -184,7 +184,40 @@ for raw in (b'', b'x', b'xyz'):
     raise AssertionError("wrong length must raise ValueError")
 '''
 
+RELEASE_SORT_CHECKS = r'''
+import json
+import re
+from pathlib import Path
+from releases import ordered
+
+def check(values, expected):
+    original = list(values)
+    assert ordered(values) == expected, "Release order or original spelling differs"
+    assert values == original, "Input was modified"
+
+check([], [])
+check(["10", "2", "2.0", "2.0.0", "2"], ["2", "2.0", "2.0.0", "2", "10"])
+check(["2.post1", "1!0", "2.0rc1", "2.dev3", "2", "1.99"], ["1.99", "2.dev3", "2.0rc1", "2", "2.post1", "1!0"])
+invalid = ["2", "invalid release!", "1"]
+try:
+    ordered(invalid)
+except ValueError:
+    assert invalid == ["2", "invalid release!", "1"], "Invalid input was modified"
+else:
+    raise AssertionError("Malformed version accepted")
+blocks = re.findall(r"^```json[ \t]*\n(.*?)^```[ \t]*$", Path("README.md").read_text(encoding="utf-8"), re.M | re.S)
+assert len(blocks) == 1, "Include one fenced JSON worked example"
+example = json.loads(blocks[0])
+assert isinstance(example, dict) and set(example) == {"input", "output"}
+values = example["input"]
+assert isinstance(values, list) and len(values) >= 2 and all(isinstance(v,str) for v in values)
+assert example["output"] != values, "Show an example where the order changes"
+check(values, example["output"])
+'''
+
 PROFILES = {
+    "release_sort_v1": {"label": "Python release ordering", "code": RELEASE_SORT_CHECKS,
+        "description": "Checks releases.ordered for PEP 440 release order, stable ties, spelling, input preservation, invalid input and the worked README example. Use the versions package profile."},
     "csv_totals_v1": {"label": "CSV category totals", "code": CSV_CHECKS,
         "description": "Checks csv_report.summarize and its CLI for signed amounts, quoted categories, errors and input preservation."},
     "text_toolkit_v1": {"label": "Text analysis toolkit", "code": TOOLKIT_CHECKS,

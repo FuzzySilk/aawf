@@ -590,6 +590,8 @@ belongs to its operator. Select the exported file explicitly when sharing it.
 
 For tasks that compare or sort Python package versions, prepare the approved environment once with `python -m aawf sandbox-prepare --profile versions`. Select **Release versions** in the GUI or pass `--python-sandbox --python-profile versions` on a run. Setup installs the pinned packaging 25.0 wheel. Agent and verifier execution use the same offline image.
 
+Use the **Python release ordering** acceptance profile to check a program and its documented example. The full task is in [release_sort.json](examples/release_sort.json).
+
 ### Import selected files from GitHub
 
 Use `python -m aawf project-fetch OWNER/REPO --commit FULL_SHA --file src/app.py --output fetched-project`. Repeat `--file` for each input. Inspect the files and origin manifest, then use `--project-dir fetched-project --project-file src/app.py --python-sandbox` on a run. Fetching is a host operation and uses no model credit.
