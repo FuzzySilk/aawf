@@ -30,9 +30,7 @@ def observed(workspace, path):
 
 def prepare(controller, agent, tool, arguments):
     workspace = controller.recovery_workspace
-    if (type(workspace) is not FileWorkspace or tool.handler not in (workspace.write, workspace.edit) or tool.cost
-            or agent.id != controller.root_id
-            or any(peer.status != 'completed' for peer in controller.agents.values() if peer.id != agent.id)):
+    if type(workspace) is not FileWorkspace or tool.handler not in (workspace.write, workspace.edit) or tool.cost:
         return None
     try:
         if tool.handler == workspace.edit:
@@ -50,6 +48,8 @@ def prepare(controller, agent, tool, arguments):
             return None
     except (OSError, ValueError, PolicyDenied):
         return None
+    if agent.id != controller.root_id or any(peer.status != 'completed' for peer in controller.agents.values() if peer.id != agent.id):
+        return {'version': 1, 'before': before, 'expected': digest(data), 'observation_only': True}
     state = checkpoint_state(controller, time.monotonic() - controller.started, 'paused')
     body = canonical(state)
     # Only the latest pending write can be recovered. Bind this private snapshot
@@ -80,10 +80,6 @@ def reconcile(store, task_id, workspace):
         intent = payload.get('write_intent', {})
         if call['event_type'] != 'TOOL_CALLED' or payload.get('tool') not in ('edit_file', 'write_file') or intent.get('version') != 1:
             raise ValueError('No eligible pending file write at the end of this trace.')
-        row = store.db.execute('SELECT state FROM write_recovery WHERE task=?', (task_id,)).fetchone()
-        if not row or digest(row[0].encode()) != intent['state_hash']:
-            raise ValueError('The saved write checkpoint could not be authenticated against the trace.')
-        state = json.loads(row[0])
         path = payload['arguments']['path']
         current = observed(workspace, path)
         if current == intent['expected']:
@@ -96,12 +92,21 @@ def reconcile(store, task_id, workspace):
             raise ValueError('File contents conflict with the write evidence. Inspect the workspace before recovery.')
         receipt = {'tool': payload['tool'], 'call_id': call['event_id'], 'agent_id': call['agent_id'], 'path': path, 'outcome': outcome,
                    'observed_sha256': current, 'message': message}
+        if intent.get('observation_only'):
+            receipt['message'] = ('Intended file contents are present.' if current == intent['expected']
+                                  else 'Original file state is present.') + ' Concurrent work remains interrupted; reservations are preserved.'
+            store.event(task_id, 'FILE_EFFECT_OBSERVED', receipt, call['agent_id'])
+            return 'interrupted', receipt['message']
+        row = store.db.execute('SELECT state FROM write_recovery WHERE task=?', (task_id,)).fetchone()
+        if not row or digest(row[0].encode()) != intent['state_hash']:
+            raise ValueError('The saved write checkpoint could not be authenticated against the trace.')
+        state = json.loads(row[0])
         state['reconciled_write'] = receipt
         actor = next(a for a in state['agents'] if a['id'] == call['agent_id'])
         actor['last_result'] = {'reconciled_write': receipt}
         actor['summary'] = message
         store.put(task_id, 'checkpoint', state, 'CHECKPOINT_SAVED')
-        return message
+        return 'paused', message
     finally:
         store.db.rollback()
 

@@ -254,6 +254,8 @@ class Dashboard:
                         record = event['payload']['record']
                         run.state = record['status']
                         run.error = record.get('reconciled_write', {}).get('message')
+                    elif event.get('event_type') == 'FILE_EFFECT_OBSERVED':
+                        run.error = event['payload']['message']
                     elif ((event.get('event_type') == 'TOOL_CALLED' and event['payload'].get('write_intent'))
                           or (event.get('event_type') == 'TOOL_COMPLETED' and event['payload'].get('write_call_id'))):
                         from .file_recovery import reconcile
@@ -265,8 +267,7 @@ class Dashboard:
                             if not files.is_dir():
                                 raise ValueError('Workspace directory is missing.')
                             with closing(Store(run.directory / 'trace.sqlite')) as store:
-                                run.error = reconcile(store, task_id, FileWorkspace(files))
-                            run.state = 'paused'
+                                run.state, run.error = reconcile(store, task_id, FileWorkspace(files))
                 except RequestConflict:
                     pass  # A live host still owns this execution.
                 except (ValueError, PolicyDenied) as exc:
