@@ -431,6 +431,15 @@ class DashboardHTTPTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_rejected_posts_return_complete_json_without_starting_runs(self):
+        for headers in ({}, {"Origin": "https://elsewhere.example", "X-AAWF-Token": self.token}):
+            for _ in range(12):
+                status, _, body = self.request("POST", "/api/runs",
+                    {"objective": "x" * 131072}, headers=headers)
+                self.assertEqual(status, 403)
+                self.assertTrue(json.loads(body)["error"])
+        self.assertEqual(self.dashboard.history(), [])
+
     def test_origin_host_session_and_no_arbitrary_file_access(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
         for path in ("/api/config", "/api/runs"):

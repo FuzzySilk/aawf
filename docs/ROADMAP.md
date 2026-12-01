@@ -1097,10 +1097,10 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
 
 ## 5. Recovery, GUI and day-to-day use
 
-- [ ] Stabilize Windows local HTTP rejection tests/response handling: intermittent
-  connection abort 10053 occurs on unauthorized POST requests, including on the
-  unchanged published baseline. Preserve session/origin checks and bounded input
-  handling; do not hide failures with automatic retries of side-effecting requests.
+- [x] Stabilize Windows local HTTP rejection handling. The dashboard sends the
+  403, closes the write side and briefly drains bounded request bytes before
+  closing the socket. Windows loopback tests received complete JSON errors on
+  24 large rejected POSTs and confirmed that the run history stayed empty.
 
 - [ ] Harden cleanup when Docker container creation finishes after a timeout.
 - [ ] Recover from crashes with unknown action outcomes through reconciliation;

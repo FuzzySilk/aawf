@@ -12,6 +12,7 @@ import secrets
 import sqlite3
 import socket
 import threading
+from time import monotonic
 import webbrowser
 from argparse import Namespace
 from contextlib import closing
@@ -711,6 +712,21 @@ def make_server(dashboard, port=8765):
 
         def do_POST(self):
             if not self.allowed(api=True):
+                # Closing with unread request bytes can reset a Windows socket
+                # before the client receives the 403. Finish the reply first.
+                try:
+                    self.connection.shutdown(socket.SHUT_WR)
+                    remaining = int(self.headers.get("Content-Length", "0"))
+                    if 0 < remaining <= MAX_REQUEST_BYTES:
+                        deadline = monotonic() + 1
+                        while remaining and (wait := deadline - monotonic()) > 0:
+                            self.connection.settimeout(wait)
+                            chunk = self.rfile.read1(min(remaining, 65536))
+                            if not chunk:
+                                break
+                            remaining -= len(chunk)
+                except (ValueError, OSError):
+                    pass
                 return
             path = urlsplit(self.path).path
             try:
