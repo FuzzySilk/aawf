@@ -875,19 +875,21 @@ class Controller:
         tool = self.tools.get(name)
         if tool.permission == Permission.PROHIBITED:
             raise PolicyDenied("Tool is prohibited")
-        if tool.permission == Permission.APPROVAL_REQUIRED:
+        host_review = self.task.context.get('operator_file_approval') and name in {'write_file','edit_file'}
+        if tool.permission == Permission.APPROVAL_REQUIRED or host_review:
             if tool.risk in {"high", "critical"}:
                 proposals = [a for a in self.store.records(self.id, "artifact") if a["type"] == "action_proposal"
                              and a["author"] == agent.id and a["content"] == {"tool": name, "arguments": arguments}]
                 if not any(self._verified(a["id"]) for a in proposals):
                     raise PolicyDenied("High-impact actions require independent review of an exact action_proposal artifact")
-            self.emit("APPROVAL_REQUESTED", {"tool": name, "arguments": arguments}, agent)
+            request = self.emit("APPROVAL_REQUESTED", {"tool": name, "arguments": arguments}, agent)
             approved = self.approval(name, copy.deepcopy(arguments), agent.id) if self.approval else False
             if inspect.isawaitable(approved):
                 approved = await approved
             if approved is not True:
+                self.emit("APPROVAL_DENIED", {"tool": name, "request_event_id": request['event_id']}, agent)
                 raise PolicyDenied("Host approval is required for this exact invocation")
-            self.emit("APPROVAL_GRANTED", {"tool": name}, agent)
+            self.emit("APPROVAL_GRANTED", {"tool": name, "request_event_id": request['event_id']}, agent)
         if self.file_ownership:
             self.file_ownership.before_write(agent, name, arguments)
         reservation = self.ledger.reserve(agent.id, cost=tool.cost)

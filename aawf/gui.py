@@ -462,6 +462,8 @@ class Dashboard:
                            'python_sandbox': data.get('python_sandbox', state['task']['context'].get('python_sandbox', False)),
                            'reasoning_effort': data.get('reasoning_effort')}
                 saved_context = state['task']['context']
+                if saved_context.get('operator_file_approval'):
+                    raise RunSettingsError('This run requires its trusted terminal approval host.')
                 if saved_context.get('role_providers'):
                     raise RunSettingsError('Custom Python provider routes require their trusted CLI host')
                 request['role_models'] = saved_context.get('role_models', {})

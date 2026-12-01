@@ -128,6 +128,10 @@ def run_task(args):
     if reserve and request.get('mode') != 'single' and not args.single:
         context['completion_reserve_percent'] = reserve
     if args.artifact_only: context['artifact_only'] = True
+    if getattr(args, 'approve_file_changes', False):
+        if args.artifact_only or not sys.stdin.isatty():
+            raise ValueError('--approve-file-changes requires file tools and an interactive terminal')
+        context['operator_file_approval'] = True
     if args.preset: context['execution_preset'] = preset_record(request)
     configure_research(context, args.research_question, args.research_requirement)
     from .acceptance_profiles import contract as acceptance_contract
@@ -346,6 +350,9 @@ async def execute(args):
                 capabilities += DockerPython(workspace, state["image_id"], state['execution_environment']).tools()
             tools = Registry(capabilities)
         controller = Controller(task, provider, store, tools)
+        if task.context.get('operator_file_approval'):
+            from .operator_approval import TerminalApproval
+            controller.approval = TerminalApproval(workspace)
         enable_web_research(controller, search_settings)
         if input_files is not None:
             seed_project(controller, workspace, input_files)
@@ -433,6 +440,7 @@ def main(argv=None):
                      help='Optional host-owned executable acceptance profile; requires Python build mode and the matching program contract')
     run.add_argument("--required-file", action="append", default=[], help="Required output filename in Python build mode (repeat for each file)")
     run.add_argument('--project-dir', type=Path, help='Existing project directory; only explicitly selected files are copied')
+    run.add_argument('--approve-file-changes', action='store_true', help='Require a fresh terminal approval for each agent write or edit')
     run.add_argument('--project-file', action='append', default=[], help='Relative source file to import; repeat for every selected file')
     run.add_argument("--output", type=Path, default=Path("runs/live"))
     add_provider(run, "openai")

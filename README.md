@@ -569,7 +569,15 @@ converted into executable checks. For objective correctness, supply a trusted
 `verified: true` means the specified independent review gate passed, not a guarantee
 of truth. Confidence is explicitly a model/agent report, not calibrated probability.
 
-### Reusing incident and discovery notes
+### Operator approval for file mutations
+
+To approve file mutations yourself, add `--approve-file-changes` to a CLI run
+in an interactive terminal. The prompt shows the requesting agent, exact
+arguments and the prior file hash. Type its one-time code to allow that call.
+Enter denies it. A changed file requires a new approval. The run's time and
+budget limits still apply while a request is waiting.
+
+### Incident and discovery libraries
 
 For reusable notes, run `python -m aawf lessons --library data/my-project search`.
 Use `add incident` or `add discovery` with a title, observation, evidence and

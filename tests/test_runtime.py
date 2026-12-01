@@ -578,6 +578,25 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(controller.final)
         self.assertEqual(controller._block(root, "No verifier slots remain")["status"], "blocked")
 
+    async def test_operator_file_approval_is_per_invocation(self):
+        from aawf.tools import FileWorkspace
+        workspace = FileWorkspace(self.path/'files')
+        c = self.controller(Task('Write',context={'operator_file_approval':True}),tools=Registry(workspace.tools()))
+        agent = self.root(c)
+        args = {'path':'memo.txt','content':'draft'}
+        with self.assertRaises(PolicyDenied):
+            await c._tool(agent,'write_file',args)
+        c.approval = lambda *args: True
+        await c._tool(agent,'write_file',args)
+        c.approval = lambda *args: False
+        with self.assertRaises(PolicyDenied):
+            await c._tool(agent,'write_file',{**args,'content':'other'})
+        self.assertEqual(workspace.read('memo.txt'),'draft')
+        events = self.store.events(c.id)
+        requests = [e['event_id'] for e in events if e['event_type']=='APPROVAL_REQUESTED']
+        decisions = [e['payload']['request_event_id'] for e in events if e['event_type'] in ('APPROVAL_DENIED','APPROVAL_GRANTED')]
+        self.assertEqual(requests, decisions)
+
     async def test_approval_requires_review_and_exact_host_authorization(self):
         calls = []
         approvals = []

@@ -1111,8 +1111,8 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   TSV references independently of programming mode. Inputs are bounded,
   checked for credential patterns, saved in the task and fingerprinted in
   its manifest. Binary attachments remain outside this text-only feature.
-- [ ] Add host-owned approval requests for restricted tools, bound to the exact
-  action/data being approved, with a usable approval interface.
+- [x] Add host-owned approval requests for restricted tools, bound to the exact
+  action/data being approved, with a usable approval interface. CLI file mutation prompts serialize decisions, show the arguments and prior file fingerprint, and bind each grant or denial to its audited request.
 
 ## 4. Model and provider flexibility
 
