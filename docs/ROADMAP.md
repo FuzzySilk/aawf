@@ -260,8 +260,9 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   invalid test expectations. Local failure/repair controls and one clean live team
   trial pass. Semantic test quality and broader coverage remain open; the earlier
   coverage-loss mutation remains recorded.
-- [ ] Measure context reduction and reasoning settings across varied tasks, including
+- [x] Measure context reduction and reasoning settings across varied tasks, including
   the cost of additional reads. Demonstrate useful progress per dollar.
+  - 2026-12-01: A matched GPT-5.4 decision study crossed full/focused history with low/medium reasoning on inventory and shift calculations. All eight delivered the correct number. Each focused condition used one additional retrieval; full history required none. The four focused deliveries together cost 1.86 times the four full-history deliveries. One observation per cell; evaluates short retrieval-dependent decisions only. Run examples.research_decisions context-cost.
 - [x] Retest the corrected single-agent programming path with a real model.
   On December 1 one GPT-5.4/medium agent completed the CSV totals CLI. Its
   unittest suite and the separate host behavior checks passed in Docker on
