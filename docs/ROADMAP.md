@@ -1115,7 +1115,11 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   closing the socket. Windows loopback tests received complete JSON errors on
   24 large rejected POSTs and confirmed that the run history stayed empty.
 
-- [ ] Harden cleanup when Docker container creation finishes after a timeout.
+- [x] Harden cleanup when Docker container creation finishes after a timeout.
+  The runner keeps the create operation alive for a bounded reconciliation
+  period while holding its execution lock. It removes a late container by its
+  unique name without starting it. An unresolved cleanup disables the runner.
+  A simulated late create and the real Docker isolation suite passed.
 - [ ] Recover from crashes with unknown action outcomes through reconciliation;
   never blindly replay side effects. Clean settled pause/continue already works.
 - [ ] Improve replanning, agent relationships and explanations of failed/incomplete runs.

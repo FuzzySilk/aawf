@@ -125,6 +125,21 @@ class SandboxUnitTests(unittest.IsolatedAsyncioTestCase):
                 await self.runner.run_python("app.py")
             self.assertEqual(count, calls.call_count)
 
+    async def test_create_completing_after_startup_deadline_is_removed_without_start(self):
+        self.workspace.write("app.py", "pass")
+        calls = []
+        async def command(args, **kwargs):
+            calls.append(args)
+            await asyncio.sleep(0)
+            return {"exit_code": 0, "stdout": "", "stderr": "", "stopped_reason": None}
+        with patch("aawf.sandbox.capture_command", side_effect=command), patch(
+                "aawf.sandbox.asyncio.wait_for", side_effect=asyncio.TimeoutError):
+            with self.assertRaisesRegex(ValueError, "creation timed out"):
+                await self.runner.run_python("app.py")
+        self.assertEqual([args[1] for args in calls], ["create", "rm"])
+        self.assertEqual(calls[-1][-1], calls[0][calls[0].index("--name") + 1])
+        self.assertFalse(self.runner.cleanup_failed)
+
 
 @unittest.skipUnless(os.environ.get("AAWF_DOCKER_TESTS") == "1", "Set AAWF_DOCKER_TESTS=1 for real Docker isolation tests")
 class DockerIntegrationTests(unittest.IsolatedAsyncioTestCase):

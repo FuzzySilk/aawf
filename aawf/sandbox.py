@@ -282,15 +282,18 @@ class DockerPython:
             if not files:
                 raise ValueError("Workspace is empty. Use write_file to create the source and tests first")
             name = "aawf-" + uuid4().hex
-            created_ok = False
+            create_job = None
             try:
                 # Provisioning can be slower than execution on Docker Desktop.
                 # This bounded startup allowance does not extend the code timeout.
-                created = await capture_command(["docker", "create", "--name", name, "--label", "aawf.sandbox=true", "-i",
-                    *CREATE_FLAGS, self.image_id, "-I", "-u", "-c", BOOTSTRAP], timeout=30)
+                create_job = asyncio.create_task(capture_command(["docker", "create", "--name", name, "--label", "aawf.sandbox=true", "-i",
+                    *CREATE_FLAGS, self.image_id, "-I", "-u", "-c", BOOTSTRAP], timeout=60))
+                try:
+                    created = await asyncio.wait_for(asyncio.shield(create_job), timeout=30)
+                except asyncio.TimeoutError:
+                    raise ValueError("Sandbox creation timed out; awaiting cleanup before another execution") from None
                 if created["exit_code"] != 0 or created["stopped_reason"]:
                     raise ValueError("Sandbox could not start. Check Docker Desktop and its resource limits")
-                created_ok = True
                 payload = json.dumps({"files": files, "argv": argv, "timeout": timeout}).encode()
                 result = await capture_command(["docker", "start", "-ai", name], data=payload, timeout=timeout)
                 result.update(snapshot_sha256=digest, files=manifest[:50], file_count=len(manifest), files_truncated=len(manifest)>50,
@@ -301,11 +304,24 @@ class DockerPython:
             finally:
                 # Removing this UUID-named container also stops descendants. No
                 # other containers, images, volumes or host files are removed.
-                cleanup = asyncio.create_task(capture_command(["docker", "rm", "-f", name], timeout=10))
-                removed = await asyncio.shield(cleanup)
-                if created_ok and (removed["exit_code"] != 0 or removed["stopped_reason"]):
-                    self.cleanup_failed = True
-                    raise RuntimeError("Sandbox cleanup failed; stop the task and inspect containers labelled aawf.sandbox=true")
+                if create_job is not None:
+                    async def finish_create():
+                        try:
+                            outcome = await create_job
+                            if outcome["exit_code"] and not outcome["stopped_reason"]:
+                                return  # Definitive create failure (including a name collision).
+                            removed = await capture_command(["docker", "rm", "-f", name], timeout=10)
+                            if removed["exit_code"] or removed["stopped_reason"]:
+                                raise RuntimeError(f"Sandbox cleanup failed; inspect container {name}")
+                        except BaseException:
+                            self.cleanup_failed = True
+                            raise
+                    cleanup = asyncio.create_task(finish_create())
+                    try:
+                        await asyncio.shield(cleanup)
+                    except asyncio.CancelledError:
+                        await asyncio.shield(cleanup)
+                        raise
 
 
 class ProgramWorkflow:
