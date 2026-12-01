@@ -89,6 +89,14 @@ class ProjectInputTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(set(archive.namelist()), {'changes.patch','changes.json','README.txt','files/calc.py','files/new.py'})
             self.assertEqual(archive.read('files/new.py'), b'value = 1')
         for name, body in SOURCE.items(): self.assertEqual(self.original.read(name), body)
+        from aawf.apply_change import review_change
+        bundle = self.workspace.root.parent / 'review.zip'
+        bundle.write_bytes(changes_zip(self.store, self.c.id, self.workspace.root))
+        plan = review_change(bundle, self.original.root, 'calc.py')
+        self.assertEqual(plan['status'], 'preview')
+        review_change(bundle, self.original.root, 'calc.py', plan['confirm'])
+        self.assertEqual(self.original.read('calc.py'), self.workspace.read('calc.py'))
+        self.assertTrue(self.original.path('README.md').is_file())
         self.assertTrue(self.store.verify_integrity())
 
     async def test_bad_paths_binary_limits_and_credentials_rejected_without_echo(self):

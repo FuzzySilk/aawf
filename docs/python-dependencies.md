@@ -88,7 +88,7 @@ program, exclude these two export metadata files from the source selection.
 
 ## Limits and next steps
 
-Only the standard library and the YAML profile are currently approved. General
+Approved profiles include the standard library, YAML and release-version processing. General
 package selection, arbitrary requirements files, virtual-environment management,
 other programming languages and networked tools remain future work. The evaluation
 runner's built-in benchmarks continue to use the standard-library profile.
