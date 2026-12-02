@@ -23,9 +23,18 @@ def original_form(answer):
 
 
 class Team:
-    def __init__(self, live):
+    def __init__(self, live, live_synthesis=False):
         self.live = live
         self.recovery_calls = 0
+        self.live_synthesis = live_synthesis
+        self.synthesis_calls = 0
+
+    def synthesizing(self, ctx):
+        if not self.live_synthesis or ctx['agent']['role'] != 'lead':
+            return False
+        workers = ctx['research_workflow']['assigned_questions']
+        delivered = any(a['type'] == ANSWER and a['author'] == ctx['agent']['id'] for a in ctx['artifact_index'])
+        return not delivered and [a['status'] for a in workers] == ['completed', 'blocked', 'completed']
 
     def choice(self, ctx):
         if ctx['agent']['role'] != 'lead':
@@ -34,7 +43,8 @@ class Team:
         return [a['status'] for a in assignments] == ['completed', 'blocked']
 
     def estimate(self, ctx, limit):
-        if self.live and (ctx['agent']['role']=='verifier' or (self.choice(ctx) and self.recovery_calls < 4)):
+        if self.live and (ctx['agent']['role']=='verifier' or (self.choice(ctx) and self.recovery_calls < 4)
+                          or (self.synthesizing(ctx) and self.synthesis_calls < 6)):
             return self.live.estimate(ctx, limit)
         return Usage()
 
@@ -42,6 +52,11 @@ class Team:
         agent, last = ctx['agent'], ctx['last_result']
         role, step = agent['role'], agent['step']
         if self.live and role=='verifier':
+            return await self.live.next(ctx,limit)
+        if self.synthesizing(ctx) and self.live:
+            if self.synthesis_calls == 6:
+                return Decision('report_blocker', {'reason':'Synthesis decision limit reached'})
+            self.synthesis_calls += 1
             return await self.live.next(ctx,limit)
         if self.choice(ctx) and self.live:
             if self.recovery_calls == 4:
@@ -107,7 +122,7 @@ async def run(args):
         return (len(artifacts)==1 and [original_form(row) for row in artifacts[0]['content']['answers']]==gold)
     args.output.mkdir(parents=True,exist_ok=False)
     with closing(Store(args.output/'trace.sqlite')) as store:
-        team=Team(OpenAIProvider(**openai_settings(args)) if args.live else None)
+        team=Team(OpenAIProvider(**openai_settings(args)) if args.live else None, args.live_synthesis)
         c=Controller(task,team,store,acceptance=oracle)
         for item in WebResearch(c).tools():
             if item.name in ('web_sources','web_find','web_read'):
@@ -128,7 +143,7 @@ async def run(args):
         checked=[r['question_id'] for review in reviews if review['artifact_id']==final.get('id') and review['verdict']=='passed'
                  for r in review['research_checks']['question_checks'] if r['status']=='complete']
         assessment=dict(status=result.status,retained=retained,scoped=scoped,verified_questions=checked,
-                        live_lead_calls=team.recovery_calls,usage=result.cost,integrity=store.verify_integrity())
+                        live_recovery_calls=team.recovery_calls,live_synthesis_calls=team.synthesis_calls,usage=result.cost,integrity=store.verify_integrity())
         assessment['passed']=bool(result.status=='completed' and result.verified and retained and scoped and sorted(checked)==['research_1','research_2'] and assessment['integrity'])
         (args.output/'assessment.json').write_text(json.dumps(assessment,indent=2),encoding='utf-8')
         export_trace(store,c.id,args.output/'trace.html')
@@ -140,9 +155,12 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output',required=True,type=Path)
     p.add_argument('--live',action='store_true')
+    p.add_argument('--live-synthesis',action='store_true',help='Also let the live lead select and integrate the final findings')
     p.add_argument('--max-cost',type=float,default=0)
     p.set_defaults(model='gpt-5.4',reasoning_effort='medium',input_price=2.5,output_price=15,env_file=None,request_timeout=90)
     args=p.parse_args()
+    if args.live_synthesis and not args.live:
+        p.error('--live-synthesis requires --live')
     if args.live and not 0<args.max_cost<=2:
         p.error('Use a positive cap up to $2')
     raise SystemExit(not asyncio.run(run(args)))

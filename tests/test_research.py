@@ -69,6 +69,15 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         args = spawn('Investigate ' + question, research_question_id=question, **kw).arguments
         return self.c.agents[self.c._spawn(self.lead, **args)['agent_id']]
 
+    async def test_replacement_preserves_a_slot_for_research_review(self):
+        self.c.task = replace(self.task, budget=replace(self.task.budget, max_agents=4))
+        self.delegate('research_1')
+        blocked = self.delegate('research_2')
+        self.c._block(blocked, 'Needs replacement')
+        with self.assertRaisesRegex(PolicyDenied, 'reserved for independent verification'):
+            self.delegate('research_2', recover_worker_id=blocked.id)
+        self.assertEqual(len(self.c.agents), 3)
+
     async def test_only_unanswered_blocked_question_can_transfer(self):
         with self.assertRaises(PolicyDenied):
             self.delegate('research_1', files=['owned.txt'])

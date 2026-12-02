@@ -555,7 +555,7 @@ class Controller:
                 limits.update(budget)
             budget = limits
             tools = previous.tools if tools is None else tools
-        if (not self.admission.config and self.repair_workflow and self.task.require_verification
+        if (not self.admission.config and (self.repair_workflow or research_question_id is not None) and self.task.require_verification
                 and self.task.budget.max_agents - len(self.agents) <= 1):
             raise PolicyDenied('The last lifetime slot is reserved for independent verification. '
                                'Finish directly or use active workers; increasing limits requires host continuation.')

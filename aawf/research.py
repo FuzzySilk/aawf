@@ -401,7 +401,9 @@ def workflow(controller, agent):
             {'question_id': child.snapshot['research_question_id'], 'worker_id': child.id, 'status': child.status}
             for child in controller.agents.values() if child.parent_id == agent.id and child.snapshot.get('research_question_id')]
         result['delegation'] = ('To replace a blocked question assignment, call spawn_agent with its research_question_id '
-                                'and recover_worker_id. Keep previously answered questions and their citations.')
+                                'and recover_worker_id. Keep previously answered questions and their citations. When every '
+                                'question has a completed finding, use assemble_research_answer with your selected artifact IDs '
+                                'to preserve all claims and citations before independent review.')
     elif agent.snapshot.get('research_question_id'):
         result['assigned_question'] = agent.snapshot['research_question_id']
     parts=question_requirements(controller.task)
