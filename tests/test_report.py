@@ -32,6 +32,13 @@ class ReportTests(unittest.TestCase):
                           cost=dict(total_tokens=3000, external_cost=.12, uncertain_calls=1, tool_calls=0), elapsed_time=12.5,
                           verification_summary=[dict(author="reviewer", verdict="passed", artifact_id="final", findings=["Arithmetic matches"])] )])
 
+    def test_replacement_names_and_scope(self):
+        self.assertNotIn('Reassigned programming work', report_markdown(self.data))
+        self.data['agents'].append(dict(id='other', role='worker', status='completed'))
+        self.data['events'].append(dict(event_type='BLOCKED_ASSIGNMENT_REPLACED',
+            payload=dict(blocked_worker='worker', replacement='other', files=['display.py'])))
+        self.assertIn('Worker 2 took over from Worker 1. Assigned files: display.py', report_markdown(self.data))
+
     def test_all_contributions_final_decision_cost_and_verification(self):
         markdown = report_markdown(self.data)
         for phrase in ["Approval needed", "Recommend rollback", "Calculated capacity", "Reviewed arithmetic", "Arithmetic matches", "**Drain rate**", "$0.120000", "3,000", "Capacity returns"]:
