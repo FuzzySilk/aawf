@@ -1315,6 +1315,7 @@ programming/research harness or direct peer collaboration.
   after smaller configurations justify the expense. Measure routing/context
   bottlenecks, duplication, saturation and marginal benefit; extract scheduler or
   coordination modules as needed. Higher limits alone do not establish scaling.
+  - [x] December 2, 2026 - Partitioned inventory benchmark through actual AAWF: 16 and 32 scripted workers processed 32 sites correctly on both seeds. Two paired GPT-5.4/medium trials with four and eight concurrent live workers produced exact results at both sizes. Four took 6.03 and 4.97 seconds; eight took 5.44 and 4.83 seconds at higher cost. Neither reached the predeclared 20% latency improvement. Paid 16/32 trials remain conditional. Reproduce with `python -m examples.partitioned_scale --output NEW_DIRECTORY`.
 - [x] **December 2, 2026** — **Selective communication policies:** evaluate relevant-peer discovery,
   groups, targeted sharing and bounded cross-group synthesis after the basic peer
   mode. Compare against simpler policies before increasing orchestration complexity.
