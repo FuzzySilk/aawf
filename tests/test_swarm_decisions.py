@@ -1,9 +1,22 @@
 import unittest
+import tempfile
+from pathlib import Path
 
+from examples.recruitment_replay import replay
 from examples.swarm_decisions import integer_answer, measures, optimum, recruit, trial
 
 
 class DecisionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_real_recruitment_on_disagreement_and_false_consensus(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for n, (values, final, accepted) in enumerate([([1,2,3,3,3],34,True), ([32,32],32,False)]):
+                row = dict(proposals=values, final=final, maximum_solvers=5, capacity=17,
+                           policy='isolated', recruitment='bounded majority')
+                result = await replay(row, Path(folder)/f'replay_{n}.sqlite')
+                self.assertTrue(result['audit_intact'])
+                self.assertEqual(result['completed_workers'], len(values))
+                self.assertEqual(result['status']=='completed', accepted)
+
     def test_frozen_oracle_and_answer_shape(self):
         self.assertEqual(optimum(17), 34)
         for answer in (34, '34', ' 34 '):

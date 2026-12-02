@@ -173,3 +173,24 @@ both leads delivered 34. Each run passed the exhaustive host grader and its trac
 integrity check. Routing and progress between decisions were scripted in this
 control. Run the free equivalent with
 `python -m examples.live_packing_team --output NEW_DIRECTORY`.
+
+
+### Bounded adaptive recruitment
+
+The comparison gives each solver the same independent task. The experimental
+host policy always recruits two. It recruits another on a tie or missing majority
+and stops at a strict majority of all attempts or five total solvers. Workers
+retire when their investigation finishes. This policy uses votes available at
+decision time; it has no access to the grader. It applies to this experiment only.
+
+Both live adaptive repeats stopped at two and the two workers in each agreed on
+the correct value. One lead delivered that result; the other exhausted its output
+allowance during synthesis. Both fixed-two and both fixed-five runs delivered
+correct final answers. Two fixed-five runs each contained a missing worker answer.
+These observations do not establish that recruitment improves or harms quality.
+
+Replay the saved isolated decisions through the controller with
+`python -m examples.recruitment_replay SAVED_DIRECTORY --output NEW_DIRECTORY`.
+All six replays matched actual membership and the final delivery outcomes, with
+an intact trace. Scripted disagreement forced growth to five; a false consensus
+stopped at two and the independent host grader rejected the result.

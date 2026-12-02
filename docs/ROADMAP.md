@@ -1086,10 +1086,11 @@ belongs in this track and is not blocked by the comparison prerequisite.
   permit. The full population/topology matrix is a target, not an automatic paid
   batch. Record marginal benefit and failures; do not presume more agents help.
   - [x] **December 2, 2026** — Repeated 1, 2, 3, 5 and 8 live solver decisions under a constant per-solver allocation. All ten final answers passed. Two further eight-worker runs used the actual AAWF scheduler with two active solver turns allowed; both passed. One worker gave an incorrect value which the final synthesis did not adopt. Reported times and uncertainty are specific to one small fixture.
-- [ ] **S8 — Adaptive recruitment comparison:** after fixed populations are
+- [x] **December 2, 2026** — **S8 — Adaptive recruitment comparison:** after fixed populations are
   understood, compare adaptive spawning/retirement against controlled fixed sizes.
   Retain deterministic host authority; report realized membership and cost instead
   of attributing benefits to requested agent counts that were never reached.
+  - [x] **December 2, 2026** — Compared a bounded majority-based recruitment rule with fixed two- and five-solver teams, twice each. Both adaptive runs used two solvers. One final synthesis was incomplete, so one of two adaptive runs passed versus four of four fixed runs. The runtime reproduced all six membership and delivery outcomes. A separate disagreement control recruited five, and a false-consensus control rejected the final answer. [Method and limits](intentional-exploration.md#bounded-adaptive-recruitment).
 
 Peer collaboration is a core practical harness capability as well as a research
 variable. Swarm experiments share execution, tools, persistence and reporting with
