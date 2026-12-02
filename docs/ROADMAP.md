@@ -503,6 +503,7 @@ the broader modularization commitment remains in section 6.
 - [ ] **Follow-up — Broader coordination and recovery:** extend work-item
   contracts to tool-based programming/research, evaluate correction strategies,
   implement bounded recovery/reassignment policy and the incident/discovery library.
+  - [x] December 2, 2026 - Restart before or after research reassignment. The lead can recover the unanswered question from a settled checkpoint; the completed and blocked workers keep their original accounts, and the cited finding remains available on the same run. A second restart schedules only the lead and replacement.
   - [x] December 2, 2026 - Adaptive research workers can own one configured question. If the worker blocks before producing an answer, the lead may transfer only that question with the remaining tool and budget grant. The frozen API reference trial retained both worker findings and their citations and required independent checks of both answers. Reproduce with `python -m examples.research_reassignment --output NEW_DIRECTORY`.
   - [x] December 2, 2026 - Include host-recorded reassignments in downloadable Markdown and HTML reports, naming both workers and the exact transferred files.
   - [x] December 2, 2026 - On restart the original blocked worker stays retired. Checkpoint restoration schedules the replacement with its saved file ownership and preserves the original worker's account.

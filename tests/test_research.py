@@ -86,6 +86,36 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(PolicyDenied):
             self.delegate('research_2', recover_worker_id=second.id)
 
+    async def test_restart_on_either_side_of_question_transfer(self):
+        from aawf.continuation import checkpoint_state
+        from examples.program_reassignment import spawn
+        first = self.delegate('research_1')
+        second = self.delegate('research_2')
+        finding = self.c._publish(first, ANSWER, 'Saved finding', {'answers':answer_content()['answers'][:1]})
+        await self.c._complete(first, 'Cited finding returned', [finding['id']])
+        self.c._block(second, 'Interrupted without a finding')
+        def restore(controller):
+            state = checkpoint_state(controller, 1, 'paused')
+            restored = Controller(self.task, IdleProvider(), self.store, Registry())
+            enable_web_research(restored)
+            return restore_controller(restored, state, self.task.budget)
+        resumed = restore(self.c)
+        args = spawn('Finish second', research_question_id='research_2', recover_worker_id=second.id).arguments
+        replacement = resumed._spawn(resumed.agents[self.lead.id], **args)['agent_id']
+        try:
+            twice = restore(resumed)
+            self.assertEqual(twice.id, self.c.id)
+            self.assertEqual(twice._resumed_agents, {self.lead.id, replacement})
+            for worker in (first,second):
+                self.assertEqual(twice.ledger.accounts[worker.id], self.c.ledger.accounts[worker.id])
+            self.assertEqual(twice._artifact(finding['id']), finding)
+            with self.assertRaises(PolicyDenied):
+                twice._spawn(twice.agents[self.lead.id], **args)
+        finally:
+            for runner in resumed.runners.values():
+                runner.cancel()
+            await asyncio.gather(*resumed.runners.values(), return_exceptions=True)
+
     def candidate(self, content=None):
         artifact = self.c._publish(self.lead, ANSWER, 'Research answer', content or answer_content())
         reviewer = self.c.agents[self.c._verify(self.lead, artifact['id'])['agent_id']]

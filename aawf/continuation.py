@@ -154,7 +154,9 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
         agent = Agent(**copy.deepcopy(data))
         if not set(agent.tools).issubset(controller.tools.names()):
             raise ValueError('A saved tool capability is unavailable in the current host')
-        if agent.status != 'completed' and agent.id not in retired:
+        # A blocked scoped investigation belongs to the lead's recovery decision.
+        scoped_block = agent.status == 'blocked' and agent.snapshot.get('research_question_id')
+        if agent.status != 'completed' and agent.id not in retired and not scoped_block:
             previous_stop = agent.summary
             agent.status = 'pending'
             agent.summary = 'Resumed from saved checkpoint'
