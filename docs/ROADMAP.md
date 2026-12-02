@@ -205,9 +205,10 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   catches a defect missed by rewritten tests and accepts the repaired program.
   No API calls. Historical results remain unchanged; live effectiveness and
   broader reliability remain open. [Behavior and limits](worker-regressions.md).
-- [ ] Repeat varied realistic tasks that need useful worker contributions, integration,
+- [x] Repeat varied realistic tasks that need useful worker contributions, integration,
   synthesis and independent verification. Measure actual completion and saved output,
   not just agent counts. Include direct-work, parallel-work and failed-review repair cases.
+  - [x] December 2, 2026: A fresh two-worker customer CSV trial repeated the prior accepted delivery. Both worker files survived integration byte-for-byte, both peer messages arrived, independent review passed, and Docker accepted the final program. The saved counter-debugging team and import-repair team also passed independent verification and final host checks. The saved direct CSV delivery completed with separate benchmark checks. Repeated the scripted failed-review repair cycle in Docker. These cases establish repeatability on these fixtures only.
 - [x] **October 28, 2026 — Two-worker coding trial assessed:** both workers supplied
   source/tests, passed focused suites and handed off files retained in the integrated
   CLI. Framework completion/model approval occurred, but independent acceptance
@@ -429,6 +430,7 @@ the broader modularization commitment remains in section 6.
   - 2026-12-01: The reviewer now sees literal quotation mismatches against its own fully inspected cited passages. Separate sources cannot be spliced to manufacture a quotation. Producers see the exact unmet requirement text on rejected reviews. Two frozen-source controls grade wrong citations and omitted qualifications separately. Semantic coverage on varied unrestricted prose remains open.
   - 2026-12-01: Six local Qwen2.5 7B blind judgments covered actual retry-budget and source-read implementation questions. Both accurate answers passed; both wrong qualifications were rejected; both answers omitting a requested qualification were falsely approved. That is 2/4 false approvals on defective answers and 0/2 false rejections on accurate answers. The located failure is completeness, distinct from citation truth. These decision-level probes use real numbered source, not a full AAWF reviewer run. Run examples.research_decisions repository-review locally.
   - [x] Bind each required research detail to a specific candidate claim. On the same six repository-review controls, local Qwen2.5 7B identified both missing qualifications, credited each supplied default, approved both complete answers with the correct mappings and rejected both wrong alternatives. The host records the selected claim text and checks candidate identity, same-question membership and review coverage. Saved v2 reviews retain their existing contract.
+  - [x] December 2, 2026: The live outage-summary control completed under independent review. The reviewer linked service resumption and the remaining entrance restriction to two different exact candidate claims. Host grading found both required details covered.
 - [x] **October 27, 2026 — Claim inspection:** show each claim with only its own
   citations and the assigned reviewer's actual reads; bound previews and retain
   snapshot/read provenance. [Implementation and limits](research-evidence.md#claim-local-reviewer-inspection).
