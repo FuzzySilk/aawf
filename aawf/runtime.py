@@ -673,7 +673,9 @@ class Controller:
         self.emit('ARTIFACTS_READ', {'action': 'read_workspace',
                   'artifact_ids': [a['id'] for a in matches[:20]], 'truncated': len(matches) > 20}, agent)
         return {"artifacts": matches[:20], "truncated": len(matches) > 20,
-                "scope": "Published artifacts only, not source files. Use call_tool read_file with a saved path to inspect actual code/tests/README; list_files lists paths.",
+                "scope": ("Snapshot artifacts contain the handed-off source version. read_file reads your local version."
+                          if self.private_sources else
+                          "Published artifacts only, not source files. Use call_tool read_file with a saved path to inspect actual code/tests/README; list_files lists paths."),
                 "claims": claims, "verification": reviews}
 
     def _query(self, agent, status=None, topic=None, capability=None):

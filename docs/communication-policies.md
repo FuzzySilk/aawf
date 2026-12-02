@@ -5,21 +5,22 @@ messages in fixed teams, retaining V2 lifetime role pools, solver concurrency,
 budgets and independent verification. C2's communicating-population implementation
 is complete; live swarm effectiveness is not established by these local tests.
 
-V3 also implements restricted communication policies for **artifact-only** runs.
-It refuses shared tools and custom context providers for those policies rather
-than presenting a message restriction as complete workspace isolation.
+The mediated and isolated policies support artifact-only teams and the private
+source profile. The latter gives solvers separate text workspaces and optional
+Docker unittest. Shared tools and custom context hooks are excluded from
+restricted runs. [Use the CLI profile](#private-source-workspaces).
 
 ## Policy matrix
 
 | Channel | `direct_peer` | `coordinator_mediated` | `isolated` |
 | --- | --- | --- | --- |
 | Solver messages/broadcasts | Any solver pair, including fixed-team siblings | Only lead-to-worker or worker-to-lead | No solver messages, including lead relays |
-| Worker artifact reads | Shared published artifacts | Own artifacts plus explicit artifact references handed off by the lead | Own artifacts only |
+| Worker artifact reads | Shared published artifacts; private source snapshots require an explicit handoff | Own artifacts plus explicit artifact references handed off by the lead | Own artifacts only |
 | Lead artifact reads | Shared published artifacts | Shared published artifacts | Own artifacts plus results of completed workers |
 | Worker roster/summary access | Shared solver roster and summaries | Own row and lead metadata, with lead summary hidden | Own row only |
 | Claims, review metadata and context recall | Visible records, with verifier restrictions | Filtered to authorized records; hidden IDs cannot be used as evidence/contradictions | Own records; lead aggregates after worker completion |
 | Inherited context | Existing authorized solver forks | Fixed host assignments and public task inputs | Fixed host assignments and public task inputs |
-| Tools | Existing host-granted shared tools, including program mode | None in this first version | None in this first version |
+| Tools | Shared tools or private source profile | Private source tools or artifact-only | Private source tools or artifact-only |
 
 All agents retain the host's public objective, requirements and static task context.
 The isolation policy concerns solver results, not hiding those shared inputs.

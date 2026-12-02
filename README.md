@@ -725,7 +725,7 @@ execution. Use a fresh controller per task and a single writer per database.
 
 ## Project map
 
-- `aawf/communication.py`: [V3 peer routing, message limits and result visibility](docs/communication-policies.md); restricted policies currently require artifact-only runs.
+- `aawf/communication.py`: [V3 peer routing, message limits and result visibility](docs/communication-policies.md); restricted policies support artifact-only teams and private source workspaces.
 - `aawf/investigations.py`: [V6 investigation outcomes](docs/investigation-outcomes.md); opt-in artifacts-only workers can account for unsuccessful or partial work while final acceptance stays strict.
 - `aawf/work_ledger.py`: [V7 host progress cards](docs/work-ledger.md); durable obligations, evidence references, dependency state and next-step guidance, with a GUI Progress tab.
 - `aawf/exploration.py`: [V4 intentional same-problem exploration](docs/intentional-exploration.md), declared approaches and audited attempt coverage.

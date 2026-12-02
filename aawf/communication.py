@@ -123,6 +123,10 @@ class CommunicationPolicy:
     def context(self):
         usage = self.usage()
         return {'policy': self.config.communication,
+                **({'source_handoffs': 'Edits stay private. Use snapshot_file(path), then send the snapshot ID '
+                    'in artifact_refs on an allowed route. Read received bytes using read_artifacts. '
+                    'Your local file stays unchanged until you write it. Isolated workers complete their '
+                    'investigations with the snapshot ID for the lead.'} if self.c.private_sources else {}),
                 'remaining_messages': self.config.max_messages - usage['messages'],
                 'remaining_message_bytes': self.config.max_message_bytes - usage['bytes'],
                 'instruction': 'Topology applies to messages, artifact/claim reads, roster summaries, waits and context recall. '
