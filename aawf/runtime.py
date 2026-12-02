@@ -526,9 +526,15 @@ class Controller:
             raise PolicyDenied('Return a finding to the lead before delegating more research')
         if research_question_id is not None:
             from .research_assignments import assignment
-            if role != 'worker' or files is not None:
+            if role != 'worker' or (files is not None and files != []):
                 raise PolicyDenied('Research questions require a worker with no file assignment')
             previous = assignment(self, agent, research_question_id, recover_worker_id)
+            source_tools = {'web_read', 'web_find', 'web_sources', 'web_fetch', 'web_search', 'read_file', 'list_files'}
+            grant = previous.tools if previous else agent.tools
+            if tools is not None and not set(tools).issubset(source_tools.intersection(grant)):
+                raise PolicyDenied('Research workers may only receive permitted source-reading tools')
+            tools = [name for name in grant if name in source_tools] if tools is None else tools
+            files = None
         if recover_worker_id is not None and research_question_id is None:
             if not self.file_ownership or role != 'worker':
                 raise PolicyDenied('Scoped worker replacement requires a programming worker')

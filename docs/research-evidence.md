@@ -11,6 +11,22 @@ The CLI accepts repeated `--research-question "Question text"` flags alongside
 `--web-url`. Questions are fixed for the run and its continuations. Use a new run
 to change them. They also become ordinary acceptance-checklist requirements.
 
+## Recovering a delegated question
+
+In adaptive mode, the lead can give a worker a single configured question.
+For example, ask it to retain the first cited finding and reassign just the
+unanswered question if another investigator blocks. Allow five lifetime agent
+slots for one lead, two investigators, one replacement and one verifier.
+
+The lead can use `spawn_agent` with `research_question_id` and the blocked
+worker's `recover_worker_id`. The replacement inherits the remaining budget
+and source-reading permissions. On continuation, the blocked worker stays
+stopped so the lead can make the decision. The lead can use
+`assemble_research_answer` to combine its selected worker findings verbatim.
+The verifier must independently read the source ranges and assess the final
+answer. The downloadable report names each transferred question and shows which
+worker findings and citations survived intact.
+
 ## Answers and citations
 
 Agents publish a `research_answer` artifact. Its input content looks like:

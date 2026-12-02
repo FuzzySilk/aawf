@@ -396,7 +396,7 @@ def workflow(controller, agent):
     if not required: return {}
     result = {'version':1, 'questions':required,
               'instruction':'Each question needs a complete answer, including all requested parts. Use publish_artifact with the content format below. The host assigns claim IDs and source metadata. Do not put source IDs in artifact evidence arrays.'}
-    if agent.id == controller.root_id:
+    if agent.id == controller.root_id and controller.task.features.mode == 'adaptive':
         result['assigned_questions'] = [
             {'question_id': child.snapshot['research_question_id'], 'worker_id': child.id, 'status': child.status}
             for child in controller.agents.values() if child.parent_id == agent.id and child.snapshot.get('research_question_id')]

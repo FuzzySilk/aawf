@@ -70,7 +70,11 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         return self.c.agents[self.c._spawn(self.lead, **args)['agent_id']]
 
     async def test_only_unanswered_blocked_question_can_transfer(self):
-        first = self.delegate('research_1')
+        with self.assertRaises(PolicyDenied):
+            self.delegate('research_1', files=['owned.txt'])
+        with self.assertRaises(PolicyDenied):
+            self.delegate('research_1', tools=['write_file'])
+        first = self.delegate('research_1', files=[])
         second = self.delegate('research_2')
         rows = answer_content()['answers']
         with self.assertRaises(PolicyDenied):
