@@ -346,6 +346,32 @@ python -m examples.partitioned_scale --large-pair --output NEW_DIRECTORY
 
 ## Programming and independent verification
 
+### CSV release decision experiment (December 2, 2026)
+
+A single author and a lead with three workers evaluated the same fictional
+release using GPT-5.4 with medium reasoning. A host replay supplied identical
+observations from a clean import, an interrupted import followed by reopening
+the store, and a backup restore. Each worker wrote an independent position,
+received the other two positions and reconsidered. The lead also recorded a
+position before reading the findings. A fresh reviewer scored each final memo
+without its team label against seven criteria fixed before either run.
+
+Both authors recommended holding production. All three workers and the lead
+already held that position before exchanging evidence. Worker 1 adopted Worker
+2's rollback drill and per-row crash testing. The final memo included per-row
+testing but omitted the drill. It also dropped Worker 1's explanation of why
+the green test missed the failure. Neither final memo required repair of orders
+already skipped. The reviewers scored the single memo 5/7 and the team 6/7;
+checking their reasons against the written criteria gives both 5/7. The team
+reviewer credited a recovery requirement the team memo did not actually state.
+This case demonstrates peer refinement and a missed handoff during synthesis.
+The workers received the same host observations, so it does not test independent
+discovery of a reproduction or spontaneous formation of a team.
+
+Run `python -m examples.csv_release_decision --output NEW_DIRECTORY` for the free
+protocol control. Add `--live` for the matched comparison with a combined [amount omitted] cap.
+The local report preserves each memo, the blinded reviews and the worker exchanges.
+
 In Python build mode, agents save source, tests and documentation in a confined
 workspace. Execution copies a bounded source snapshot into a disposable Docker
 container. It has no network, host mounts or API credentials; runtime changes are
