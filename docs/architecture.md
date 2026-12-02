@@ -311,6 +311,39 @@ reject closed wait cycles. Stable labels identify peers. Message and budget caps
 recorded stops and repeated-action safeguards bound work; these are not a learned
 scheduler or distributed liveness protocol.
 
+### Live scale experiment with 16 and 32 workers
+
+On December 2, 2026, AAWF ran four teams on two generated inventory datasets.
+Each dataset had 32 sites. Each worker examined the latest inventory revision
+for its assigned sites and returned the IDs below minimum stock. A 16-worker
+team handled two sites per worker. A 32-worker team handled one. Each worker
+made one live GPT-5.4 call with medium reasoning. A scripted lead merged the
+findings, and the host checked every worker's answer against an exact reference.
+
+| Dataset and run order | 16 workers | 32 workers | Time saved with 32 |
+| --- | ---: | ---: | ---: |
+| Seed 731, 16 first | 5.188 s | 4.922 s | 0.266 s (5.1%) |
+| Seed 732, 32 first | 4.828 s | 4.812 s | 0.016 s (0.3%) |
+
+All 96 worker assignments returned the exact answer. All four audit chains
+verified, with zero uncertain calls. The client observed 16 and 32 concurrent
+provider requests respectively. Provider-side execution concurrency was unmeasured.
+
+Doubling the team increased average cost per run by 84% and the total bytes of
+worker instructions and input records by about 66%. The lead read findings in
+one batch at 16 workers and two at 32. For this workload, 16 workers delivered
+the same correctness at lower cost with at most 0.266 seconds of extra latency.
+Two datasets give limited timing evidence. A separate experiment would be needed
+to measure whether peer critique helps a larger swarm discover a better answer.
+
+To reproduce the paired comparison, run the command below with a fresh output
+directory for each invocation. The default uses free scripted workers. Add
+`--live --max-cost 2` to use the configured API key with a combined [amount omitted] cap.
+
+```sh
+python -m examples.partitioned_scale --large-pair --output NEW_DIRECTORY
+```
+
 ## Programming and independent verification
 
 In Python build mode, agents save source, tests and documentation in a confined
