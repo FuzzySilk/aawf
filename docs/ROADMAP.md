@@ -660,11 +660,12 @@ the broader modularization commitment remains in section 6.
   metric. Confirmation and causality are not inferred from citations or timing.
   Final full suite: 643 run, 627 passed, 16 optional skips. No API spending.
   [Reporting scope and controls](collaboration-reporting.md).
-- [ ] **Broader semantic observation and live recovery coverage:** assess whether
+- [x] **December 2, 2026** — **Broader semantic observation and live recovery coverage:** assess whether
   peer evidence confirms, corrects or challenges a claim without unsupported
   causal conclusions. Preserve accepted baselines; live recovery from an actual
   unsuccessful worker remains separate from successful evidence reuse. Isolate
   model versus effort later if a cheaper configuration is needed.
+  - [x] **December 2, 2026** — The saved packing lead produced the accepted 34 in one paid synthesis call. Two completed workers accrued zero new events or charges. The original paid decision ledger supplies their costs; the matching controller checkpoint supplies the restored task and agent IDs. Separately, a bounded live follow-up to the earlier worker's suboptimal 32 supplied a feasible optimal witness (zero-based items 0, 2 and 4). The original accepted delivery remains intact. This demonstrates correction in this fixture; it does not attribute the original lead's reasoning to any particular worker.
 - [x] **November 17, 2026 — Restricted-investigation recovery trial prepared:**
   new opt-in profile lets a live worker investigate a refutable restriction while
   another supplies useful partial bounds. Structured checks reject false proofs;
