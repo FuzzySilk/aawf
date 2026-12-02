@@ -76,10 +76,15 @@ if __name__ == '__main__':
     p.add_argument('review_directory', type=Path)
     modes = p.add_mutually_exclusive_group(required=True)
     modes.add_argument('--prepare', type=Path, help='Create a new blinded JSON file for a human assessor')
+    modes.add_argument('--prepare-html', type=Path, help='Create an offline browser ballot that saves completed assessment JSON')
     modes.add_argument('--score', type=Path, help='Read the returned packet with passed, failed or uncertain verdicts')
     args = p.parse_args()
     rows, key = packet(args.review_directory)
-    if args.prepare:
+    if args.prepare_html:
+        from examples.review_ballot import render
+        with args.prepare_html.open('x',encoding='utf-8',newline='\n') as stream:
+            stream.write(render(rows))
+    elif args.prepare:
         with args.prepare.open('x', encoding='utf-8') as stream:
             json.dump(rows, stream, indent=2)
     else:
