@@ -4,6 +4,12 @@ from .store import canonical
 from .tools import PolicyDenied
 
 
+def allows_message(policy, root_id, sender, recipient):
+    if sender.id == recipient.id or 'verifier' in (sender.role, recipient.role):
+        return False
+    return policy == 'direct_peer' or (policy == 'coordinator_mediated' and root_id in (sender.id, recipient.id))
+
+
 class CommunicationPolicy:
     def __init__(self, controller):
         self.c = controller
@@ -17,15 +23,18 @@ class CommunicationPolicy:
     def validate_host(self):
         from .presets import validate_artifact_only
         validate_artifact_only(self.c.task.context)
+        if self.c.private_sources:
+            if (self.c.tools is not self.c.private_sources.registry or self.c.program_delivery or
+                    self.c.context_provider or any(self.c.task.context.get(key) for key in
+                    ('artifact_only', 'python_sandbox', 'web_research', 'project_input', 'fixed_file_assignments',
+                     'operator_file_approval', 'required_files', 'research_contract'))):
+                raise ValueError('Private source workspaces require dedicated tools and context')
+            return
         if (self.restricted or self.c.task.context.get('artifact_only')) and (self.c.tools.names() or self.c.context_provider or self.c.program_delivery):
             raise ValueError('Restricted communication requires artifact-only execution with no shared tools or custom context provider; separate workspace visibility is not implemented')
 
     def message_allowed(self, sender, recipient):
-        if sender.id == recipient.id or 'verifier' in (sender.role, recipient.role):
-            return False
-        if self.config.communication == 'isolated':
-            return False
-        return self.config.communication == 'direct_peer' or self.c.root_id in (sender.id, recipient.id)
+        return allows_message(self.config.communication, self.c.root_id, sender, recipient)
 
     def record_visible(self, agent, record, *, artifact=False):
         if record.get('author') == agent.id:
@@ -40,6 +49,11 @@ class CommunicationPolicy:
                         self.claim_view(record) in target['content'].get('claims', []))
             return (record['id'] == target['id'] or
                     (record['id'] in target.get('evidence', []) and author and author.role != 'verifier'))
+        if artifact and self.c.private_sources and record['type'] == 'private_source_snapshot':
+            if self.config.communication == 'isolated':
+                return agent.id == self.c.root_id and bool(author and author.status == 'completed')
+            return any(m['to'] == agent.id and record['id'] in m['artifact_refs']
+                       for m in self.c.store.records(self.c.id, 'message'))
         if agent.id == self.c.root_id:
             return self.config.communication != 'isolated' or bool(author and author.status == 'completed')
         if self.config.communication == 'direct_peer':

@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated December 1, 2026. This consolidates the open work in the detailed TODO,
+Updated December 2, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -205,7 +205,7 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   catches a defect missed by rewritten tests and accepts the repaired program.
   No API calls. Historical results remain unchanged; live effectiveness and
   broader reliability remain open. [Behavior and limits](worker-regressions.md).
-- [x] Repeat varied realistic tasks that need useful worker contributions, integration,
+- [x] **December 2, 2026** — Repeat varied realistic tasks that need useful worker contributions, integration,
   synthesis and independent verification. Measure actual completion and saved output,
   not just agent counts. Include direct-work, parallel-work and failed-review repair cases.
   - [x] December 2, 2026: A fresh two-worker customer CSV trial repeated the prior accepted delivery. Both worker files survived integration byte-for-byte, both peer messages arrived, independent review passed, and Docker accepted the final program. The saved counter-debugging team and import-repair team also passed independent verification and final host checks. The saved direct CSV delivery completed with separate benchmark checks. Repeated the scripted failed-review repair cycle in Docker. These cases establish repeatability on these fixtures only.
@@ -229,7 +229,7 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   functional success with a demonstrated test-preservation gap, not a full team
   acceptance pass. Cost [amount omitted] / 48 calls, no uncertain usage or overrun.
   [Outcome and evidence](log-report-team.md#fresh-trial-outcome--november-3-2026).
-- [x] Improve targeted repair after failed reviews: fix every substantive requirement,
+- [x] **December 2, 2026** — Improve targeted repair after failed reviews: fix every substantive requirement,
   preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
   - [x] December 2, 2026: The typed repair action and template now list only requirements still missing notes for the current manifest. Batch recording commits atomically and identical submissions reuse the original notes. A forced mid-batch failure rolled back, partial and duplicate submissions converged, and the normal Docker reject/repair/review cycle passed. Passing old criteria stays visible in the original report; fresh independent review still decides the revision.
 - [x] **November 3, 2026 — Local repair submission and admission diagnostics:**
@@ -255,7 +255,7 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   execution the lead sees remaining fresh attempts after role limits, unstarted
   fixed workers and previously used slots. Failed reviews still count. Actual
   review admission also checks evidence, protected final slots and budgets.
-- [x] Strengthen worker completion evidence: actual deliverables and meaningful tests,
+- [x] **December 2, 2026** — Strengthen worker completion evidence: actual deliverables and meaningful tests,
   rather than plausible handoff claims or file existence alone.
   **Completed targeted step, November 3:** preserve and rerun eligible original
   worker suites against integrated source, with explicit independent decisions for
@@ -323,12 +323,13 @@ from persuasive solver messages; solver-to-solver critique is a different role.
   diversity is not measured reasoning diversity, and live effectiveness remains
   unproven. Adaptive exploration/automatic approach selection remain future work.
   [Implementation, controls and limits](intentional-exploration.md).
-- [ ] **C4 — Communication policies across channels:** implement isolated,
+- [x] **December 2, 2026** — **C4 — Communication policies across channels:** implement isolated,
   coordinator-mediated and direct-peer conditions with consistent message,
   broadcast, artifact and inherited-context visibility. Preserve shared public
   inputs while preventing solver-result leakage in isolated conditions.
   Bound communication volume and work lifetime; message arrival alone must not
   keep a swarm alive indefinitely. Preserve stopping, cancellation and resume.
+  - [x] **December 2, 2026** — Verified private per-agent source and document workspaces across all three message policies, including exact snapshot handoffs, independent verifier reads, private Docker unittest and checkpoint restore. An edit made one worker’s test pass while the other worker’s test on the original code still failed. Restricted research uses supplied documents. Live web tools continue to use their existing profile. [CLI and limits](communication-policies.md#private-source-workspaces).
 - [x] **November 3, 2026 — C4 bounded channels and artifact-only isolation:** V3
   enforces message/broadcast routes, artifact/claim/evidence visibility, summaries,
   waits and context recall. Cumulative delivery/byte limits survive continuation;
@@ -410,7 +411,7 @@ the broader modularization commitment remains in section 6.
   The dashboard and CLI offer the registered checks, including CSV totals and
   the text-analysis toolkit. Both use the evaluator's Docker-tested contracts.
   The dashboard sends only the selected profile ID, and the host binds its hash.
-- [x] Catch stale README text, missing/weak regression tests, vacuous behavioral
+- [x] **December 2, 2026** — Catch stale README text, missing/weak regression tests, vacuous behavioral
   checks and invented secondary defects more reliably.
   - [x] Add independent Docker controls for a vacuous zero-input regression,
     a stale README worked example and a valid renamed test. See
@@ -802,7 +803,7 @@ belongs in this track and is not blocked by the comparison prerequisite.
     Each saved edit passed its own suite and held-out readings and failed the
     opposite installation's readings. This closes the post-read follow-up for
     this task. [Paired experiment](collaboration-reporting.md#paired-repairs-after-reading-peer-evidence).
-- [x] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
+- [x] **December 2, 2026** — **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,
   not reference answers. Preserve independent review, final acceptance and old

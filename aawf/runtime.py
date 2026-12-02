@@ -71,6 +71,13 @@ class Controller:
         self.admission = ExecutionAdmission(self)
         from .communication import CommunicationPolicy
         self.communication = CommunicationPolicy(self)
+        self.private_sources = None
+        if 'private_source_files' in self.task.context:
+            from .private_sources import PrivateSources
+            if self.tools.names() or not self.communication.config:
+                raise ValueError('Private source workspaces require a communication policy and dedicated tools')
+            self.private_sources = PrivateSources(self, self.task.context['private_source_files'])
+            self.tools = self.private_sources.registry
         self.communication.validate_host()
         from .exploration import ExplorationPolicy
         self.exploration = ExplorationPolicy(self)
@@ -469,6 +476,8 @@ class Controller:
 
     def _publish(self, agent, type, title, content, evidence=None, confidence=None, objective=None):
         validate_confidence(confidence)
+        if self.private_sources and type == 'private_source_snapshot':
+            content = self.private_sources.snapshot(agent, content)
         contract = self.candidate_checks.contract
         if agent.role == 'verifier' and contract and type == contract.deliverable_type:
             raise PolicyDenied('A verifier reviews the assigned candidate. A solver must publish any replacement.')
@@ -923,7 +932,8 @@ class Controller:
                 payload['write_intent'] = receipt
         call = self.emit("TOOL_CALLED", payload, agent, tool_cost=tool.cost)
         try:
-            result = await self.tools.invoke(name, arguments)
+            result = (await self.private_sources.invoke(agent, name, arguments) if self.private_sources
+                      else await self.tools.invoke(name, arguments))
             if len(canonical(result).encode()) > 64_000:
                 raise ValueError("Tool output exceeds 64 KB; write an artifact and return a reference")
         except BaseException as exc:

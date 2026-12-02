@@ -65,12 +65,12 @@ def check_execution_request(task):
     # A preflight hint for explicit Python test-execution requests, not a
     # permissions inference: the host never silently grants execution tools.
     explicit = ('tests in the sandbox' in text or 'tests pass against the final saved source' in text)
-    if explicit and not task.context.get('python_sandbox'):
+    if explicit and not (task.context.get('python_sandbox') or task.context.get('private_test_environment')):
         raise RunSettingsError('This task explicitly requires test execution. Enable “Build & test a Python program” before starting or continuing; file-only mode cannot execute those tests.')
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
+    if not isinstance(data, dict) or set(data) - {"private_source_files", "reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -79,6 +79,8 @@ def validate_request(data):
     if kind not in ("live", "demo"):
         raise ValueError("Choose a live run or the scripted demo")
     if kind == "demo":
+        if 'private_source_files' in data:
+            raise RunSettingsError('Private sources require a configured team')
         if 'reference_documents' in data:
             raise RunSettingsError('Shared reference documents require a live task')
         if data.get("role_models"):
@@ -114,7 +116,7 @@ def validate_request(data):
         raise ValueError("A dashboard limit is too large; use the CLI for larger workloads")
     from .organization import Organization
     organization = Organization.from_dict(data['organization']) if data.get('organization') is not None else None
-    if organization and organization.version >= 3 and organization.communication != 'direct_peer' and not data.get('artifact_only'):
+    if organization and organization.version >= 3 and organization.communication != 'direct_peer' and not (data.get('artifact_only') or data.get('private_source_files')):
         raise RunSettingsError('Restricted communication requires artifact-only execution. Select Artifacts only and clear Python, file import and web settings before starting.')
     if organization and organization.version >= 2:
         required_slots = organization.coordinator_slots + organization.worker_slots + organization.verifier_slots
@@ -149,6 +151,12 @@ def validate_request(data):
     if required_files and not python_sandbox:
         raise ValueError("Required output files require Python build mode")
     context = {"python_sandbox": python_sandbox, "required_files": required_files, 'python_profile': profile}
+    if 'private_source_files' in data:
+        from .private_sources import validate_private_sources
+        if (python_sandbox or data.get('artifact_only') or data.get('web_research') or not organization
+                or organization.version < 3 or data.get('research_questions')):
+            raise RunSettingsError('Choose dedicated private sources and an explicit communication policy')
+        context['private_source_files'] = validate_private_sources(data['private_source_files'])
     if 'reference_documents' in data:
         context['reference_documents'] = reference_documents(data['reference_documents'])
     if 'reviewed_program_summary' in data:
@@ -476,7 +484,11 @@ class Dashboard:
                     org = request.pop('organization')
                     request.update(preset='flexible', team={'delegation': preset['delegation'], 'review': preset['review'],
                         **{key: org[key] for key in ('worker_slots','verifier_slots','communication','max_active_solvers')}})
+                if 'private_source_files' in saved_context:
+                    request['private_source_files'] = saved_context['private_source_files']
                 _, _, task, effort = validate_request(request)
+                if 'private_test_environment' in saved_context:
+                    task.context['private_test_environment'] = saved_context['private_test_environment']
                 if 'web_search_cost' in state['task']['context']:
                     task.context['web_search_cost'] = state['task']['context']['web_search_cost']
                 search_settings = self._search(task)
@@ -492,7 +504,7 @@ class Dashboard:
                     settings = {**settings, 'reasoning_effort': effort}
                 image_id = None
                 workspace = FileWorkspace(run.directory / 'files')
-                capabilities = [] if task.context.get('artifact_only') else workspace.tools()
+                capabilities = [] if task.context.get('artifact_only') or task.context.get('private_source_files') else workspace.tools()
                 if task.context.get('python_sandbox'):
                     sandbox = self._sandbox(task, state['task']['context'].get('execution_environment'))
                     image_id = sandbox['image_id']
@@ -544,7 +556,7 @@ class Dashboard:
                 else:
                     provider = self.live_factory(**settings)
                 workspace = FileWorkspace(run.directory / "files")
-                capabilities = [] if task.context.get('artifact_only') else workspace.tools()
+                capabilities = [] if task.context.get('artifact_only') or task.context.get('private_source_files') else workspace.tools()
                 if run.sandbox_image:
                     capabilities += DockerPython(workspace, run.sandbox_image, task.context['execution_environment']).tools()
                 registry = Registry(capabilities)

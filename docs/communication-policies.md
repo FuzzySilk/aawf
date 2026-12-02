@@ -126,6 +126,37 @@ it does not measure model-selected collaboration, quality gains or real swarm
 behavior. A paid model trial remains separate and requires a chosen cap.
 
 Restricted topology with programming/research tools still needs per-agent
-workspace/source visibility and is rejected today. C4 therefore remains open for
+workspace/source visibility and was rejected in the November implementation. C4 remained open for
 that extension. The subsequent [V4 exploration implementation](intentional-exploration.md)
 adds fixed same-problem strategies using these policies. C5 presets/UI followed on November 4.
+
+
+## Private source workspaces
+
+On December 2, 2026, the CLI added private UTF-8 source files and reference
+documents. From a project directory, give each worker the same starting files.
+Choose an output directory for the run. For example:
+
+```powershell
+python -m aawf run "Repair the parser and review its tests" --preset controlled_experiment --strategy decomposition --worker "Repair the parser" --worker "Investigate edge cases" --communication coordinator_mediated --private-source-file parser.py --private-source-file test_parser.py --private-tests --output ../parser-trial
+```
+
+Add `--preview` to inspect the configuration before starting. The named files
+must already exist. Each agent can list, read, write and edit its own copy,
+up to 32 KB per workspace. With Docker enabled, unittest runs on a disposable
+copy, including only the files visible to that agent. Verifiers can read the
+assigned snapshot version and run tests. Other seeded files retain their initial
+versions unless individually included as evidence and inspected as artifacts.
+
+A solver calls `snapshot_file` with a path, then sends the returned artifact ID.
+Direct peers can send directly. Mediated workers pass the reference through the
+lead. An isolated solver cannot send a message. The lead can collect its snapshot
+after it completes. Recipients read the immutable content with `read_artifacts`
+and choose whether to copy it into their own file. Sharing or later editing a
+snapshot never patches another worker's workspace. The trace records reads,
+messages and private edits for the operator. The original input files stay on disk.
+
+The same mechanism supports offline research on supplied documents. Live web
+retrieval and the shared program-delivery workflow have separate execution
+profiles. The CLI private-file profile delivers selected artifacts in the run
+report. The source ZIP belongs to the shared program-delivery workflow.

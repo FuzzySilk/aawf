@@ -135,6 +135,16 @@ def run_task(args):
     if reserve and request.get('mode') != 'single' and not args.single:
         context['completion_reserve_percent'] = reserve
     if args.artifact_only: context['artifact_only'] = True
+    private_paths = getattr(args, 'private_source_file', [])
+    if private_paths:
+        if (args.artifact_only or args.python_sandbox or web or args.project_dir or args.approve_file_changes
+                or args.research_question):
+            raise ValueError('Choose dedicated private sources without shared program, approval or web workflows')
+        files = read_selected(Path.cwd(), private_paths)
+        from .private_sources import validate_private_sources
+        context['private_source_files'] = validate_private_sources(files)
+    if getattr(args, 'private_tests', False) and not private_paths:
+        raise ValueError('--private-tests requires --private-source-file')
     if getattr(args, 'approve_file_changes', False):
         if args.artifact_only or (not args.preview and not sys.stdin.isatty()):
             raise ValueError('--approve-file-changes requires file tools and an interactive terminal')
@@ -151,8 +161,10 @@ def run_task(args):
         context['fixed_file_assignments'] = groups
     validate_artifact_only(context)
     org = Organization.from_dict(request['organization']) if request.get('organization') else None
-    if org and org.version >= 3 and org.communication != 'direct_peer' and not args.artifact_only:
-        raise ValueError('Restricted communication requires --artifact-only; shared tools are not isolated')
+    if private_paths and (not org or org.version < 3):
+        raise ValueError('Private sources require an explicit communication policy')
+    if org and org.version >= 3 and org.communication != 'direct_peer' and not (args.artifact_only or private_paths):
+        raise ValueError('Restricted communication requires --artifact-only or --private-source-file')
     review_briefs = set(args.review_brief)
     briefs = []
     for number, brief_text in args.worker_brief:
@@ -305,7 +317,11 @@ async def execute(args):
     search_settings = None
     selected_task = run_task(args) if args.command == 'run' else None
     if args.command == 'run' and args.preview:
-        print(json.dumps({'task': asdict(selected_task), 'tools': 'none' if args.artifact_only else
+        view = asdict(selected_task)
+        if args.private_source_file:
+            view['context']['private_source_files'] = sorted(view['context']['private_source_files'])
+        print(json.dumps({'task': view, 'tools': 'private text files and Docker unittest' if args.private_tests else
+              'private text files' if args.private_source_file else 'none' if args.artifact_only else
               'file tools plus explicitly enabled Python/web tools',
               'note': 'Configuration preview only; no model calls, keys, Docker checks or output files. Execution readiness is checked when starting.'}, indent=2))
         return 0
@@ -348,7 +364,12 @@ async def execute(args):
             if overrides:
                 provider = RoleProvider(provider, overrides)
             workspace = FileWorkspace(args.output / "files")
-            capabilities = [] if task.context.get('artifact_only') else workspace.tools()
+            capabilities = [] if task.context.get('artifact_only') or args.private_source_file else workspace.tools()
+            if args.private_tests:
+                state = sandbox_status()
+                if not state['ready']:
+                    raise ValueError(state['message'])
+                task.context['private_test_environment'] = state['execution_environment']
             if args.python_sandbox:
                 state = sandbox_status(args.python_profile)
                 if not state["ready"]:
@@ -423,7 +444,10 @@ def main(argv=None):
     run.add_argument('--simple-recovery', action='store_true', help='Opt into V9 typed recovery and repeated-action pause; automatic candidate checks require a host contract; requires exploration and --artifact-only')
     run.add_argument('--strategy', choices=['decomposition', 'independent_attempts', 'collaborative_exploration'], help='Controlled experiment strategy')
     run.add_argument('--communication', choices=['isolated', 'coordinator_mediated', 'direct_peer'], help='Controlled experiment communication policy')
-    run.add_argument('--artifact-only', action='store_true', help='No file, Python or web tools; required for restricted experiments')
+    run.add_argument('--artifact-only', action='store_true', help='Use published artifacts without file, Python or web tools')
+    run.add_argument('--private-source-file', action='append', default=[], metavar='PATH',
+                     help='Seed one relative source or document into every agent private workspace (repeatable)')
+    run.add_argument('--private-tests', action='store_true', help='Enable isolated Docker unittest on each private workspace')
     run.add_argument('--worker-files', action='append', default=[], help='JSON list of writable paths, repeated for each worker in Python build mode')
     run.add_argument('--preview', action='store_true', help='Print resolved settings without credentials, model calls or creating a run')
     run.add_argument('--role-model', nargs=4, action='append', default=[], metavar=('ROLE','MODEL','INPUT_PRICE','OUTPUT_PRICE'),

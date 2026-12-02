@@ -208,9 +208,12 @@ follow-up, or pause. Final verification remains strict. These controls do not
 automatically restart workers or increase budgets.
 
 The investigation/progress/recovery options currently require artifact-only
-exploration. Isolated and lead-mediated experimental policies also require that
-scope; they do not provide isolated programming or web workspaces yet. Automatic
-candidate checking requires a host-supplied contract, not just a natural-language
+exploration. For a fixed programming or document team, the CLI can give each
+worker private copies of named inputs. Use `--private-source-file PATH` for
+each input and optionally `--private-tests` for Docker unittest. An edit stays
+in its owner's workspace. Workers hand off an immutable version by sending its
+artifact reference along an allowed route. See the [private workspace example](docs/communication-policies.md#private-source-workspaces).
+Automatic candidate checking requires a host-supplied contract, not just a natural-language
 goal. Each check identifies who submitted the artifact and who requested the
 check. A verifier can check its assigned candidate and issue a verdict. If a
 replacement is needed, a solver publishes it. See [presets](docs/team-presets.md), [investigation outcomes](docs/investigation-outcomes.md)

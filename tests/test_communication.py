@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import tempfile
 import time
 import unittest
@@ -24,6 +25,76 @@ def team(policy='direct_peer', **options):
 
 
 class CommunicationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_private_source_routes_and_immutable_verifier_input(self):
+        for policy in ('direct_peer', 'coordinator_mediated', 'isolated'):
+            with self.subTest(policy=policy):
+                task = replace(team(policy), context={'private_source_files': {'app.py': 'value = 1'}})
+                c = self.controller(task)
+                root = c._new_agent('Lead', role='lead')
+                c.root_id = root.id
+                a, b = c._new_agent('A', root), c._new_agent('B', root)
+                args = {'path': 'app.py'}
+                await c._tool(a, 'edit_file', {**args, 'old_text': '1', 'new_text': '2'})
+                snap = await c._tool(a, 'snapshot_file', args)
+                await c._tool(a, 'write_file', {**args, 'content': 'value = 3'})
+                self.assertEqual(await c._tool(b, 'read_file', args), 'value = 1')
+                self.assertFalse(c.communication.record_visible(root, snap, artifact=True))
+                self.assertFalse(c.communication.record_visible(b, snap, artifact=True))
+                if policy == 'isolated':
+                    with self.assertRaises(PolicyDenied):
+                        c._message(a, b.id, 'Inspect', artifact_refs=[snap['id']])
+                    a.status = 'completed'
+                    self.assertTrue(c.communication.record_visible(root, snap, artifact=True))
+                else:
+                    if policy == 'coordinator_mediated':
+                        with self.assertRaises(PolicyDenied):
+                            c._message(a, b.id, 'Inspect', artifact_refs=[snap['id']])
+                        c._message(a, root.id, 'Inspect', artifact_refs=[snap['id']])
+                    c._message(root if policy == 'coordinator_mediated' else a, b.id, 'Inspect', artifact_refs=[snap['id']])
+                    self.assertTrue(c.communication.record_visible(b, snap, artifact=True))
+                reviewer = c._new_agent('Review', root, role='verifier', verification_target=snap['id'])
+                self.assertEqual(await c._tool(reviewer, 'read_file', args), 'value = 2')
+                self.assertEqual(await c._tool(a, 'read_file', args), 'value = 3')
+                self.assertEqual(await c._tool(b, 'read_file', args), 'value = 1')
+                self.assertTrue(self.store.verify_integrity())
+
+    async def test_private_source_checkpoint_preserves_ownership_and_delivery(self):
+        task = replace(team('coordinator_mediated'), context={'private_source_files': {'notes.md': 'public'}})
+        c = self.controller(task)
+        root = c._new_agent('Lead', role='lead')
+        c.root_id = root.id
+        a, b = c._new_agent('A', root), c._new_agent('B', root)
+        await c._tool(a, 'write_file', {'path': 'notes.md', 'content': 'private observation'})
+        ref = (await c._tool(a, 'snapshot_file', {'path': 'notes.md'}))['id']
+        c._message(a, root.id, 'Review my notes', artifact_refs=[ref])
+        save_checkpoint(c, SimpleNamespace(elapsed_time=.01, status='paused'))
+        resumed = self.controller(task)
+        restore_controller(resumed, load_checkpoint(self.store, c.id), task.budget)
+        self.assertEqual(resumed.private_sources.files(resumed.agents[a.id])['notes.md'], 'private observation')
+        self.assertNotIn('private observation', canonical(resumed._context(resumed.agents[b.id])))
+        self.assertEqual(resumed._visible_workspace_artifacts(resumed.agents[b.id]), [])
+        resumed._message(resumed.agents[root.id], b.id, 'Read the frozen notes', artifact_refs=[ref])
+        self.assertEqual(resumed._visible_workspace_artifacts(resumed.agents[b.id])[0]['id'], ref)
+
+    @unittest.skipUnless(os.environ.get('AAWF_DOCKER_TESTS') == '1', 'Requires local Docker')
+    async def test_docker_executes_only_one_private_workspace(self):
+        from aawf.sandbox import sandbox_status
+        state = sandbox_status()
+        self.assertTrue(state['ready'], state)
+        files = {'value.py':'n = 1', 'test_value.py':
+                 'import unittest\nfrom value import n\nclass Check(unittest.TestCase):\n def test_value(self): self.assertEqual(n, 2)'}
+        task = replace(team('isolated'), context={'private_source_files':files,
+                       'private_test_environment':state['execution_environment']})
+        c = self.controller(task)
+        root = c._new_agent('Lead', role='lead')
+        c.root_id = root.id
+        a, b = c._new_agent('A', root), c._new_agent('B', root)
+        await c._tool(a, 'edit_file', {'path':'value.py','old_text':'1','new_text':'2'})
+        self.assertTrue((await c._tool(a, 'run_tests', {}))['success'])
+        failed = await c._tool(b, 'run_tests', {})
+        self.assertFalse(failed['success'])
+        self.assertIn('AssertionError: 1 != 2', failed['stderr'])
+
     async def test_dashboard_and_readable_report_expose_direct_peer_policy(self):
         config = team(max_active_solvers=1).organization
         request = {'request_id': 'direct-peer-team', 'objective': 'Work', 'fixed_subtasks': ['A', 'B'], 'organization': asdict(config)}
