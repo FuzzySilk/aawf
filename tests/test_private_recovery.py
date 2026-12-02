@@ -22,7 +22,12 @@ from aawf.gui import Dashboard
 from aawf.private_sources import PrivateSources
 from aawf.runtime import Controller
 from aawf.store import Store
-stage, tool = sys.argv[2:]
+stage, tool = sys.argv[2:4]
+seed_files = {'notes.txt': 'seed'}
+if sys.argv[4:] == ['absent']:
+    seed_files = {'another.txt': 'keep'}
+elif sys.argv[4:] == ['matching']:
+    seed_files = {'notes.txt': 'seed!'}
 original_invoke = PrivateSources.invoke
 async def crash(self, agent, name, arguments):
     if stage == 'before':
@@ -50,12 +55,37 @@ class Writer:
         return Decision('call_tool',dict(name=tool,arguments=dict(path='notes.txt',**params)),Usage(4,3,.002))
 d=Dashboard(sys.argv[1],settings_loader=lambda:{},live_factory=lambda **_:Writer())
 d.start(dict(organization=asdict(OrganizationV3()), objective='Write a private note',request_id='private-recovery',
-             private_source_files={'notes.txt':'seed'}))
+             private_source_files=seed_files))
 time.sleep(12)
 """
 
 
 class PrivateRecoveryTests(unittest.TestCase):
+    def test_creation_and_already_matching_bytes_across_restarts(self):
+        for initial in ('absent', 'matching'):
+            for stage in ('before', 'after', 'completed'):
+                with self.subTest(initial=initial, stage=stage), tempfile.TemporaryDirectory() as tmp:
+                    command = [sys.executable, '-c', CRASH, tmp, stage, 'write_file', initial]
+                    self.assertEqual(subprocess.run(command, timeout=20).returncode, 73)
+                    directory, = Path(tmp).glob('gui_*')
+                    for _ in range(2):
+                        with closing(Dashboard(tmp)) as dashboard:
+                            self.assertEqual(dashboard.snapshot(directory.name)['state'], 'paused')
+                        with closing(Store.readonly(directory / 'trace.sqlite')) as store:
+                            events = store.events()
+                            calls = [e for e in events if e['event_type'] == 'TOOL_CALLED']
+                            self.assertEqual(len(calls), 1)
+                            call, = calls
+                            state, = store.records(call['task_id'], 'checkpoint')
+                            receipt = state['reconciled_write']
+                            self.assertEqual(receipt['call_id'], call['event_id'])
+                            self.assertEqual(receipt['retried'], initial == 'absent' and stage == 'before')
+                            writes = [e for e in events if e['event_type'] == 'PRIVATE_FILE_WRITTEN']
+                            self.assertEqual(len(writes), int(initial == 'absent'))
+                            if writes:
+                                self.assertEqual(writes[0]['payload']['record']['content'], 'seed!')
+                            self.assertTrue(store.verify_integrity())
+
     def test_recovery_commit_is_atomic(self):
         with tempfile.TemporaryDirectory() as tmp:
             child = subprocess.run([sys.executable,'-c',CRASH,tmp,'before','write_file'], timeout=20)
