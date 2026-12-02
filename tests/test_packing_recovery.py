@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 from aawf import Decision, Usage
-from examples.recover_packing import recover
+from examples.recover_packing import recover, report_saved
 from examples.recruitment_replay import replay
 
 
@@ -33,6 +33,8 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(result['same_task'])
                 self.assertEqual(result['worker_events'],0)
                 self.assertAlmostEqual(result['cumulative_condition_cost'],.04)
+                report_saved(directory,checkpoint,destination)
+                self.assertIn('Additional worker calls, tokens and charges: zero.',(destination/'report.md').read_text())
                 with self.assertRaises(FileExistsError):
                     await recover(directory,checkpoint,destination,provider,.3)
                 provider.next.assert_awaited_once()

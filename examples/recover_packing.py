@@ -11,6 +11,7 @@ from aawf.config import openai_settings
 from aawf.continuation import load_checkpoint, restore_controller, task_from_dict
 from aawf.providers import OpenAIProvider
 from aawf.store import Store
+from aawf.trace import export_trace
 from examples.research_decisions import context
 from examples.swarm_decisions import ITEMS, integer_answer, optimum
 
@@ -60,7 +61,8 @@ def source_row(directory):
     if assessment['fixture']!='packing_v1' or len(matches)!=1:
         raise ValueError('Expected one unfinished adaptive packing synthesis')
     row = matches[0]
-    if [e['result'] for e in ledger if e['event']=='completed_condition'].count(row)!=1:
+    if (row['capacity']!=17 or any(type(v) is not int for v in row['proposals'])
+            or [e['result'] for e in ledger if e['event']=='completed_condition'].count(row)!=1):
         raise ValueError('Assessment differs from the settled decision ledger')
     prefix = f"recruitment/{row['repeat']-1}/{row['maximum_solvers']}/{row['policy']}/True/"
     settled = [e for e in ledger if e['event']=='charged' and e['condition'].startswith(prefix)]
@@ -69,6 +71,43 @@ def source_row(directory):
             any(abs(charges.get(prefix+f"{c['role']}/{i}",-1)-c['cost'])>1e-8 for i,c in enumerate(row['calls']))):
         raise ValueError('Original role charges are missing, duplicated or inconsistent')
     return row, charges
+
+
+def report_saved(run, checkpoint, destination):
+    row,charges=source_row(run)
+    with closing(Store.readonly(checkpoint)) as original, closing(Store.readonly(destination/'trace.sqlite')) as saved:
+        prefix=original.events()
+        events=saved.events()
+        if not prefix or not original.verify_integrity() or not saved.verify_integrity() or events[:len(prefix)]!=prefix:
+            raise ValueError('Continuation does not extend the supplied checkpoint')
+        tid=prefix[0]['task_id']
+        if events[-1]['event_type']!='CHECKPOINT_SAVED' or events[-1]['task_id']!=tid:
+            raise ValueError('Continuation has no settled final checkpoint')
+        before,after=load_checkpoint(original,tid),events[-1]['payload']['record']
+        workers=[a['id'] for a in original.records(tid,'agent') if a['role']=='worker']
+        root=before['root_id']
+        tail=events[len(prefix):]
+        if (not tail or set(before['accounts'])!=set(after['accounts']) or
+                any(e['agent_id'] in workers for e in tail) or any(
+                    before['accounts'][w][key]!=after['accounts'][w][key]
+                    for w in workers for key in ('cost','tokens','reserved_cost','reserved_tokens'))):
+            raise ValueError('Worker activity, membership or accounting changed')
+        lead_cost=after['accounts'][root]['cost']-before['accounts'][root]['cost']
+        finals=[a['content'] for a in saved.records(tid,'artifact') if a['type']=='decision']
+        worker_cost=sum(cost for tag,cost in charges.items() if '/solver/' in tag)
+        candidates=', '.join(map(str,finals)) or 'none'
+        answers=' and '.join(map(str,row['proposals']))
+        lines=['# Saved packing recovery','',f"The continuation **{after['status']}**. The lead published {candidates}. "
+               f"The independent grader computed a maximum of {optimum(row['capacity'])}.",'',
+               f"The original paid trial recorded worker answers of {answers}. The controller replay "
+               f"preserved {len(workers)} completed workers. The continuation extends that replay's exact audit prefix.",
+               '',f'- Original worker charges: USD {worker_cost:.7f}.',
+               '- Additional worker calls, tokens and charges: zero.',
+               f'- Additional lead charge: USD {lead_cost:.7f}.',
+               f'- Original condition plus continuation: USD {sum(charges.values())+lead_cost:.7f}.',
+               '', 'The original synthesis charge is included. Scripted controller routing uses no API credit.']
+        (destination/'report.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+        export_trace(saved,tid,destination/'trace.html')
 
 
 async def recover(run, checkpoint, destination, provider, cap):
@@ -104,12 +143,15 @@ async def recover(run, checkpoint, destination, provider, cap):
         worker_ids = {a['id'] for a in workers}
         worker_events = [e for e in store.events()[offset:] if e['agent_id'] in worker_ids]
         after = store.records(task_id,'agent')
+        cost_delta = sum(controller.ledger.accounts[w].cost-state['accounts'][w]['cost'] for w in worker_ids)
+        token_delta = sum(controller.ledger.accounts[w].tokens-state['accounts'][w]['tokens'] for w in worker_ids)
         if (worker_events or workers!=[a for a in after if a['role']=='worker'] or
-                any(controller.ledger.accounts[w].cost!=state['accounts'][w]['cost'] for w in worker_ids)
+                cost_delta or token_delta
                 or not store.verify_integrity()):
             raise RuntimeError('Worker history, roster, accounting or audit changed during continuation')
         report = dict(status=result.status, same_task=result.task_id==task_id, prior_charges=charges,
-                      worker_events=len(worker_events), additional_worker_cost=0, lead_cost=result.cost['external_cost'],
+                      worker_events=len(worker_events), additional_worker_cost=cost_delta, additional_worker_tokens=token_delta,
+                      lead_cost=result.cost['external_cost'],
                       final=[a['content'] for a in store.records(task_id,'artifact') if a['type']=='decision'],
                       cumulative_condition_cost=sum(charges.values())+result.cost['external_cost'])
         (destination/'assessment.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
@@ -120,11 +162,17 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('run',type=Path)
     p.add_argument('checkpoint',type=Path)
-    p.add_argument('--max-cost',required=True,type=float)
+    p.add_argument('--max-cost',type=float)
+    p.add_argument('--report-only',action='store_true',help='Verify and render saved evidence without calling a model')
     p.set_defaults(model='gpt-5.4',reasoning_effort='medium',input_price=2.5,output_price=15,env_file=None,request_timeout=90)
     args=p.parse_args()
-    if not 0<args.max_cost<=2:
+    destination=args.run/'lead-continuation'
+    if args.report_only:
+        report_saved(args.run,args.checkpoint,destination)
+        raise SystemExit(0)
+    if args.max_cost is None or not 0<args.max_cost<=2:
         p.error('Choose a positive continuation cap up to $2')
-    report=asyncio.run(recover(args.run,args.checkpoint,args.run/'lead-continuation',OpenAIProvider(**openai_settings(args)),args.max_cost))
+    report=asyncio.run(recover(args.run,args.checkpoint,destination,OpenAIProvider(**openai_settings(args)),args.max_cost))
+    report_saved(args.run,args.checkpoint,destination)
     print(json.dumps(report))
     raise SystemExit(report['status']!='completed')

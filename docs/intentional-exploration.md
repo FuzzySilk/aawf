@@ -194,3 +194,23 @@ Replay the saved isolated decisions through the controller with
 All six replays matched actual membership and the final delivery outcomes, with
 an intact trace. Scripted disagreement forced growth to five; a false consensus
 stopped at two and the independent host grader rejected the result.
+
+
+### December 2, 2026 lead-only recovery
+
+The adaptive packing trial saved two correct worker answers and an incomplete
+lead synthesis. The paid decision ledger contains the original role charges.
+Its controller replay contains the completed worker identities, vote artifacts
+and blocked lead checkpoint. The recovery runner verifies those sources agree,
+copies the checkpoint and continues the same task ID with a single paid lead
+decision. The original exhaustive packing grader checks the delivery.
+
+The live continuation delivered 34. The audit showed zero additional worker
+events, model tokens or charges. A wrong synthesis in the regression control
+was rejected. Reusing the continuation destination prevents another paid call.
+
+Use `python -m examples.recover_packing TRIAL REPLAY.sqlite --max-cost CAP` for
+this fixture. To inspect an existing continuation, use the same command with
+`--report-only` in place of the cap. It verifies the original event prefix and
+worker accounts, then writes a Markdown summary and a readable trace. The
+published candidate and acceptance status remain separate in the report.
