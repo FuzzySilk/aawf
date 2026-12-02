@@ -211,7 +211,9 @@ The investigation/progress/recovery options currently require artifact-only
 exploration. Isolated and lead-mediated experimental policies also require that
 scope; they do not provide isolated programming or web workspaces yet. Automatic
 candidate checking requires a host-supplied contract, not just a natural-language
-goal. See [presets](docs/team-presets.md), [investigation outcomes](docs/investigation-outcomes.md)
+goal. Each check identifies who submitted the artifact and who requested the
+check. A verifier can check its assigned candidate and issue a verdict. If a
+replacement is needed, a solver publishes it. See [presets](docs/team-presets.md), [investigation outcomes](docs/investigation-outcomes.md)
 and [simplified recovery](docs/simple-recovery.md).
 
 A free configuration preview (no credentials or API calls):

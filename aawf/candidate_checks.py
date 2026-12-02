@@ -75,12 +75,26 @@ class CandidateChecks:
     def context(self, agent):
         if not self.contract:
             return None
-        context = {'contract': self.descriptor,
-                'recent_checks': [r for r in self.c.store.records(self.c.id, 'candidate_check') if r['author'] == agent.id][-5:],
+        own_checks = [r for r in self.c.store.records(self.c.id, 'candidate_check') if r['author'] == agent.id]
+        recent = []
+        for row in own_checks[-5:]:
+            if agent.role == 'verifier' and row['artifact_id'] != agent.verification_target:
+                continue
+            # Older check records stored the requester in author. The immutable
+            # artifact supplies its producer without rewriting the audit trail.
+            if 'candidate_author_id' not in row:
+                row = {**row, 'candidate_author_id': self.c._artifact(row['artifact_id'])['author'],
+                       'requested_by': agent.id}
+            recent.append(row)
+        context = {'contract': self.descriptor, 'recent_checks': recent,
                 'instruction': 'Publish your candidate, then check_candidate(artifact_id) to inspect deterministic violations. '
                     'Correct failures in a NEW artifact. Checks are not independent verification, do not prove semantic quality '
                     'or peer influence, and do not complete the task. Review requests and final submission enforce this contract. '
                     'Use only your own artifacts; a verifier can check its assigned candidate independently.'}
+        if agent.role == 'verifier':
+            context['instruction'] = ('Check your assigned artifact. Its candidate_author_id identifies the producer. '
+                'You are the requester of an independent recomputation of the host check. Inspect the evidence '
+                'and issue your own review verdict. Only a solver can publish a replacement candidate.')
         recovery = self.corrections.context(agent)
         if recovery is not None:
             context['correction_policy'] = recovery
@@ -97,7 +111,7 @@ class CandidateChecks:
         artifact_hash = hashlib.sha256(canonical(artifact).encode()).hexdigest()
         for row in self.c.store.records(self.c.id, 'candidate_check'):
             if (row['author'], row['artifact_id'], row['artifact_sha256'], row['contract_sha256']) == (agent.id, artifact_id, artifact_hash, self.digest):
-                return {**row, 'cached': True}
+                return {**row, 'requested_by': agent.id, 'candidate_author_id': artifact['author'], 'cached': True}
         count = sum(e['event_type'] == 'CANDIDATE_CHECK_STARTED' for e in self.c.store.events(self.c.id))
         if count >= self.contract.max_checks:
             raise PolicyDenied('Cumulative candidate-check limit reached; prior matching results remain reusable')
@@ -116,6 +130,7 @@ class CandidateChecks:
             self.c.emit('CANDIDATE_CHECK_FAILED', {'artifact_id': artifact_id, 'reason': 'Host checker failed'}, agent)
             raise PolicyDenied('Host candidate checker failed; no passing result or review permission was recorded') from None
         record = {'id': identifier('check'), 'author': agent.id, 'artifact_id': artifact_id,
+                  'requested_by': agent.id, 'candidate_author_id': artifact['author'],
                   'artifact_sha256': artifact_hash, 'contract_sha256': self.digest,
                   'passed': not issues, 'violations': issues, 'independent_verification': False, **metadata}
         return self.c.store.put(self.c.id, 'candidate_check', record, 'CANDIDATE_CHECK_COMPLETED', agent.id)

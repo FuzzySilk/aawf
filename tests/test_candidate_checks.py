@@ -89,7 +89,19 @@ class CandidateTests(unittest.IsolatedAsyncioTestCase):
         c.candidate_checks.check(root, own)
         reviewer = c._new_agent('Review', role='verifier', parent=root, verification_target=own)
         self.assertEqual(c.candidate_checks.context(reviewer)['recent_checks'], [])
-        self.assertTrue(c.candidate_checks.check(reviewer, own)['passed'])
+        checked = c.candidate_checks.check(reviewer, own)
+        self.assertTrue(checked['passed'])
+        self.assertEqual((checked['candidate_author_id'], checked['requested_by']), (root.id, reviewer.id))
+        self.assertFalse(checked['independent_verification'])
+        self.assertFalse(c._verified(own))
+        legacy = {k: v for k, v in checked.items() if k not in ('requested_by', 'candidate_author_id')}
+        self.store.put(c.id, 'candidate_check', legacy, 'CANDIDATE_CHECK_COMPLETED', reviewer.id)
+        for view in (c.candidate_checks.context(reviewer)['recent_checks'][-1], c.candidate_checks.check(reviewer, own)):
+            self.assertEqual((view['requested_by'], view['candidate_author_id']), (reviewer.id, root.id))
+        self.assertNotIn('requested_by', self.store.get(c.id, 'candidate_check', legacy['id']))
+        with self.assertRaisesRegex(PolicyDenied, 'replacement'):
+            self.publish(c, reviewer)
+        self.publish(c, reviewer, 'Reviewed the schedule', 'review_note')
         self.assertEqual(checker.call_count, 2)
         with self.assertRaises(PolicyDenied):
             c.candidate_checks.check(reviewer, finding)

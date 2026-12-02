@@ -802,7 +802,7 @@ belongs in this track and is not blocked by the comparison prerequisite.
     Each saved edit passed its own suite and held-out readings and failed the
     opposite installation's readings. This closes the post-read follow-up for
     this task. [Paired experiment](collaboration-reporting.md#paired-repairs-after-reading-peer-evidence).
-- [ ] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
+- [x] **S1 follow-up — Candidate checks and review readiness:** allow tasks to
   declare deliverable shape and bounded deterministic candidate checks, usable
   before spending reviewer capacity. Return violations of the submitted candidate,
   not reference answers. Preserve independent review, final acceptance and old
@@ -810,6 +810,7 @@ belongs in this track and is not blocked by the comparison prerequisite.
   reviewer overreach and self-attribution errors with free controls first.
   Candidate-check implementation is complete (dated milestone below). This broader
   item stays open for reviewer-overreach/attribution controls and live validation.
+  - [x] December 2, 2026: A live two-worker release-planning run passed the candidate contract, independent review and final host acceptance. The trace did not establish the benchmark's peer-use chain. Candidate records distinguish the requester from the artifact producer. Free controls confirm assigned-only verifier recomputation, old-record attribution, and rejection of verifier-authored replacement deliverables while allowing review notes. See [candidate checks](candidate-checks.md#december-2-2026-validation).
 - [x] **November 4, 2026 — Synthesis readiness and coordination diagnostics:**
   opt-in contracts check completed worker submissions and exact evidence lineage
   before lead review/completion. Host facts distinguish running workers from

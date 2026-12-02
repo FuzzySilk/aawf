@@ -135,3 +135,16 @@ No paid API call was made for this implementation.
 The subsequent synthesis-readiness/diagnostic implementation passes 79 focused
 tests. The full offline suite exercises 513 tests: 497 passed and 16 optional
 integration tests skipped. Paid validation of the new readiness gate is pending.
+
+## December 2, 2026 validation
+
+Candidate check records identify the artifact producer and the agent requesting
+the check. A verifier can recompute its assigned candidate, publish review
+evidence and issue a verdict. A replacement deliverable must come from a solver.
+A deterministic pass leaves the independent verdict pending.
+
+A live GPT-5.4/medium release-planning trial finished with two workers, a lead
+and an independent verifier. Host checks accepted the final schedule and the
+verifier approved it. The verifier did not request a duplicate host check. The
+recorded actions did not establish the benchmark's peer-use chain. A separate
+local control exercised verifier recomputation and refused a replacement plan.

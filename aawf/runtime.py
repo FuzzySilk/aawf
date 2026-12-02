@@ -469,6 +469,9 @@ class Controller:
 
     def _publish(self, agent, type, title, content, evidence=None, confidence=None, objective=None):
         validate_confidence(confidence)
+        contract = self.candidate_checks.contract
+        if agent.role == 'verifier' and contract and type == contract.deliverable_type:
+            raise PolicyDenied('A verifier reviews the assigned candidate. A solver must publish any replacement.')
         if self.communication.config and type == 'claim_review':
             content = self.communication.prepare_claim_review(agent, content)
         from .research import prepare_artifact
