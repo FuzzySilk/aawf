@@ -193,6 +193,21 @@ class DockerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["success"])
         self.assertIn("No tests discovered", result["stderr"])
 
+    async def test_worker_suite_needs_a_real_passing_case(self):
+        cases = """import unittest
+class T(unittest.TestCase):
+    @unittest.skip('fixture')
+    def test_skip(self): pass
+    @unittest.expectedFailure
+    def test_known(self): self.assertEqual(1, 2)
+"""
+        self.workspace.write("test_worker.py",cases)
+        result = await self.runner.run_tests()
+        self.assertFalse(result["success"])
+        self.assertIn("No passing test cases",result["stderr"])
+        self.workspace.write("test_worker.py",cases+"    def test_ok(self): self.assertEqual(sum([2,3]),5)\n")
+        self.assertTrue((await self.runner.run_tests())["success"])
+
     async def test_container_has_no_credentials_host_mounts_or_network(self):
         self.workspace.write("isolation.py", """import os,socket
 assert os.getuid() == 65534

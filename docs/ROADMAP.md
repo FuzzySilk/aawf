@@ -255,13 +255,14 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   execution the lead sees remaining fresh attempts after role limits, unstarted
   fixed workers and previously used slots. Failed reviews still count. Actual
   review admission also checks evidence, protected final slots and budgets.
-- [ ] Strengthen worker completion evidence: actual deliverables and meaningful tests,
+- [x] Strengthen worker completion evidence: actual deliverables and meaningful tests,
   rather than plausible handoff claims or file existence alone.
   **Completed targeted step, November 3:** preserve and rerun eligible original
   worker suites against integrated source, with explicit independent decisions for
   invalid test expectations. Local failure/repair controls and one clean live team
   trial pass. Semantic test quality and broader coverage remain open; the earlier
   coverage-loss mutation remains recorded.
+  - [x] December 2, 2026: A sandbox unittest suite must execute at least one successful case. The customer CSV score now credits a worker regression only on an intact trace with one exactly retained handoff, a passing reference, and interpretable differential replay. The fresh worker suite passed the correct layout and failed on each of three planted defects. These probes establish behavior on the exercised inputs, without claiming general test quality.
 - [x] Measure context reduction and reasoning settings across varied tasks, including
   the cost of additional reads. Demonstrate useful progress per dollar.
   - 2026-12-01: A matched GPT-5.4 decision study crossed full/focused history with low/medium reasoning on inventory and shift calculations. All eight delivered the correct number. Each focused condition used one additional retrieval; full history required none. The four focused deliveries together cost 1.86 times the four full-history deliveries. One observation per cell; evaluates short retrieval-dependent decisions only. Run examples.research_decisions context-cost.

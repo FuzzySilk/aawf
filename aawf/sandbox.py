@@ -53,7 +53,15 @@ count=suite.countTestCases()
 if count == 0:
     print('No tests discovered; this is not a passing test run.',file=sys.stderr)
     sys.exit(2)
-result=unittest.TextTestRunner(verbosity=2).run(suite)
+class CountPasses(unittest.TextTestResult):
+    passed=0
+    def addSuccess(self,test):
+        self.passed+=1
+        super().addSuccess(test)
+result=unittest.TextTestRunner(verbosity=2,resultclass=CountPasses).run(suite)
+if result.wasSuccessful() and not result.passed:
+    print('No passing test cases; skipped and expected failures alone cannot validate a delivery.',file=sys.stderr)
+    sys.exit(2)
 sys.exit(0 if result.wasSuccessful() else 1)
 """
 
@@ -242,7 +250,7 @@ class DockerPython:
         packages = ', '.join(self.environment['packages']) or 'standard library only'
         return [Tool("run_python", f"Run a saved .py file in a disposable offline Python 3.12 container. Available: {packages}. No package installation or network. Source is copied in; runtime file changes are discarded. No interactive input. Returns exit code, stdout/stderr and source hash.", self.run_python,
                      parameters={"path": "existing relative .py path", "args": "optional list of CLI argument strings", "timeout_seconds": "optional integer 1..60 (default 20)"}),
-                Tool("run_tests", "Execute unittest discovery in a fresh offline Python container against a source snapshot. Zero discovered tests is a failure. Returns real output and source hash; do not infer a pass from an empty output.", self.run_tests,
+                Tool("run_tests", "Execute unittest discovery in a fresh offline Python container against a source snapshot. At least one test case must pass; skipped and expected failures alone do not count. Returns real output and source hash; do not infer a pass from an empty output.", self.run_tests,
                      parameters={"start_directory": "relative directory, default .", "pattern": "test filename glob, default test*.py", "timeout_seconds": "optional integer 1..60 (default 30)"}),
                 Tool("run_check", "Execute your own independent Python assertions against the current source in a disposable offline container. Does not edit submitted files. Include real assertions and print what you checked. Nonzero exit is failure. Same isolation and limits as run_tests.", self.run_check,
                      parameters={"code": "Python check source, up to 24000 UTF-8 bytes", "timeout_seconds": "optional integer 1..60 (default 30)"})]

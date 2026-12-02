@@ -36,3 +36,16 @@ class CustomerCsvTests(unittest.TestCase):
         self.assertTrue(rows[0]['labels_in_body'])
         self.assertEqual(rows[1]['request'], 2)
         self.assertTrue(rows[1]['matches_settled_source'])
+
+    def test_worker_replay_requires_retained_bytes_and_discriminating_assertions(self):
+        replay = {label: {'outcome': 'assertion failed' if error else 'passed'}
+                  for label, _, error in trial.layouts()}
+        handoff = {'worker': 'worker_1', 'files': {'test_layout.py': True}}
+        assessment = dict(integrity=True, handoffs=[handoff], regression_replay=replay)
+        self.assertIn('3 of 3', trial.worker_regression_evidence(assessment))
+        replay['generic layout']['outcome'] = 'passed'
+        self.assertIn('2 of 3', trial.worker_regression_evidence(assessment))
+        replay['generic layout']['outcome'] = 'inconclusive'
+        self.assertIn('inconclusive', trial.worker_regression_evidence(assessment))
+        handoff['files']['test_layout.py'] = False
+        self.assertIn('unconfirmed', trial.worker_regression_evidence(assessment))

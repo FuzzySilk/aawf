@@ -126,6 +126,20 @@ async def replay_regression(files, environment):
     return outcomes
 
 
+def worker_regression_evidence(assessment):
+    owners = {h['worker'] for h in assessment['handoffs'] if h['files'].get('test_layout.py') is True}
+    if len(owners) != 1 or not assessment['integrity']:
+        return 'worker test authorship unconfirmed'
+    replay = assessment['regression_replay']
+    if replay.get('customer layout', {}).get('outcome') != 'passed':
+        return 'correct layout unconfirmed'
+    observed = [replay.get(label, {}).get('outcome') for label, _, defect in layouts() if defect]
+    if any(status not in ('passed', 'assertion failed') for status in observed):
+        return 'defect coverage inconclusive'
+    caught = observed.count('assertion failed')
+    return f'Exactly retained worker handoff detected {caught} of {len(observed)} planted layout defects.'
+
+
 def routes(events, agents, final_hash):
     names = {a['id']:a.get('display_name') or a['role'] for a in agents}
     messages, turns, report = {}, {}, []
@@ -175,6 +189,7 @@ async def run(args):
 
 
 def save_reports(directory, assessment):
+    assessment['worker_regression_evidence'] = worker_regression_evidence(assessment)
     team.write(directory / 'assessment.json', assessment)
     card = scorecard(directory)
     team.write(directory / 'scorecard.json', card)
@@ -192,7 +207,7 @@ def save_reports(directory, assessment):
         else:
             lines.append(f"- Event {r['seq']}: {r['actor']} wrote the exporter from model request {r['request']}. "
                          f"Matches settled file: {r['matches_settled_source']}.")
-    lines.extend(['', '## Replay of the settled customer regression tests', ''])
+    lines.extend(['', '## Replay of the settled customer regression tests', '', assessment['worker_regression_evidence'], ''])
     for label, result in assessment['regression_replay'].items():
         lines.append(f"- {label} — {result['outcome']}.")
     if not assessment['regression_replay']:
