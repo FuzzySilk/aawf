@@ -22,8 +22,36 @@ class Writer(Focused):
         return payload
 
 
+def disposition_brief(prior, notes):
+    return ('Write a decision memo of at most 220 words for the release manager. Include adopted '
+            'release gates in the memo itself. Then append a separate section starting on a line '
+            'with exactly "## Suggestion decisions". Account for every distinct worker suggestion, '
+            'including ones from initial notes. Group duplicates and credit the workers. Mark each '
+            'Adopted, Rejected (give the reason), or Still open. Choose the dispositions yourself. '
+            'Prior position: '+prior+'\nWorker notes: '+canonical(notes))
+
+
+def saved_brief(directory, source):
+    design = json.loads((directory/'design.json').read_text(encoding='utf-8'))
+    if design['packet'] != source or design['goal'] != GOAL:
+        raise ValueError('Saved release case differs from this packet')
+    with closing(Store.readonly(directory/'swarm.sqlite')) as store:
+        events = store.events()
+        if not store.verify_integrity():
+            raise ValueError('Invalid saved swarm trace')
+        task, = {e['task_id'] for e in events}
+        agents = store.records(task, 'agent')
+        lead, = [a['id'] for a in agents if a['role']=='lead']
+        names = {a['id']:a['display_name'] for a in agents if a['role']=='worker'}
+        read, = [e for e in events if e['event_type']=='ARTIFACTS_READ' and e['agent_id']==lead]
+        rows = [store.get(task,'artifact',key) for key in read['payload']['artifact_ids']]
+        prior = next(e['payload']['record']['content'] for e in events
+                     if e['event_type']=='ARTIFACT_CREATED' and e['agent_id']==lead)
+        return disposition_brief(prior, [(names[r['author']],r['content']) for r in rows])
+
+
 class Protocol:
-    def __init__(self, source, writer, review=None):
+    def __init__(self, source, writer, review=None, dispositions=False, replay=None):
         self.source, self.writer, self.review = source, writer, review
         self.initial = {}
         self.posted = set()
@@ -31,10 +59,14 @@ class Protocol:
         self.inputs = {}
         self.calls = 0
         self.synthesized = False
+        self.dispositions = dispositions
+        self.replay = replay
 
     def brief(self, ctx):
         a = ctx['agent']
         actor, step = a['id'], a['step']
+        if self.replay is not None:
+            return self.replay if step == 0 else None
         if self.review is not None:
             if step == 0:
                 return RUBRIC + '\nIndependently score the anonymous memo out of seven, giving a reason per point.\n' + self.review
@@ -49,6 +81,10 @@ class Protocol:
                     + '\nGive your revised recommendation. Specify exactly which new evidence or action a peer contributed, '
                       'and whether it changed your verdict. Distinguish confirmation from change. Under 150 words.')
         if a['role'] == 'lead' and (ctx['last_result'] or {}).get('artifacts') is not None:
+            if self.dispositions:
+                names = {agent['id']: agent['display_name'] for agent in ctx['agents']}
+                notes = [(names[r['author']], r['content']) for r in ctx['last_result']['artifacts']]
+                return disposition_brief(self.initial[actor], notes)
             notes = [r['content'] for r in ctx['last_result']['artifacts']]
             return ('Draft the final decision memo in 220 words or less, ready for the release manager. '
                     'Prior position: ' + self.initial[actor] + '\nCollected findings: ' + canonical(notes))
@@ -71,7 +107,9 @@ class Protocol:
         if brief:
             self.calls += 1
             response = (await self.writer.next(self.prompt(brief), limit) if self.writer else
-                        Decision('publish_artifact',dict(type='finding', title='Control',content='Offline fixture')))
+                        Decision('publish_artifact',dict(type='finding', title='Control',content=(
+                            'Offline memo\n## Suggestion decisions\nAdopted: offline control'
+                            if self.dispositions and step and a['role']=='lead' else 'Offline fixture'))))
             if response.action != 'publish_artifact' or not isinstance(response.arguments['content'], str):
                 raise ValueError('Expected text publication')
             if step == 0:
@@ -99,15 +137,15 @@ class Protocol:
         return Decision('complete_agent',dict(summary='Filed the requested assessment.',artifacts=[last['id']]))
 
 
-async def arm(directory, name, source, writer, swarm=False, review=None):
+async def arm(directory, name, source, writer, swarm=False, review=None, dispositions=False, replay=None):
     mode = 'fixed' if swarm else 'single'
     org = OrganizationV3(population='fixed',workers=3,worker_slots=3,verifier_slots=0,
                          max_active_solvers=4,verification='disabled') if swarm else None
     task = Task(GOAL, fixed_subtasks=LENSES if swarm else (), organization=org,
                 features=Features(mode=mode,verification=False),require_verification=False,
-                budget=Budget(max_agents=4 if swarm else 1,max_external_cost=.15 if review is not None else .85,
+                budget=Budget(max_agents=4 if swarm else 1,max_external_cost=.15 if review is not None or replay else .85,
                               max_wall_time=360,max_tokens=400000,max_output_tokens=2400,max_action_retries=0))
-    protocol = Protocol(source,writer,review)
+    protocol = Protocol(source,writer,review,dispositions,replay)
     with closing(Store(directory/(name+'.sqlite'))) as store:
         controller = Controller(task,protocol,store)
         result = await controller.run()
@@ -128,20 +166,34 @@ async def arm(directory, name, source, writer, swarm=False, review=None):
 async def main(args):
     args.output.mkdir(parents=True,exist_ok=False)
     source = packet()
-    (args.output/'design.json').write_text(json.dumps(dict(packet=source,rubric=RUBRIC,goal=GOAL),indent=2),encoding='utf-8')
+    design = dict(packet=source, rubric=RUBRIC, goal=GOAL, suggestion_dispositions=args.dispositions)
+    (args.output/'design.json').write_text(json.dumps(design,indent=2),encoding='utf-8')
     writer = Writer(**openai_settings(args)) if args.live else None
-    for name in ('single','swarm'):
-        memo = await arm(args.output,name,source,writer,swarm=name=='swarm')
+    if args.replay_from:
+        memo = await arm(args.output,'lead-replay',source,writer,replay=saved_brief(args.replay_from,source))
+        (args.output/'report.md').write_text(memo,encoding='utf-8')
+        return
+    for name in (('swarm',) if args.dispositions else ('single','swarm')):
+        memo = await arm(args.output,name,source,writer,swarm=name=='swarm',dispositions=args.dispositions)
+        if args.dispositions:
+            memo, separator, decisions = memo.partition('\n## Suggestion decisions')
+            if not separator or not decisions.strip():
+                raise ValueError('Decision appendix missing; inspect the saved lead artifact')
         await arm(args.output,name+'-review',source,writer,review=memo)
-    save_report(args.output)
+    save_report(args.output, swarm_only=args.dispositions)
 
 
-def save_report(directory):
-    lines = ['# Friday CSV release decision', '', GOAL, '',
-             'Both authors received the same fictional case and executed host observations. '
-             'The host scheduled one exchange of worker notes. Each final memo was scored in '
-             'a fresh model context using the same rubric, without the arm label.', '']
+def save_report(directory, swarm_only=False):
+    method = ('The three workers and lead received the original packet and host observations. '
+              'The lead recorded its decisions on worker suggestions in a separate appendix. '
+              'The fresh reviewer received only the release memo.' if swarm_only else
+              'Both authors received the same fictional case and executed host observations. '
+              'Each final memo was scored in a fresh model context using the same rubric, without the arm label.')
+    lines = ['# Friday CSV release decision', '', GOAL, '', method, '',
+             'The host scheduled one exchange of worker notes.', '']
     for name, title in [('single', 'Single agent'), ('swarm', 'Three-worker swarm')]:
+        if swarm_only and name == 'single':
+            continue
         def read(suffix):
             return json.loads((directory / (name + suffix + '.json')).read_text(encoding='utf-8'))
         result, review = read(''), read('-review')
@@ -159,5 +211,8 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('--live',action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--dispositions',action='store_true',help='Run the swarm only; append worker suggestion decisions and score the memo separately.')
+    mode.add_argument('--replay-from',type=Path,help='Run just the disposition lead on an audited saved swarm handoff.')
     parser.set_defaults(model='gpt-5.4',reasoning_effort='medium',input_price=2.5,output_price=15,env_file=None,request_timeout=90)
     asyncio.run(main(parser.parse_args()))

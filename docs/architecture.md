@@ -372,6 +372,23 @@ Run `python -m examples.csv_release_decision --output NEW_DIRECTORY` for the fre
 protocol control. Add `--live` for the matched comparison with a combined [amount omitted] cap.
 The local report preserves each memo, the blinded reviews and the worker exchanges.
 
+**December 2 follow-up.** With `--dispositions`, only the three-worker arm
+runs. The lead appends its decisions on worker suggestions and includes adopted
+release gates in the memo. The independent reviewer sees only the memo. In a
+fresh run, all three workers recommended holding production. They proposed
+per-row restart testing and clearer rollback guidance. The lead retained both.
+No worker proposed running a rollback drill, and none appeared in the memo.
+The reviewer scored the memo 7/7 but credited it with a tested recovery and
+reconciliation procedure absent from the text.
+
+To isolate what happens during synthesis, `--replay-from PREVIOUS_RUN` reads
+the original lead position and the six worker findings from the audited trace
+in their original read order. It makes one lead call. On the earlier handoff,
+where Workers 1 and 2 had explicitly proposed a drill, the new lead marked it
+adopted and required a reinstall-versus-restore drill in the release memo.
+The original lead had omitted it. This one replay shows retention of a specific
+suggestion. It leaves open how often the instruction helps across other tasks.
+
 In Python build mode, agents save source, tests and documentation in a confined
 workspace. Execution copies a bounded source snapshot into a disposable Docker
 container. It has no network, host mounts or API credentials; runtime changes are
