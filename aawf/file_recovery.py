@@ -91,6 +91,8 @@ def reconcile(store, task_id, workspace):
         if intent.get('workspace') == 'private':
             from .private_recovery import reconcile_private
             return reconcile_private(store, task_id, events, call, intent)
+        if workspace is None:
+            raise ValueError('Workspace directory is missing.')
         current = observed(workspace, path)
         if current == intent['expected']:
             outcome = 'expected_bytes_present'

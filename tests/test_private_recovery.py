@@ -92,6 +92,8 @@ class PrivateRecoveryTests(unittest.TestCase):
                     child=subprocess.run([sys.executable,'-c',CRASH,tmp,stage,name],timeout=20)
                     self.assertEqual(child.returncode,73)
                     directory,=Path(tmp).glob('gui_*')
+                    # Private recovery must not depend on an empty shared files directory.
+                    (directory / 'files').rmdir()
                     calls=[]
                     class Continue:
                         def estimate(self,*args): return Usage(10,10,.01)

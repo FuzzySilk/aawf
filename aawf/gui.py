@@ -274,10 +274,9 @@ class Dashboard:
                             for suffix in ('', '-wal', '-shm', '-journal'):
                                 directory.path('trace.sqlite' + suffix)
                             files = directory.path('files')
-                            if not files.is_dir():
-                                raise ValueError('Workspace directory is missing.')
+                            workspace = FileWorkspace(files) if files.is_dir() else None
                             with closing(Store(run.directory / 'trace.sqlite')) as store:
-                                run.state, run.error = reconcile(store, task_id, FileWorkspace(files))
+                                run.state, run.error = reconcile(store, task_id, workspace)
                     elif event.get('event_type') in ('TOOL_CALLED','TOOL_FAILED','WEB_SEARCH_STARTED','WEB_FETCH_STARTED'):
                         run.error = ('The host has no verified completion receipt for the interrupted tool. '
                                      'Check the destination or provider for its outcome and any charge. '
