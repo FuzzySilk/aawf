@@ -74,6 +74,8 @@ def report_markdown(data):
             original = names.get(transfer['blocked_worker'], transfer['blocked_worker'])
             replacement = names.get(transfer['replacement'], transfer['replacement'])
             out.append(f"{replacement} took over from {original}. Assigned files: " + ', '.join(transfer['files']))
+    from .research_report import recovery_markdown
+    out.extend(recovery_markdown(data, names, final if status == "completed" else []))
     from .diagnostics import report_diagnostics
     out.extend(report_diagnostics(data.get('events', [])))
     from .work_ledger import report_rows

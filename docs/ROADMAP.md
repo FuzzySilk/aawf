@@ -500,9 +500,11 @@ the broader modularization commitment remains in section 6.
   Full suite: 544 tests, 528 passed and 16 optional skips; CLI preview and local
   JavaScript controls passed. No API credit used; live effectiveness remains open.
   [Behavior and limitations](work-ledger.md).
-- [ ] **Follow-up — Broader coordination and recovery:** extend work-item
+- [x] **December 2, 2026** — **Follow-up — Broader coordination and recovery:** extend work-item
   contracts to tool-based programming/research, evaluate correction strategies,
   implement bounded recovery/reassignment policy and the incident/discovery library.
+  - [x] **December 2, 2026** — Initial tool-based recovery is demonstrated for adaptive programming and research. With scripted investigators and integration, a live GPT-5.4/medium lead inspected the first finding and replaced the blocked second investigator. A separate live verifier independently read the frozen reference and approved both questions. The earlier correction trials and incident library remain recorded below. Open-web effectiveness and all-live investigator behavior were outside this control.
+  - [x] December 2, 2026 - Downloadable reports name the reassigned research question and both workers. A finding is reported as retained only if the final artifact explicitly cites the worker artifact and its entire normalized answer, including source ranges and hashes, matches. A changed-citation control suppresses the retention claim.
   - [x] December 2, 2026 - The lead can assemble one selected finding per question into a fresh review target using `assemble_research_answer`. The host preserves the exact source hashes, ranges and claim text. Tests cover missing or duplicate findings, changed snapshots, authorization and independent review of the new draft.
   - [x] December 2, 2026 - Restart before or after research reassignment. The lead can recover the unanswered question from a settled checkpoint; the completed and blocked workers keep their original accounts, and the cited finding remains available on the same run. A second restart schedules only the lead and replacement.
   - [x] December 2, 2026 - Adaptive research workers can own one configured question. If the worker blocks before producing an answer, the lead may transfer only that question with the remaining tool and budget grant. The frozen API reference trial retained both worker findings and their citations and required independent checks of both answers. Reproduce with `python -m examples.research_reassignment --output NEW_DIRECTORY`.

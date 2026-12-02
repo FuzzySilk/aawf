@@ -32,6 +32,21 @@ class ReportTests(unittest.TestCase):
                           cost=dict(total_tokens=3000, external_cost=.12, uncertain_calls=1, tool_calls=0), elapsed_time=12.5,
                           verification_summary=[dict(author="reviewer", verdict="passed", artifact_id="final", findings=["Arithmetic matches"])] )])
 
+    def test_research_recovery_requires_exact_cited_answer(self):
+        from copy import deepcopy
+        from aawf.research_report import recovery_markdown
+        answer = dict(question_id='research_1', claims=[dict(text='Nine crates',citations=[dict(start_line=2)])])
+        finding = dict(id='finding', author='worker', type='research_answer',content=dict(answers=[answer]))
+        draft = dict(id='final',author='lead',type='research_answer',content=deepcopy(finding['content']),evidence=['finding'])
+        data = dict(events=[dict(event_type='BLOCKED_ASSIGNMENT_REPLACED',payload=dict(
+            question_id='research_2', blocked_worker='old', replacement='new'))], artifacts=[finding])
+        names = dict(worker='Worker 1', old='Worker 2', new='Worker 3')
+        rows = recovery_markdown(data, names, [draft])
+        self.assertIn("Worker 3 took over research_2 from Worker 2.", rows)
+        self.assertIn("The final answer retained Worker 1's exact finding and citations for research_1.", rows)
+        draft['content']['answers'][0]['claims'][0]['citations'][0]['start_line']=3
+        self.assertFalse(any('retained' in row for row in recovery_markdown(data, names, [draft])))
+
     def test_replacement_names_and_scope(self):
         self.assertNotIn('Reassigned programming work', report_markdown(self.data))
         self.data['agents'].append(dict(id='other', role='worker', status='completed'))

@@ -55,3 +55,28 @@ def sources_html(data):
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             '<style>body{font:15px system-ui;max-width:1100px;margin:40px auto;padding:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
             '<pre>' + escape(sources_markdown(data)) + '</pre>')
+
+
+def recovery_markdown(data, names, final):
+    transfers = [e['payload'] for e in data.get('events', []) if
+                 e['event_type'] == 'BLOCKED_ASSIGNMENT_REPLACED' and 'question_id' in e['payload']]
+    if not transfers:
+        return []
+    out = ['## Reassigned research questions']
+    for transfer in transfers:
+        old = transfer['blocked_worker']
+        new = transfer['replacement']
+        out.append(f"{names.get(new,new)} took over {transfer['question_id']} from {names.get(old,old)}.")
+    artifacts = {a['id']:a for a in data.get('artifacts', [])}
+    for draft in final:
+        if not isinstance(draft, dict) or draft.get('type') != 'research_answer':
+            continue
+        for ref in draft.get('evidence', []):
+            finding = artifacts.get(ref)
+            if not finding or finding.get('type') != 'research_answer' or finding['author'] == draft['author']:
+                continue
+            for answer in finding['content']['answers']:
+                if answer in draft['content']['answers']:
+                    author = finding['author']
+                    out.append(f"The final answer retained {names.get(author,author)}'s exact finding and citations for {answer['question_id']}.")
+    return out
