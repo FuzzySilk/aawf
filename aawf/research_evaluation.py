@@ -4,6 +4,7 @@ from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
 
+from .confidence import confidence_summary
 from .models import Budget, Task, positive
 from .providers import Decision, Usage
 from .report import markdown_html
@@ -50,7 +51,7 @@ def classify_review(case, reviews):
     if report['verdict']=='passed': label='false_approval' if expected else 'correct_approval'
     elif not expected: label='false_rejection'
     else: label='correct_rejection' if detected else 'wrong_reason_rejection'
-    return {'classification':label,'defect_detected':detected,
+    return {'classification':label,'defect_detected':detected,'confidence':report.get('confidence'),
             'unexpected_unsupported_claims':sorted(failed-expected)}
 
 
@@ -81,12 +82,20 @@ class ResearchReviewProvider:
 
 def write_report(output, report):
     report['accounted_cost']=float(sum(Decimal(str(r.get('usage',{}).get('external_cost',0))) for r in report['rows']))
+    calibration = confidence_summary(report['rows'])
+    report['confidence_calibration'] = calibration
     (output/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     lines=['# Research reviewer controls','',f"Status: {report['status']}",
            f"Accounted API cost: ${report['accounted_cost']:.6f}",'',
            '| Case | Classification | Planted defect detected | Cost |','| --- | --- | --- | --- |']
     for row in report['rows']:
         lines.append(f"| {row['case']} | {row['classification']} | {row.get('defect_detected')} | ${row.get('usage',{}).get('external_cost',0):.6f} |")
+    lines.extend(['', '## Reviewer confidence', '',
+                  f"Scored {calibration['scored']} verdicts against the fixture outcomes. Excluded {calibration['excluded']} inconclusive verdicts or missing confidence values."])
+    if calibration['scored']:
+        lines.append(f"Brier score {calibration['brier']:.4f} (lower is better).")
+        for group in calibration['bins']:
+            lines.append(f"- {group['count']} verdicts averaged {group['mean_confidence']:.1%} confidence and {group['observed_accuracy']:.1%} correctness.")
     lines.extend(['',LIMITATIONS,'','Per-case trace-report.html preserves all agent actions and evidence. '
                   'Expected labels are in plan.json, never in reviewer input.'])
     md='\n'.join(lines)+'\n'

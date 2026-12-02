@@ -77,6 +77,15 @@ class ResearchEvaluationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(calls),1)
             self.assertAlmostEqual(report['accounted_cost'],.2)
 
+    def test_confident_false_approval_counts_as_an_error(self):
+        from aawf.confidence import confidence_summary
+        negative = research_cases()[1]
+        wrong = classify_review(negative, [dict(verdict='passed', confidence=.95)])
+        abstain = classify_review(negative, [dict(verdict='unresolved', confidence=1)])
+        summary = confidence_summary([wrong, abstain])
+        self.assertEqual((summary['scored'],summary['excluded']), (1,1))
+        self.assertAlmostEqual(summary['brier'], .95**2)
+
     def test_planning_and_classification_do_not_count_wrong_reason_as_detection(self):
         for names,total in [(['fully_supported']*2,.5),(['unknown'],.5),(['fully_supported','unsupported_clause'],.20)]:
             with self.assertRaises(ValueError): build_plan(names,total_cost=total)
