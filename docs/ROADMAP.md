@@ -1298,9 +1298,10 @@ programming/research harness or direct peer collaboration.
   after smaller configurations justify the expense. Measure routing/context
   bottlenecks, duplication, saturation and marginal benefit; extract scheduler or
   coordination modules as needed. Higher limits alone do not establish scaling.
-- [ ] **Selective communication policies:** evaluate relevant-peer discovery,
+- [x] **December 2, 2026** — **Selective communication policies:** evaluate relevant-peer discovery,
   groups, targeted sharing and bounded cross-group synthesis after the basic peer
   mode. Compare against simpler policies before increasing orchestration complexity.
+  - [x] **December 2, 2026** — Ran 12 deterministic routing controls across three equal delivery limits using a revised and duplicated receipt stream. With a 12-message limit, subscribers received all relevant records in 10 deliveries, two group summaries used 12, and broadcast exhausted the allowance before synthesis. Lead-only also passed in six; grouping reduced lead deliveries to two. This is a protocol comparison with declared topic subscriptions, not evidence of better model judgment. Run `python -m examples.selective_routing`.
 
 ## 8. Flexible general-purpose profile — staged, additive expansion
 
