@@ -331,6 +331,12 @@ containers, fix failures, and obtain independent review. The **Files** tab lists
 saved files; **Download project ZIP** exports them after the run stops. Source is
 also available under `runs/gui_<id>/files/`, ready to copy into your own project.
 
+The same programming profile can import, create and export SQLite SQL files.
+For example, ask for `totals.sql`, a `seed.sql` fixture and regression tests.
+Agents can execute the query using `run_sql(path="totals.sql", setup="seed.sql")`.
+Each execution uses a fresh in-memory database in Docker and returns up to 100 rows.
+The lead and verifier can test SQL behavior with Python's built-in sqlite3 and unittest.
+
 No extra Conda environment is needed. Docker supplies Python 3.12 for execution;
 the host still runs AAWF in your current Python environment. On a new setup:
 

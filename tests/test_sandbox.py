@@ -171,6 +171,17 @@ class DockerIntegrationTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    async def test_sql_fixture_query_and_isolation(self):
+        self.workspace.write('seed.sql', 'create table items(n); insert into items values (2),(5);')
+        self.workspace.write('total.sql', 'select sum(n) as total from items')
+        result = await self.runner.run_sql('total.sql', 'seed.sql')
+        self.assertTrue(result['success'], result)
+        self.assertEqual(json.loads(result['stdout']), dict(columns=['total'], rows=[[7]], truncated=False))
+        self.assertEqual(result['snapshot_sha256'], source_snapshot(self.workspace.root)[2])
+        self.assertFalse((await self.runner.run_sql('total.sql'))['success'])
+        self.workspace.write('bad.sql', "attach database '/tmp/other.db' as other")
+        self.assertFalse((await self.runner.run_sql('bad.sql'))['success'])
+
     async def test_real_python_tests_and_discarded_runtime_writes(self):
         self.workspace.write("maths.py", "def total(a,b): return a+b\n")
         self.workspace.write("test_maths.py", "import unittest\nfrom maths import total\nclass Tests(unittest.TestCase):\n def test_total(self): self.assertEqual(total(2,3),5)\n")

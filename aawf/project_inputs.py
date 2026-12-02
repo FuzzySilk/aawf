@@ -12,7 +12,7 @@ from .sandbox import MAX_BYTES, MAX_FILES, source_snapshot, validate_required_fi
 from .store import canonical
 from .tools import FileWorkspace
 
-EXTENSIONS = {'.py', '.md', '.txt', '.toml', '.json', '.csv'}
+EXTENSIONS = {'.py', '.md', '.txt', '.toml', '.json', '.csv', '.sql'}
 EXCLUDED = {'node_modules', 'build', 'dist', 'runs', 'data', 'outputs', 'logs',
             'venv', '__pycache__', 'credentials', 'secrets', 'id_rsa', 'id_ed25519'}
 MAX_REQUEST_BYTES = 26_000_000  # JSON escaping can expand the bounded 4 MB source.
@@ -39,7 +39,7 @@ def validate_paths(paths, extensions=EXTENSIONS):
                 or Path(name).suffix.lower() not in extensions):
             if extensions != EXTENSIONS:
                 raise ProjectInputError('Choose a supported reference document outside private or generated folders.')
-            raise ProjectInputError('Only Python, Markdown, text, TOML, JSON and CSV source files outside private/generated folders may be imported.')
+            raise ProjectInputError('Only Python, Markdown, text, TOML, JSON, SQL and CSV source files outside private/generated folders may be imported.')
 
 
 def validate_files(files, *, extensions=EXTENSIONS):

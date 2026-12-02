@@ -47,6 +47,18 @@ except subprocess.TimeoutExpired:
     print('Sandbox execution timed out.',file=sys.stderr)
     sys.exit(124)
 """
+SQL_RUNNER = """import json, sqlite3, sys
+from pathlib import Path
+db = sqlite3.connect(':memory:')
+db.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY if action in
+                  (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH) else sqlite3.SQLITE_OK)
+if len(sys.argv) == 3:
+    db.executescript(Path(sys.argv[2]).read_text(encoding='utf-8'))
+result = db.execute(Path(sys.argv[1]).read_text(encoding='utf-8'))
+rows = result.fetchmany(101)
+print(json.dumps(dict(columns=[c[0] for c in result.description or ()], rows=rows[:100],
+                      truncated=len(rows)>100), default=lambda blob: {'hex': blob.hex()}))
+"""
 TEST_RUNNER = """import sys,unittest
 suite=unittest.defaultTestLoader.discover(sys.argv[1],pattern=sys.argv[2])
 count=suite.countTestCases()
@@ -250,6 +262,8 @@ class DockerPython:
         packages = ', '.join(self.environment['packages']) or 'standard library only'
         return [Tool("run_python", f"Run a saved .py file in a disposable offline Python 3.12 container. Available: {packages}. No package installation or network. Source is copied in; runtime file changes are discarded. No interactive input. Returns exit code, stdout/stderr and source hash.", self.run_python,
                      parameters={"path": "existing relative .py path", "args": "optional list of CLI argument strings", "timeout_seconds": "optional integer 1..60 (default 20)"}),
+                Tool("run_sql", "Execute one saved SQLite statement with an optional setup script in a fresh in-memory database in offline Docker. Returns up to 100 rows. Use run_tests for regression assertions.", self.run_sql,
+                     parameters={"path": "existing .sql statement", "setup": "optional .sql initialization script", "timeout_seconds": "optional integer 1..60"}),
                 Tool("run_tests", "Execute unittest discovery in a fresh offline Python container against a source snapshot. At least one test case must pass; skipped and expected failures alone do not count. Returns real output and source hash; do not infer a pass from an empty output.", self.run_tests,
                      parameters={"start_directory": "relative directory, default .", "pattern": "test filename glob, default test*.py", "timeout_seconds": "optional integer 1..60 (default 30)"}),
                 Tool("run_check", "Execute your own independent Python assertions against the current source in a disposable offline container. Does not edit submitted files. Include real assertions and print what you checked. Nonzero exit is failure. Same isolation and limits as run_tests.", self.run_check,
@@ -270,6 +284,14 @@ class DockerPython:
         if not isinstance(args, list) or len(args) > 30 or any(not isinstance(a, str) or len(a) > 2000 or "\0" in a for a in args):
             raise ValueError("Use up to 30 short string arguments")
         return await self._execute(["./" + path, *args], timeout_seconds)
+
+    async def run_sql(self, path, setup=None, timeout_seconds=20):
+        paths = [path] if setup is None else [path, setup]
+        for name in paths:
+            target = self.workspace.path(name)
+            if target.suffix.lower() != '.sql' or not target.is_file():
+                raise ValueError('Choose existing .sql source files')
+        return await self._execute(['-I', '-c', SQL_RUNNER, *paths], timeout_seconds)
 
     async def run_tests(self, start_directory=".", pattern="test*.py", timeout_seconds=30):
         if start_directory != "." and not self.workspace.path(start_directory).is_dir():

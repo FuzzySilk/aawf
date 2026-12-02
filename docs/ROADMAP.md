@@ -1118,6 +1118,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   pinned environments, offline execution and review/export provenance.
   The YAML and release-version profiles pin wheel hashes and retain runtime metadata. The versions profile validates epoch, development, release-candidate and post-release ordering in the offline sandbox.
 - [ ] Support additional programming languages and suitable isolated build/test tools.
+  - [x] December 2, 2026 - Added SQLite SQL to shared programming runs, including .sql source import and ZIP export. Real Docker checks covered fixture setup, returned query values, fresh databases on repeat execution and denial of attached databases. SQL regression assertions use the existing unittest and independent-review path.
 - [x] Extend repository investigation and refactoring beyond selected local imports:
   controlled remote Git inputs and reviewable application of changes. Public GitHub inputs and operator-reviewed, single-file application are available.
   - [x] Import operator-selected UTF-8 sources from a public GitHub repository at a full commit SHA. The host stages a new directory and records origin and hashes before the ordinary project import.

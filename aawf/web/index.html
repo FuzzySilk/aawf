@@ -108,9 +108,9 @@ Seek counterexamples and alternatives</textarea>
         </details>
         <details class="advanced"><summary>Start from an existing project <span>+</span></summary>
           <p class="field-note">Select source files or a folder, then review the import list. Only selected text files are copied. Your original project stays unchanged. Requires Python build mode.</p>
-          <label for="project-input-files">Choose individual files</label><input id="project-input-files" type="file" multiple accept=".py,.md,.txt,.toml,.json,.csv">
+          <label for="project-input-files">Choose individual files</label><input id="project-input-files" type="file" multiple accept=".py,.md,.txt,.toml,.json,.csv,.sql">
           <label for="project-input-folder">Or choose a project folder</label><input id="project-input-folder" type="file" webkitdirectory multiple>
-          <p class="field-note">Python, Markdown, text, TOML, JSON and CSV; up to 200 files, 1 MB each, 4 MB total. Private folders, credentials and generated output are excluded. Review selected contents yourself before sending them to the configured model.</p>
+          <p class="field-note">Python, Markdown, text, TOML, JSON, SQL and CSV; up to 200 files, 1 MB each, 4 MB total. Private folders, credentials and generated output are excluded. Review selected contents yourself before sending them to the configured model.</p>
           <button id="preview-input" type="button" class="text-button">Review selected import</button>
           <button id="clear-input" type="button" class="text-button">Clear import</button>
           <p id="input-note" class="field-note" role="status">No project selected. Files are kept only for this page session.</p>
