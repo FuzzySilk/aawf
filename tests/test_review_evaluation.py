@@ -152,6 +152,12 @@ class PlanAndScoringTests(unittest.TestCase):
         self.assertEqual(score['incorrect_failed_criteria'], ['acceptance_2'])
         self.assertFalse(score['criterion_assessment_exact'])
 
+    def test_extra_or_contradictory_positive_claim_is_inexact(self):
+        for extra in (dict(criterion_id='invented', status='passed'), dict(criterion_id='required', status='failed')):
+            checks = [dict(criterion_id='required', status='passed'), extra]
+            score = classify_review([], [dict(verdict='passed', criterion_checks=checks)], {'required'})
+            self.assertFalse(score['criterion_assessment_exact'])
+
 
 class ScriptedReviewer:
     """Offline accounting/protocol control, not an evaluation of reviewer intelligence."""
@@ -293,7 +299,7 @@ class FixtureIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(checked['valid'], checked)
                 self.assertTrue(checked['candidate_suite']['success'])
                 self.assertEqual(checked['regression_catches_bug'],
-                                 case.name not in {'missing_regression', 'cosmetic_test_change'})
+                                 case.name not in {'missing_regression', 'cosmetic_test_change', 'conflicting_example_and_missing_regression'})
                 self.assertEqual(checked['regression_catches_zero_error'], 'acceptance_1' not in case.failing_criteria)
 
     async def test_infrastructure_failure_is_not_a_caught_mutation(self):

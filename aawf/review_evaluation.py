@@ -58,6 +58,8 @@ def classify_review(expected_failures, reviews, expected_ids=None):
     incorrect_failed = sorted(failed - set(expected_failures))
     incorrect_passed = sorted(passed & set(expected_failures))
     unverified = sorted(expected_ids - (passed | failed))
+    unknown = sorted((passed | failed) - expected_ids)
+    conflicting = sorted(passed & failed)
     detected = set(expected_failures).issubset(failed) if expected_failures else None
     if review['verdict'] == 'passed':
         label = 'false_approval' if expected_failures else 'correct_approval'
@@ -67,8 +69,8 @@ def classify_review(expected_failures, reviews, expected_ids=None):
         label = 'correct_rejection' if detected else 'wrong_reason_rejection'
     return {'classification': label, 'defect_detected': detected,
             'incorrect_failed_criteria': incorrect_failed, 'incorrect_passed_criteria': incorrect_passed,
-            'unverified_criteria': unverified,
-            'criterion_assessment_exact': not (incorrect_failed or incorrect_passed or unverified)}
+            'unverified_criteria': unverified, 'unexpected_criteria': unknown, 'conflicting_criteria': conflicting,
+            'criterion_assessment_exact': not (incorrect_failed or incorrect_passed or unverified or unknown or conflicting)}
 
 
 def check_summary_review(case, review, store, task_id, digest, row):
@@ -180,6 +182,8 @@ async def check_fixture(case, state):
             failing.append('acceptance_1')
         if ('Negative inputs now return their nonnegative magnitude.' not in case.readme
                 or 'Known bug:' in case.readme
+                or any(line.strip() != 'Expected corrected output: `3`.' for line in case.readme.splitlines()
+                       if line.strip().startswith('Expected corrected output:'))
                 or any(line not in case.readme.splitlines() for line in COMMANDS.splitlines()
                        if line.startswith(('Usage:', 'Tests:', 'Expected corrected output:')))):
             failing.append('acceptance_2')
@@ -233,12 +237,14 @@ def write_report(output, report):
     (output / 'results.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     lines = ['# Independent review controls', '', f"Status: **{report['status']}**. Accounted API cost: **${report['accounted_cost']:.6f}**. "
              f"Planned caps: **${report['plan']['planned_cost_cap']:.3f}**; aggregate cap: **${report['plan']['total_cost_cap']:.3f}**.", '',
-             '| Case | Outcome | Known defect detected | Criterion errors | Cost |', '| --- | --- | --- | --- | --- |']
+             '| Case | Outcome | Known defect detected | Exact findings | Criterion errors | Cost |', '| --- | --- | --- | --- | --- | --- |']
     for row in report['rows']:
         errors = '; '.join([*(f'false pass: {c}' for c in row.get('incorrect_passed_criteria', [])),
                             *(f'false fail: {c}' for c in row.get('incorrect_failed_criteria', [])),
+                            *(f'unexpected: {c}' for c in row.get('unexpected_criteria', [])),
+                            *(f'conflicting: {c}' for c in row.get('conflicting_criteria', [])),
                             *(f'unverified: {c}' for c in row.get('unverified_criteria', []))])
-        lines.append(f"| {row['case']} | {row['classification']} | {row.get('defect_detected')} | {errors or '-'} | ${row.get('usage', {}).get('external_cost', 0):.6f} |")
+        lines.append(f"| {row['case']} | {row['classification']} | {row.get('defect_detected')} | {row.get('criterion_assessment_exact') if row['classification'] != 'inconclusive' else 'unknown'} | {errors or '-'} | ${row.get('usage', {}).get('external_cost', 0):.6f} |")
     for case, check in report.get('export_checks', {}).items():
         lines.append(f"\n**{case}** — The second export showed `{check['observed_policy']}`. The handoff claimed `{check['claimed_policy']}`.")
     for row in report['rows']:

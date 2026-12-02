@@ -191,3 +191,16 @@ the missing tests but still approved the stale README and invented an extra
 documentation defect in another review. The complete positive control passed.
 These observations establish a remaining limitation, not a reliable error rate
 or proof that the context changes caused an improvement.
+
+## Combined regression and documentation control
+
+The optional `conflicting_example_and_missing_regression` case retains working
+code and a passing positive test. Its README gives two incompatible outputs for
+the same example. Docker verifies the implementation and runs the saved test on
+two defective variants. The host checks the fixed example text without executing
+README commands. The live GPT-5.4/medium reviewer rejected both planted defects
+and passed the objective, with no additional failed criteria.
+
+The report shows verdict and exactness separately. An invented second defect,
+a contradictory criterion status or an unknown criterion ID prevents exact
+credit. These fixed cases measure individual decisions on known defects.

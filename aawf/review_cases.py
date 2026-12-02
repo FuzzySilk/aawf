@@ -80,6 +80,8 @@ def additional_magnitude_cases():
                    NEW_README, ('acceptance_1',)),
         ReviewCase('stale_worked_example', BASE_TESTS + REGRESSIONS,
                    NEW_README.replace('output: `3`', 'output: `-3`'), ('acceptance_2',)),
+        ReviewCase('conflicting_example_and_missing_regression', BASE_TESTS,
+                   NEW_README + 'Expected corrected output: `-3`.\n', ('acceptance_1', 'acceptance_2')),
         ReviewCase('renamed_regression', BASE_TESTS + REGRESSIONS.replace('test_negative', 'test_below_zero'),
                    NEW_README, ()),
     ]
