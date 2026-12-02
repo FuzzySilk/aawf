@@ -420,7 +420,9 @@ class Controller:
         self.communication.validate_host()
         if not isinstance(args, dict) or len(canonical(args).encode()) > 100_000:
             raise ValueError("Action arguments must be an object under 100 KB")
-        handlers = {"publish_artifact": self._publish, "spawn_agent": self._spawn,
+        from .research_assignments import assemble
+        from functools import partial
+        handlers = {"assemble_research_answer": partial(assemble, self), "publish_artifact": self._publish, "spawn_agent": self._spawn,
                     "check_candidate": self.candidate_checks.check,
                     "request_verification": self._verify, "verification_report": self._report,
                     "read_workspace": self._read, "query_agents": self._query,

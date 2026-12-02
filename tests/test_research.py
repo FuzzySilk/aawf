@@ -116,6 +116,28 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
                 runner.cancel()
             await asyncio.gather(*resumed.runners.values(), return_exceptions=True)
 
+    async def test_assembly_preserves_citations_and_requires_independent_review(self):
+        refs = []
+        for row in answer_content()['answers']:
+            child = self.delegate(row['question_id'])
+            artifact = self.c._publish(child, ANSWER, 'Finding', {'answers':[row]})
+            await self.c._complete(child, 'Done', [artifact['id']])
+            refs.append(artifact['id'])
+        async def assemble(ids, actor=None):
+            return await self.c.dispatch(actor or self.lead, 'assemble_research_answer',
+                                         dict(title='Combined answer', artifact_ids=ids))
+        for ids in (refs[:1], [refs[0], refs[0]]):
+            with self.assertRaises((ValueError, PolicyDenied)):
+                await assemble(ids)
+        with self.assertRaises(PolicyDenied):
+            await assemble(refs, child)
+        draft = await assemble(list(reversed(refs)))
+        self.assertEqual(draft['content']['answers'], [self.c._artifact(ref)['content']['answers'][0] for ref in refs])
+        self.assertFalse(self.c._verified(draft['id']))
+        self.store.put(self.c.id, 'web_source', dict(self.source, content_sha256='changed'), 'WEB_SOURCE_SAVED')
+        with self.assertRaises(PolicyDenied):
+            await assemble(refs)
+
     def candidate(self, content=None):
         artifact = self.c._publish(self.lead, ANSWER, 'Research answer', content or answer_content())
         reviewer = self.c.agents[self.c._verify(self.lead, artifact['id'])['agent_id']]

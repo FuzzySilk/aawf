@@ -93,11 +93,8 @@ class Team:
             if status['status'] in ('failed','unresolved'):
                 return Decision('report_blocker',dict(reason='Independent review did not approve.'))
             return Decision('request_verification',dict(artifact_id=final['id']))
-        if isinstance(last,dict) and 'unavailable_ids' in last:
-            rows=[original_form(row) for a in last['artifacts'] for row in a['content']['answers']]
-            return Decision('publish_artifact',dict(type=ANSWER,title='Integrated API findings',
-                evidence=[a['id'] for a in last['artifacts']],content=dict(answers=sorted(rows,key=lambda r:r['question_id']))))
-        return Decision('read_artifacts',dict(artifact_ids=[a['id'] for a in published]))
+        return Decision('assemble_research_answer', dict(title='Integrated API findings',
+                        artifact_ids=[a['id'] for a in published]))
 
 
 async def run(args):

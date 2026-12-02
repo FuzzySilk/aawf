@@ -124,7 +124,7 @@ def http_error(exc):
     return ProviderError(f"OpenAI HTTP {exc.code}", code=code, details=" ".join(details), diagnostics=diagnostics)
 
 
-ACTION_NAMES = ("publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
+ACTION_NAMES = ("assemble_research_answer", "publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
                 "spawn_agent", "request_verification", "verification_report", "create_claim",
                 "resolve_claim", "call_tool", "wait", "cancel_agent", "complete_agent", "report_blocker", "record_repairs",
                 "read_worker_test", "review_test_change", "check_candidate", "choose_recovery", "submit_candidate", "finish_followup", "read_artifacts")
@@ -328,6 +328,7 @@ check_candidate: artifact_id. Available only with host candidate_checks. Checks 
 publish_program: title, summary. Program lead only; host assembles metadata after saved files and full tests are ready. Returns the artifact ID for request_verification. Identical retries reuse the same artifact.
 complete_program: artifact_id, summary. Program lead only; explicitly select a current eligible artifact. All existing completion and independent review gates still apply.
 read_workspace: query (string), artifact_types (optional list); literal substring search of published artifacts ONLY. Never combine multiple artifact IDs into query.
+assemble_research_answer: title, artifact_ids (one completed scoped worker finding per question). Builds an exact cited draft requiring independent review.
 read_artifacts: artifact_ids (1..20 distinct IDs); exact permission-checked batch lookup of published artifacts. Use this to inspect several evidence references together, not a concatenated search string.
 read_message: message_id (a message you sent or received; never another agent's private exchange)
 read_context: sections (nonempty list from task|agents|artifact_index|verification_status|validation_requirements|host_workflow|research_workflow|recovery_state); returns broader CURRENT metadata filtered for your existing permissions, not another agent's private context
@@ -567,6 +568,8 @@ class OpenAIProvider:
         general_schema['properties']['action']['enum'].remove('read_artifacts')
         # Capability advertisement reduces futile choices; host dispatch remains authoritative.
         unavailable = set(RECOVERY_ACTIONS)
+        if not (context.get("research_workflow") or {}).get("assigned_questions"):
+            unavailable.add("assemble_research_answer")
         if recovery_actions:
             unavailable.update(recovery_actions['unavailable_general_actions'])
         if 'tools' in context and not advertised:
