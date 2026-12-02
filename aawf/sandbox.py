@@ -262,6 +262,8 @@ class DockerPython:
         packages = ', '.join(self.environment['packages']) or 'standard library only'
         return [Tool("run_python", f"Run a saved .py file in a disposable offline Python 3.12 container. Available: {packages}. No package installation or network. Source is copied in; runtime file changes are discarded. No interactive input. Returns exit code, stdout/stderr and source hash.", self.run_python,
                      parameters={"path": "existing relative .py path", "args": "optional list of CLI argument strings", "timeout_seconds": "optional integer 1..60 (default 20)"}),
+                Tool("run_awk", "Run a saved AWK program on one saved text input in disposable offline Docker. Returns stdout, exit status and snapshot hash. Use unittest for output assertions.", self.run_awk,
+                     parameters={"path": "existing relative .awk source", "input_path": "existing relative text fixture", "timeout_seconds": "optional integer 1..60"}),
                 Tool("run_sql", "Execute one saved SQLite statement with an optional setup script in a fresh in-memory database in offline Docker. Returns up to 100 rows. Use run_tests for regression assertions.", self.run_sql,
                      parameters={"path": "existing .sql statement", "setup": "optional .sql initialization script", "timeout_seconds": "optional integer 1..60"}),
                 Tool("run_tests", "Execute unittest discovery in a fresh offline Python container against a source snapshot. At least one test case must pass; skipped and expected failures alone do not count. Returns real output and source hash; do not infer a pass from an empty output.", self.run_tests,
@@ -284,6 +286,14 @@ class DockerPython:
         if not isinstance(args, list) or len(args) > 30 or any(not isinstance(a, str) or len(a) > 2000 or "\0" in a for a in args):
             raise ValueError("Use up to 30 short string arguments")
         return await self._execute(["./" + path, *args], timeout_seconds)
+
+    async def run_awk(self, path, input_path, timeout_seconds=20):
+        program = self.workspace.path(path)
+        fixture = self.workspace.path(input_path)
+        if program.suffix.lower() != '.awk' or not program.is_file() or not fixture.is_file():
+            raise ValueError('Choose an existing .awk program and a saved input file')
+        launcher = "import os,sys; os.execv('/usr/bin/awk',['awk','-f','./'+sys.argv[1],'./'+sys.argv[2]])"
+        return await self._execute(['-I', '-c', launcher, path, input_path], timeout_seconds)
 
     async def run_sql(self, path, setup=None, timeout_seconds=20):
         paths = [path] if setup is None else [path, setup]

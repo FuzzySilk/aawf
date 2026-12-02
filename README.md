@@ -337,6 +337,12 @@ Agents can execute the query using `run_sql(path="totals.sql", setup="seed.sql")
 Each execution uses a fresh in-memory database in Docker and returns up to 100 rows.
 The lead and verifier can test SQL behavior with Python's built-in sqlite3 and unittest.
 
+For text processing, the same profile runs AWK against a saved input file. Ask
+for a script, example input and tests, for instance a per-category total from
+a tab-separated sales log. The agent can use
+`run_awk(path="totals.awk", input_path="sales.txt")`. The source and tests
+are included in the project ZIP. The sandbox image supplies mawk.
+
 No extra Conda environment is needed. Docker supplies Python 3.12 for execution;
 the host still runs AAWF in your current Python environment. On a new setup:
 

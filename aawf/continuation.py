@@ -5,7 +5,7 @@ from dataclasses import asdict
 from .budgets import Account, Ledger, BudgetExceeded
 from .models import Agent, Budget, Features, Task
 
-SAFE_TOOLS = {'read_file', 'write_file', 'edit_file', 'list_files', 'run_sql', 'run_python', 'run_tests', 'run_check',
+SAFE_TOOLS = {'read_file', 'write_file', 'edit_file', 'list_files', 'run_awk', 'run_sql', 'run_python', 'run_tests', 'run_check',
               'web_fetch', 'web_read', 'web_sources', 'web_find', 'web_search'}
 
 

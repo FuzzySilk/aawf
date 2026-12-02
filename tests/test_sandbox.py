@@ -171,6 +171,19 @@ class DockerIntegrationTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    async def test_awk_program_and_saved_regression_detect_wrong_total(self):
+        self.workspace.write('totals.awk', '{ total += $2 } END { print total }')
+        self.workspace.write('n=9.txt', 'apples 2\npears 5\n')
+        initial = await self.runner.run_awk('totals.awk', 'n=9.txt')
+        self.assertTrue(initial['success'], initial)
+        self.assertEqual(initial['stdout'].strip(), '7')
+        self.assertEqual(initial['snapshot_sha256'], source_snapshot(self.workspace.root)[2])
+        self.workspace.write('test_total.py', "import subprocess,unittest\nclass Total(unittest.TestCase):\n"
+            " def test_total(self):\n  self.assertEqual(subprocess.check_output(['/usr/bin/awk','-f','totals.awk','./n=9.txt'],text=True).strip(),'7')\n")
+        self.assertTrue((await self.runner.run_tests())['success'])
+        self.workspace.write('totals.awk', 'END { print 0 }')
+        self.assertFalse((await self.runner.run_tests())['success'])
+
     async def test_sql_fixture_query_and_isolation(self):
         self.workspace.write('seed.sql', 'create table items(n); insert into items values (2),(5);')
         self.workspace.write('total.sql', 'select sum(n) as total from items')

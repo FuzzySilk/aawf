@@ -968,7 +968,7 @@ async function selectInputFiles(event) {
     for (const file of event.target.files) {
       const path = file.webkitRelativePath ? file.webkitRelativePath.split('/').slice(1).join('/') : file.name;
       const parts = path.toLowerCase().split('/');
-      if (parts.some(p => p.startsWith('.') || excluded.has(p)) || !/\.(py|md|txt|toml|json|csv|sql)$/i.test(path)) { skipped++; continue; }
+      if (parts.some(p => p.startsWith('.') || excluded.has(p)) || !/\.(py|md|txt|toml|json|csv|sql|awk)$/i.test(path)) { skipped++; continue; }
       bytes += file.size;
       if (selected.length >= 200 || file.size > 1000000 || bytes > 4000000) throw new Error('Import limit: 200 files, 1 MB per file and 4 MB total. Select fewer files.');
       selected.push([path, file]);
