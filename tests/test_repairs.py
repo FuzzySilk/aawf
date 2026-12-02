@@ -113,6 +113,28 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('producer claims', md)
         self.assertNotIn('<script>', report_html({'events': self.store.events(self.c.id)}))
 
+    async def test_repair_batch_rolls_back_and_retry_only_records_new_obligations(self):
+        from unittest.mock import patch
+        _, _, report = await self.reject()
+        revised,event,evidence = await self.revision()
+        notes = self.notes(evidence,event)
+        original = self.store._event
+        def interrupt(task,kind,payload,*args,**kw):
+            if kind=='REPAIR_RECORDED' and payload['record']['criterion_id']==notes[1]['criterion_id']:
+                raise RuntimeError('interrupted batch')
+            return original(task,kind,payload,*args,**kw)
+        with patch.object(self.store,'_event',interrupt), self.assertRaises(RuntimeError):
+            await self.record(revised,report,notes)
+        self.assertEqual(self.store.records(self.c.id,'repair'),[])
+        await self.record(revised,report,notes[:1])
+        template=self.c.repair_workflow.context()['record_repairs_template']
+        self.assertEqual([r['criterion_id'] for r in template['repairs']],[r['criterion_id'] for r in notes[1:]])
+        await self.record(revised,report,notes)
+        await self.record(revised,report,notes)
+        self.assertEqual(sum(e['event_type']=='REPAIR_RECORDED' for e in self.store.events(self.c.id)),len(notes))
+        self.assertTrue(self.store.verify_integrity())
+        self.assertFalse(self.c._verified(revised['id']))
+
     async def test_native_full_suite_transport_keeps_permission_and_snapshot_gates(self):
         import json
         from aawf.providers import OpenAIProvider, ProviderError

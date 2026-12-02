@@ -91,7 +91,7 @@ class RepairWorkflow:
             'record_repairs_template': {'artifact_id': candidates[-1] if candidates else 'Publish a current manifest first',
                 'verification_id': report['id'], 'repairs': [
                     {'criterion_id': row['criterion_id'], 'change_summary': '', 'files': [],
-                     'evidence': [], 'tool_event_ids': []} for row in rows]} if rows else None,
+                     'evidence': [], 'tool_event_ids': []} for row in rows if row['criterion_id'] not in covered]} if rows else None,
             'instruction': 'Address EVERY failed/unverified item, including tests and documentation. '
                            'Publish the current manifest and producer evidence, then record_repairs for its ID. '
                            'Fill the template with concrete changes and actual returned evidence/event IDs. '
@@ -215,8 +215,10 @@ class RepairWorkflow:
                             'criterion': expected[criterion]['criterion'], **row,
                             'status': 'claimed_addressed_not_verified'})
         # Validate the whole submission before writing any notes.
-        for note in pending:
-            self.c.store.put(self.c.id, 'repair', note, 'REPAIR_RECORDED', agent.id)
+        existing = {n['id']:n for n in self.c.store.records(self.c.id, 'repair')}
+        changed_notes = [note for note in pending if existing.get(note['id']) != note]
+        if changed_notes:
+            self.c.store.put_many(self.c.id, 'repair', changed_notes, 'REPAIR_RECORDED', agent.id)
         return {'recorded': [n['criterion_id'] for n in pending],
                 'next_step': self.gate(artifact), 'status': 'claims_only_pending_independent_review'}
 

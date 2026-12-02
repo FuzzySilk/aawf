@@ -228,8 +228,9 @@ tasks, sound semantic review and automatic useful delegation remain unfinished.
   functional success with a demonstrated test-preservation gap, not a full team
   acceptance pass. Cost [amount omitted] / 48 calls, no uncertain usage or overrun.
   [Outcome and evidence](log-report-team.md#fresh-trial-outcome--november-3-2026).
-- [ ] Improve targeted repair after failed reviews: fix every substantive requirement,
+- [x] Improve targeted repair after failed reviews: fix every substantive requirement,
   preserve working parts, and avoid needless rewrites, rejected actions and completion loops.
+  - [x] December 2, 2026: The typed repair action and template now list only requirements still missing notes for the current manifest. Batch recording commits atomically and identical submissions reuse the original notes. A forced mid-batch failure rolled back, partial and duplicate submissions converged, and the normal Docker reject/repair/review cycle passed. Passing old criteria stays visible in the original report; fresh independent review still decides the revision.
 - [x] **November 3, 2026 — Local repair submission and admission diagnostics:**
   Improve repair-note submission using actual changed-file choices and evidence
   references; make reservation headroom visible before another paid continuation.

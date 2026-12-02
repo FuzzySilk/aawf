@@ -72,13 +72,19 @@ class Store:
             return self._event(task_id, event_type, payload, agent_id, **cost)
 
     def put(self, task_id, kind, record, event_type, agent_id=None):
-        # A record version and its audit event commit atomically.
-        body = canonical(record)
+        return self.put_many(task_id, kind, [record], event_type, agent_id)[0]
+
+    def put_many(self, task_id, kind, records, event_type, agent_id=None):
+        """Commit a group of record versions and their audit events together."""
+        saved = []
         with self.db:
-            self.db.execute("INSERT INTO records(task_id,kind,id,body) VALUES(?,?,?,?)",
-                            (task_id, kind, record["id"], body))
-            self._event(task_id, event_type, {"kind": kind, "record": record}, agent_id)
-        return json.loads(body)
+            for record in records:
+                body = canonical(record)
+                self.db.execute("INSERT INTO records(task_id,kind,id,body) VALUES(?,?,?,?)",
+                                (task_id, kind, record["id"], body))
+                self._event(task_id, event_type, {"kind": kind, "record": record}, agent_id)
+                saved.append(json.loads(body))
+        return saved
 
     def records(self, task_id, kind=None):
         sql = "SELECT kind,id,body FROM records WHERE task_id=?"

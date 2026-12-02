@@ -4,7 +4,7 @@ from .review_protocol import obj
 
 def repair_schema(context):
     checklist = (context.get('host_workflow') or {}).get('repair_checklist') or {}
-    criteria = [r['criterion_id'] for r in checklist.get('items', [])]
+    criteria = [r['criterion_id'] for r in checklist.get('items', []) if not r.get('repair_notes')]
     evidence = [r['id'] for r in checklist.get('producer_evidence', [])]
     candidate, review = checklist.get('current_candidate_id'), checklist.get('verification_id')
     if not (criteria and evidence and candidate and review):
