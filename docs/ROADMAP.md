@@ -1182,6 +1182,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   A simulated late create and the real Docker isolation suite passed.
 - [ ] Recover from crashes with unknown action outcomes through reconciliation;
   never blindly replay side effects. Clean settled pause/continue already works.
+  - [x] December 2, 2026 - Recover an interrupted private write or exact-text edit under the dashboard lease. The host authenticates the intent, checks the owner's SQLite versions, retries a missing change and commits the recovery receipt atomically. Eight process-death cases cover both tools before commit, during the uncommitted transaction, after commit and after the tool receipt. Two restarts and continuation produced one mutation and one accounted tool call. A corrupt checkpoint and a failed recovery transaction both failed closed.
   - [x] December 1, 2026 — reconcile an interrupted built-in lead file write
     when there are no unfinished peers. Dashboard restart compares actual bytes
     with the original and intended states before offering continuation on the

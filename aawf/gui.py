@@ -264,7 +264,7 @@ class Dashboard:
                         run.error = record.get('reconciled_write', {}).get('message')
                     elif event.get('event_type') in ('FILE_EFFECT_OBSERVED','PEER_SETTLEMENT_PENDING'):
                         run.error = event['payload']['message']
-                    elif ((event.get('event_type') == 'TOOL_CALLED' and event['payload'].get('write_intent'))
+                    elif (event.get('event_type') == 'PRIVATE_FILE_WRITTEN' or (event.get('event_type') == 'TOOL_CALLED' and event['payload'].get('write_intent'))
                           or (event.get('event_type') == 'TOOL_COMPLETED' and event['payload'].get('write_call_id'))):
                         from .file_recovery import reconcile
                         with closing(self.journal.lease()):
@@ -279,7 +279,7 @@ class Dashboard:
                 except RequestConflict:
                     pass  # A live host still owns this execution.
                 except (ValueError, PolicyDenied) as exc:
-                    if event.get('event_type') in ('TOOL_CALLED', 'TOOL_COMPLETED'):
+                    if event.get('event_type') in ('TOOL_CALLED', 'TOOL_COMPLETED', 'PRIVATE_FILE_WRITTEN'):
                         run.error = str(exc)
                 except (OSError, sqlite3.Error, KeyError):
                     pass
@@ -394,7 +394,13 @@ class Dashboard:
                 receipt = kwargs['continuation'].get('reconciled_write')
                 if receipt:
                     from .file_recovery import confirm_observation
-                    confirm_observation(run.directory, receipt)
+                    if receipt.get('workspace') == 'private':
+                        from .private_recovery import confirm
+                        state = kwargs['continuation']
+                        with closing(Store.readonly(run.directory/'trace.sqlite')) as store:
+                            confirm(store, state['id'], receipt, state['task']['context']['private_source_files'])
+                    else:
+                        confirm_observation(run.directory, receipt)
             if not existing:
                 if checkpoint_anchor is None and getattr(self, 'grant', None) and len(self.journal.runs()) >= self.grant.max_runs:
                     raise RunSettingsError('Caller lifetime run allowance exhausted')

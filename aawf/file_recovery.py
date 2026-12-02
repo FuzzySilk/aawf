@@ -48,6 +48,10 @@ def prepare(controller, agent, tool, arguments):
             return None
     except (OSError, ValueError, PolicyDenied):
         return None
+    return save_intent(controller, agent, before, digest(data))
+
+
+def save_intent(controller, agent, before, expected):
     concurrent = agent.id != controller.root_id or any(peer.status != 'completed' for peer in controller.agents.values() if peer.id != agent.id)
     state = checkpoint_state(controller, time.monotonic() - controller.started, 'paused')
     body = canonical(state)
@@ -57,7 +61,7 @@ def prepare(controller, agent, tool, arguments):
     with db:
         db.execute('CREATE TABLE IF NOT EXISTS write_recovery (task TEXT PRIMARY KEY, state TEXT NOT NULL)')
         db.execute('INSERT OR REPLACE INTO write_recovery VALUES(?,?)', (controller.id, body))
-    return {'version': 1, 'before': before, 'expected': digest(data), 'state_hash': digest(body.encode()), 'observation_only': concurrent}
+    return {'version': 1, 'before': before, 'expected': expected, 'state_hash': digest(body.encode()), 'observation_only': concurrent}
 
 
 def reconcile(store, task_id, workspace):
@@ -71,6 +75,10 @@ def reconcile(store, task_id, workspace):
             raise ValueError('The recorded write is missing from this trace.')
         tail = events[-1]
         call = tail
+        if tail['event_type'] == 'PRIVATE_FILE_WRITTEN':
+            call = events[-2] if len(events) > 1 else {}
+            if call.get('event_type') != 'TOOL_CALLED' or call['agent_id'] != tail['agent_id']:
+                raise ValueError('No matching interrupted private write.')
         if tail['event_type'] == 'TOOL_COMPLETED':
             call = next((e for e in reversed(events[:-1]) if e['event_id'] == tail['payload'].get('write_call_id')), {})
             if not call or call['agent_id'] != tail['agent_id']:
@@ -80,6 +88,9 @@ def reconcile(store, task_id, workspace):
         if call['event_type'] != 'TOOL_CALLED' or payload.get('tool') not in ('edit_file', 'write_file') or intent.get('version') != 1:
             raise ValueError('No eligible pending file write at the end of this trace.')
         path = payload['arguments']['path']
+        if intent.get('workspace') == 'private':
+            from .private_recovery import reconcile_private
+            return reconcile_private(store, task_id, events, call, intent)
         current = observed(workspace, path)
         if current == intent['expected']:
             outcome = 'expected_bytes_present'

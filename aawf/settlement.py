@@ -57,8 +57,12 @@ def settle(store, directory, task_id, request_id, usage):
         expected_hash = receipt['state_hash'] if tail['event_type'] == 'PEER_SETTLEMENT_PENDING' else intent['state_hash']
         if not row or digest(row[0].encode()) != expected_hash:
             raise ValueError('Recovery checkpoint integrity check failed.')
-        confirm_observation(directory,receipt)
         state = json.loads(row[0])
+        if receipt.get('workspace') == 'private':
+            from .private_recovery import confirm
+            confirm(store, task_id, receipt, state['task']['context']['private_source_files'])
+        else:
+            confirm_observation(directory,receipt)
         ledger = Ledger(Budget(**state['task']['budget']))
         ledger.accounts = {k:Account(**v) for k,v in state['accounts'].items()}
         ledger.overrun, ledger.uncertain_calls = state['overrun'], state['uncertain_calls']

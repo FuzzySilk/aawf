@@ -966,7 +966,12 @@ class Controller:
         if guard and guard['actor'] == agent.id and guard['tool'] == name:
             from .file_recovery import digest, observed
             if digest(canonical(arguments).encode()) == guard['args_hash']:
-                if observed(self.recovery_workspace, guard['path']) != guard['sha256']:
+                if self.private_sources:
+                    current = self.private_sources.files(agent).get(guard['path'])
+                    current = digest(current.encode()) if current is not None else None
+                else:
+                    current = observed(self.recovery_workspace, guard['path'])
+                if current != guard['sha256']:
                     raise PolicyDenied('Recovered file changed. Inspect it before deciding on a fresh edit.')
                 self.emit('RECOVERED_ACTION_ACKNOWLEDGED', {'tool':name,'path':guard['path']},agent)
                 return {'path':guard['path'],'sha256':guard['sha256'],'changed':False,'already_applied':True}
@@ -977,8 +982,11 @@ class Controller:
             self._settle(reservation, 0, 0)
             raise
         payload = {"tool": name, "arguments": arguments, "review_after": tool.permission == Permission.REVIEW_AFTER}
-        if self.recovery_workspace is not None and name in ('write_file', 'edit_file'):
-            from .file_recovery import prepare
+        if (self.private_sources or self.recovery_workspace is not None) and name in ('write_file', 'edit_file'):
+            if self.private_sources:
+                from .private_recovery import prepare
+            else:
+                from .file_recovery import prepare
             receipt = prepare(self, agent, tool, arguments)
             if receipt:
                 payload['write_intent'] = receipt
@@ -993,7 +1001,7 @@ class Controller:
             raise
         finally:
             self._settle(reservation, 0, tool.cost)
-        if guard and name in ('edit_file','write_file') and arguments.get('path') == guard['path']:
+        if guard and guard['actor'] == agent.id and name in ('edit_file','write_file') and arguments.get('path') == guard['path']:
             self.recovered_edit_guard = None
         completion = {"tool": name, "result": result}
         if 'write_intent' in payload:

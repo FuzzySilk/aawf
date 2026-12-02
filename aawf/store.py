@@ -79,12 +79,16 @@ class Store:
         saved = []
         with self.db:
             for record in records:
-                body = canonical(record)
-                self.db.execute("INSERT INTO records(task_id,kind,id,body) VALUES(?,?,?,?)",
-                                (task_id, kind, record["id"], body))
-                self._event(task_id, event_type, {"kind": kind, "record": record}, agent_id)
-                saved.append(json.loads(body))
+                saved.append(self._put_record(task_id, kind, record, event_type, agent_id))
         return saved
+
+    def _put_record(self, task_id, kind, record, event_type, agent_id=None):
+        # Caller owns the transaction so related effects can commit together.
+        body = canonical(record)
+        self.db.execute("INSERT INTO records(task_id,kind,id,body) VALUES(?,?,?,?)",
+                        (task_id, kind, record["id"], body))
+        self._event(task_id, event_type, {"kind": kind, "record": record}, agent_id)
+        return json.loads(body)
 
     def records(self, task_id, kind=None):
         sql = "SELECT kind,id,body FROM records WHERE task_id=?"

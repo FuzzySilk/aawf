@@ -98,6 +98,15 @@ two dashboard processes from executing concurrently in the same runs root.
 
 #### File-write recovery
 
+Private source workspaces store each agent's versions in SQLite. For an interrupted
+built-in write or edit, a dashboard restart compares the authenticated call,
+the agent's previous file version and the committed private record. If the call
+never committed, recovery applies that exact authorized mutation and saves its
+receipt in one transaction. A committed change is acknowledged without repeating
+the tool charge. A conflicting record or invalid checkpoint keeps the run
+interrupted. Concurrent worker calls still require inspection and settlement.
+
+
 For a worker or a lead with unfinished peers, the host can inspect a file
 call at the end of the trace and record a `FILE_EFFECT_OBSERVED` event linked
 to the original actor and invocation. The observation describes the bytes

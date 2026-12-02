@@ -15,6 +15,23 @@ def validate_private_sources(files):
     return files
 
 
+def replacement(files, name, arguments):
+    expected = {'path', 'content'} if name == 'write_file' else {'path', 'old_text', 'new_text'}
+    if name not in ('edit_file', 'write_file') or set(arguments) != expected:
+        raise ValueError('Unexpected private mutation arguments')
+    path = arguments['path']
+    validate_paths([path])
+    if name == 'edit_file' and path not in files:
+        raise ValueError('File is absent from your workspace')
+    content = (arguments['content'] if name == 'write_file' else
+               FileWorkspace.edited_content(files[path], arguments['old_text'], arguments['new_text']))
+    updated = {**files, path: content}
+    validate_files(updated)
+    if len(canonical(updated).encode()) > 32000:
+        raise ValueError('Private workspace exceeds 32 KB')
+    return content
+
+
 def unscoped(**arguments):
     raise PolicyDenied('Private file tools require an authenticated controller agent')
 
@@ -89,12 +106,7 @@ class PrivateSources:
             raise PolicyDenied('Review the assigned immutable source artifact')
         if name == 'snapshot_file':
             return self.c._publish(agent, 'private_source_snapshot', path, {'path': path})
-        content = (arguments['content'] if name == 'write_file' else
-                   FileWorkspace.edited_content(files[path], arguments['old_text'], arguments['new_text']))
-        updated = {**files, path: content}
-        validate_files(updated)
-        if len(canonical(updated).encode()) > 32000:
-            raise ValueError('Private workspace exceeds 32 KB')
+        content = replacement(files, name, arguments)
         if files.get(path) == content:
             return {'path': path, 'changed': False}
         record = {'id': agent.id + '/' + path, 'author': agent.id, 'path': path, 'content': content}
