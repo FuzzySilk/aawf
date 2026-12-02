@@ -232,8 +232,28 @@ class ReviewProvider:
         return Decision(action, args, Usage())
 
 
+def confidence_summary(rows):
+    """Brier score of confidence in a correct verdict with the planted defect identified."""
+    right = {'correct_approval', 'correct_rejection'}
+    wrong = {'false_approval', 'false_rejection', 'wrong_reason_rejection'}
+    observations = [(row.get('confidence'), int(row['classification'] in right)) for row in rows
+                    if row['classification'] in right | wrong]
+    observations = [(p, y) for p, y in observations if type(p) in (int, float) and 0 <= p <= 1]
+    groups = []
+    for low, high in ((0, .5), (.5, .8), (.8, 1)):
+        bucket = [(p, y) for p, y in observations if low <= p and (p < high or p == high == 1)]
+        if bucket:
+            groups.append(dict(lower=low, upper=high, count=len(bucket),
+                               mean_confidence=sum(p for p, _ in bucket)/len(bucket),
+                               observed_accuracy=sum(y for _, y in bucket)/len(bucket)))
+    count = len(observations)
+    return dict(scored=count, excluded=len(rows)-count, bins=groups,
+                brier=sum((p-y)**2 for p,y in observations)/count if count else None)
+
+
 def write_report(output, report):
     report['accounted_cost'] = sum(r.get('usage', {}).get('external_cost', 0) for r in report['rows'])
+    report['confidence_calibration'] = calibration = confidence_summary(report['rows'])
     (output / 'results.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     lines = ['# Independent review controls', '', f"Status: **{report['status']}**. Accounted API cost: **${report['accounted_cost']:.6f}**. "
              f"Planned caps: **${report['plan']['planned_cost_cap']:.3f}**; aggregate cap: **${report['plan']['total_cost_cap']:.3f}**.", '',
@@ -245,6 +265,12 @@ def write_report(output, report):
                             *(f'conflicting: {c}' for c in row.get('conflicting_criteria', [])),
                             *(f'unverified: {c}' for c in row.get('unverified_criteria', []))])
         lines.append(f"| {row['case']} | {row['classification']} | {row.get('defect_detected')} | {row.get('criterion_assessment_exact') if row['classification'] != 'inconclusive' else 'unknown'} | {errors or '-'} | ${row.get('usage', {}).get('external_cost', 0):.6f} |")
+    lines.extend(['', '## Confidence against known outcomes', '',
+                  f"Scored {calibration['scored']} reviews. Excluded {calibration['excluded']} without a conclusive label or valid confidence."])
+    if calibration['scored']:
+        lines.append(f"Brier score {calibration['brier']:.4f} (lower is better).")
+        for group in calibration['bins']:
+            lines.append(f"- {group['count']} reviews averaged {group['mean_confidence']:.1%} confidence and {group['observed_accuracy']:.1%} correctness.")
     for case, check in report.get('export_checks', {}).items():
         lines.append(f"\n**{case}** — The second export showed `{check['observed_policy']}`. The handoff claimed `{check['claimed_policy']}`.")
     for row in report['rows']:
@@ -327,6 +353,8 @@ async def run_review_evaluations(output, provider_factory=None, *, case_names=No
                 row.update(framework_status=result.status, usage=result.cost)
                 if source_snapshot(workspace.root)[0] == case.files() and store.verify_integrity():
                     row.update(classify_review(case.failing_criteria, reviews, {r['id'] for r in requirements(task)}))
+                    if len(reviews) == 1:
+                        row['confidence'] = reviews[0].get('confidence')
                     if not reviews:
                         row['reason'] = missing_verdict_reason(store, controller.id, result.status)
                     if case.reviewed_summary and len(reviews) == 1:
