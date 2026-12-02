@@ -27,7 +27,16 @@ async def crash(self, name, arguments):
     result = await invoke(self, name, arguments)
     if name == 'edit_file': os._exit(77)
     return result
-Registry.invoke = crash
+if request.get('private_source_files'):
+    from aawf.private_sources import PrivateSources
+    private_invoke = PrivateSources.invoke
+    async def private_crash(self, agent, name, arguments):
+        result = await private_invoke(self, agent, name, arguments)
+        if name == 'edit_file': os._exit(77)
+        return result
+    PrivateSources.invoke = private_crash
+else:
+    Registry.invoke = crash
 class Team:
     def estimate(self, *args): return Usage(10, 12, .023)
     async def next(self, context, limit):
@@ -74,6 +83,36 @@ class Continued:
 
 
 class WorkerInterruptionTests(unittest.TestCase):
+    def test_private_edit_preserves_unrelated_worker_reservation(self):
+        from dataclasses import asdict
+        from aawf import OrganizationV3
+        from aawf.store import Store
+        request = dict(objective='Review private files', request_id='private-worker-interruption',
+                       fixed_subtasks=['Edit','Inspect'], private_source_files={'notes.py':'value = 1'},
+                       organization=asdict(OrganizationV3(population='fixed',workers=2,communication='isolated')))
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run([sys.executable,'-c',CHILD,tmp,json.dumps(request)],timeout=25)
+            self.assertEqual(result.returncode,77)
+            directory, = Path(tmp).glob('gui_*')
+            with closing(Dashboard(tmp)) as d:
+                snap = d.snapshot(directory.name)
+                self.assertTrue(snap['can_settle'])
+                pending, = snap['pending_requests']
+                self.assertEqual(pending['display_name'],'Worker 2')
+                self.assertTrue(d.settle_request(directory.name,pending['request_event_id'],{'mode':'reservation'}))
+                self.assertFalse(d.settle_request(directory.name,pending['request_event_id'],{'mode':'reservation'}))
+            continued = Continued()
+            with closing(Dashboard(tmp,settings_loader=lambda:{},live_factory=lambda **_:continued)) as d:
+                d.resume(directory.name,{'request_id':'resume-private-team'})
+                d.runs[directory.name].future.result(timeout=20)
+            with closing(Store.readonly(directory/'trace.sqlite')) as store:
+                events = store.events()
+                self.assertEqual(sum(e['event_type']=='PRIVATE_FILE_WRITTEN' for e in events),1)
+                self.assertEqual(sum(e['event_type']=='RECOVERED_ACTION_ACKNOWLEDGED' for e in events),1)
+                self.assertTrue(store.verify_integrity())
+            self.assertTrue(continued.peer_seen.is_set())
+            self.assertFalse((directory/'files'/'notes.py').exists())
+
     def test_full_reservation_and_atomic_rollback(self):
         request = dict(objective='Recovery control',request_id='worker-settle-control',mode='fixed',
                        python_sandbox=True,fixed_subtasks=['Edit','Inspect'],fixed_file_assignments=[['notes.py'],[]],

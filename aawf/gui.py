@@ -278,6 +278,10 @@ class Dashboard:
                                 raise ValueError('Workspace directory is missing.')
                             with closing(Store(run.directory / 'trace.sqlite')) as store:
                                 run.state, run.error = reconcile(store, task_id, FileWorkspace(files))
+                    elif event.get('event_type') in ('TOOL_CALLED','TOOL_FAILED','WEB_SEARCH_STARTED','WEB_FETCH_STARTED'):
+                        run.error = ('The host has no verified completion receipt for the interrupted tool. '
+                                     'Check the destination or provider for its outcome and any charge. '
+                                     'The run stays interrupted to prevent a duplicate side effect.')
                 except RequestConflict:
                     pass  # A live host still owns this execution.
                 except (ValueError, PolicyDenied) as exc:

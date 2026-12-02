@@ -1181,8 +1181,9 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   period while holding its execution lock. It removes a late container by its
   unique name without starting it. An unresolved cleanup disables the runner.
   A simulated late create and the real Docker isolation suite passed.
-- [ ] Recover from crashes with unknown action outcomes through reconciliation;
+- [x] **December 2, 2026** — Recover from crashes with unknown action outcomes through reconciliation;
   never blindly replay side effects. Clean settled pause/continue already works.
+  - [x] **December 2, 2026** — Implemented the local dashboard reconciliation baseline for shared files, agent-private SQLite writes/edits and interrupted model accounting. Process-death controls cover duplicate suppressed edits, an independent private worker's outstanding reservation and explicit refusal to replay an opaque external call. A provider-specific completion receipt is still needed to automate recovery for an external service whose result cannot be observed locally.
   - [x] December 2, 2026 - Recover a dashboard lead request lost before its response, with no unfinished peer. A hash-bound pre-call checkpoint retains the turn and reservation. The operator can settle by provider receipt or charge the reservation as uncertain before continuing. Process-death tests restored the same run in both modes, rejected duplicate charging and made no automatic replacement model call.
   - [x] December 2, 2026 - Recover an interrupted private write or exact-text edit under the dashboard lease. The host authenticates the intent, checks the owner's SQLite versions, retries a missing change and commits the recovery receipt atomically. Eight process-death cases cover both tools before commit, during the uncommitted transaction, after commit and after the tool receipt. Two restarts and continuation produced one mutation and one accounted tool call. A corrupt checkpoint and a failed recovery transaction both failed closed.
   - [x] December 1, 2026 — reconcile an interrupted built-in lead file write

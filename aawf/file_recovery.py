@@ -114,6 +114,9 @@ def reconcile(store, task_id, workspace):
         state = json.loads(row[0])
         state['reconciled_write'] = receipt
         actor = next(a for a in state['agents'] if a['id'] == call['agent_id'])
+        if outcome == 'expected_bytes_present':
+            state['recovered_edit_guard'] = dict(actor=call['agent_id'], tool=payload['tool'], path=path,
+                args_hash=digest(canonical(payload['arguments']).encode()), sha256=current)
         actor['last_result'] = {'reconciled_write': receipt}
         actor['summary'] = message
         store.put(task_id, 'checkpoint', state, 'CHECKPOINT_SAVED')

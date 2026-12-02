@@ -104,7 +104,13 @@ the agent's previous file version and the committed private record. If the call
 never committed, recovery applies that exact authorized mutation and saves its
 receipt in one transaction. A committed change is acknowledged without repeating
 the tool charge. A conflicting record or invalid checkpoint keeps the run
-interrupted. Concurrent worker calls still require inspection and settlement.
+interrupted. When another worker has an outstanding model call, its reservation stays in
+place until the operator settles that exact request. A lost lead response
+with no unfinished peers can also be settled, without any file operation.
+Use the provider's reported usage when available, or account the full
+reservation as uncertain. Settlement leaves the task paused. Continue starts
+the next turn on the same run. When the host cannot verify the outcome of an
+external tool, the dashboard keeps the run interrupted for inspection.
 
 
 For a worker or a lead with unfinished peers, the host can inspect a file
