@@ -1,0 +1,261 @@
+# AAWF user guide
+
+**Adaptive Agentic Work Framework · Version 0.1.0 · December 2, 2026**
+
+AAWF is a local Python program for giving a goal to one AI agent or a team. You choose the outcome, the evidence and tools the agents can use, how much they can spend, and what counts as success. The lead can solve the task, assign parts to workers or combine several investigations of the same problem. You can watch the work, inspect a review, continue a saved run, and take the finished files or report with you.
+
+Use the **dashboard** to watch and interact, the **CLI** for repeatable settings and experiments, and the **local API or Python library** when another application needs an agent harness.
+
+[First run](#first-run) · [Writing a task](#writing-a-task) · [Choosing a team](#choosing-a-team) · [Budgets](#models-and-budgets) · [Programming](#building-and-repairing-software) · [Research](#research-and-reference-documents) · [Results](#reading-and-saving-results) · [Recovery](#when-a-run-stops) · [Integration](#using-aawf-from-another-program) · [Experiments](#running-experiments) · [Ideas](#possible-uses-and-starter-projects) · [Command index](#command-index)
+
+## First run
+
+Install Python 3.10 or later. The core uses the standard library. Your existing Python or Conda environment is sufficient. Docker becomes necessary when you want to execute generated code. The following commands use PowerShell. If you already have the project, open a terminal in its directory and run the last command.
+
+```powershell
+git clone https://github.com/FuzzySilk/aawf.git
+cd aawf
+python -m aawf gui
+```
+
+1. The dashboard opens at `http://127.0.0.1:8765/`. Choose **Try a scripted demo**. It uses no API credit.
+2. Select a named agent. Open **Messages**, **Artifacts** and **Verification** to see the difference between a conversation, a deliverable and a review.
+3. Open **Report** for the outcome. Choose **Save Markdown** or **Save HTML report** for a portable copy.
+4. To try a real goal, configure a model below. Enter the goal and criteria, choose a preset and spending cap, then select **Start live run**.
+
+Keep the terminal open. Closing the browser tab lets the task continue. Use **Pause run** before shutting down if you intend to resume. The dashboard accepts `--port 8766`, `--runs-dir PATH`, `--env-file PATH` and `--no-browser`. The current directory determines the default settings file and run folder. Optionally, `python -m pip install -e .` installs the `aawf` and `aawf-gui` entry points.
+
+### Connect a model
+
+On a fresh checkout, create a local settings file. This command preserves an existing one:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Edit `.env` in a text editor. Use your own key and the rates applicable to your account. CLI flags take precedence over process environment variables, followed by the chosen settings file. Keep credentials out of prompts, shared documents and version control.
+
+| Setting | What to enter |
+| --- | --- |
+| `OPENAI_API_KEY` | Key for live OpenAI calls. By default all roles share the configured model. |
+| `AAWF_MODEL` | Model ID. The project has tested full `gpt-5.4` with medium reasoning. |
+| `AAWF_INPUT_PRICE`, `AAWF_OUTPUT_PRICE` | USD per million tokens. AAWF uses these amounts for reservations and accounting. Update both when changing the model or billing tier. |
+| `AAWF_REASONING_EFFORT` | A setting supported by your model, such as `medium`. An empty setting uses its default. |
+| `AAWF_REQUEST_TIMEOUT` | Socket-operation timeout in seconds. The adapter default is 30, with a maximum of 300. Overall task time has a separate limit. |
+| `BRAVE_SEARCH_API_KEY`, `AAWF_BRAVE_COST_PER_SEARCH` | Optional discovery credential and per-search allowance. Reading a supplied public URL needs no Brave key. |
+
+Run `python -m aawf smoke --check-only` to validate settings locally. To authenticate and exercise the model, run `python -m aawf smoke`. This **paid test** uses a small synthetic task with a host-checked answer. [Example settings](../.env.example)
+
+## Writing a task
+
+The **goal** describes the job and its audience. A **success criterion** says how someone could tell that a requirement was met. An **artifact** is something an agent publishes, such as a finding, plan or program handoff. A **verifier** reviews an assigned candidate against the criteria. The **controller** owns tool permissions, budget reservations, scheduling and completion. An agent saying “done” by itself cannot finish a run.
+
+For example, enter this goal: “We release our CSV importer on Friday. Read the attached test results and support tickets. Give the release manager a one-page ship, stage or hold recommendation.” Under **What does success look like?**, enter one requirement per line:
+
+```text
+Explain both support reports and cite the evidence for each conclusion.
+Distinguish reinstalling the application from restoring customer data.
+State what must pass before production rollout and who needs to act.
+Identify the uncertainties and the evidence that would resolve them.
+```
+
+Attach the evidence or enable a way to obtain it. Name any files you expect. If you need proof, specify an observable check, such as reopening data after an interrupted write. Written criteria guide review. Deterministic checks require a matching executable acceptance profile or a host-supplied acceptance function.
+
+## Choosing a team
+
+Use **How should the agents work?** in the dashboard.
+
+| Preset | When to choose it | How it works |
+| --- | --- | --- |
+| Existing behavior / adaptive | You want the lead to decide whether to delegate. | Give it a goal and ceilings. It may finish alone. Advanced execution settings also support single and fixed modes. |
+| Solo | One author can do the job, or you want a baseline. | One solver. Independent verification is disabled. |
+| Flexible harness | You want one author plus a reviewer, or another explicit delegation/review policy. | Delegation can be disabled, adaptive or fixed. Review can be disabled, optional or required. |
+| Coordinated Team | Deliverables can be divided, such as a parser, tests and documentation. | One assignment per worker. The lead integrates contributions and obtains independent final review. |
+| Collaborative Swarm | Different approaches to the same question could complement or challenge each other. | One approach per worker, direct peer exchange, lead synthesis and independent final review. |
+| Controlled Experiment | You want to measure one particular organization. | Choose strategy and compatible communication policy. Each invocation starts one run. |
+
+**Three workers with two verifier slots require six lifetime agent slots**: one lead, three workers and two possible reviewers. A second reviewer slot leaves room for fresh review after a repair. **Concurrent solvers** separately limits active lead/worker turns. Increasing the lifetime allowance alone does not create more workers. Turn, message, time and spending limits bound agent conversations.
+
+Try a free preview of a three-worker configuration:
+
+```powershell
+python -m aawf run "Decide whether a Friday release should proceed" --preset collaborative_swarm --approach "Investigate failures" --approach "Evaluate customer impact" --approach "Challenge the rollback plan" --artifact-only --max-agents 6 --max-cost 1 --preview
+```
+
+The command previews the organization. Supply the release evidence before launching a real decision task. For a lead working alone with required review, use `--preset flexible --delegation disabled --review-policy required`.
+
+### Communication and exploration controls
+
+- **Direct peer** allows worker-to-worker messages. **Coordinator mediated** routes exchanges through the lead. **Isolated** supports independent attempts. Check delivery, subsequent work and the final artifact when judging whether a message helped.
+- **Artifacts only** grants no file, Python or web tools. Agents work from supplied context and published evidence. For supported private-workspace experiments, `--private-source-file` seeds named files into each private copy. Workers hand off immutable versions along allowed routes. Add `--private-tests` for isolated Docker tests. [Communication and private workspace examples](communication-policies.md)
+- For artifact-only exploration, `--investigation-outcomes` permits partial, negative, inconclusive or blocked investigations. `--work-ledger` adds host progress cards. `--lead-recovery` adds bounded follow-ups. `--simple-recovery` enables the experimental simplified actions. Each later option includes the earlier capabilities. Every worker accounts for its investigation, and the final deliverable still faces acceptance checks. Automatic candidate checking needs a host-defined contract. [Presets](team-presets.md) · [Recovery actions](simple-recovery.md)
+- Use `--final-review-slots` in supported exploration configurations to protect capacity for the combined result. An optional CLI `--spawn-adviser MODEL.json` gives the lead a learned estimate of delegation value. The controller still decides whether a proposed spawn is permitted. [Spawn adviser](architecture.md#optional-spawn-adviser)
+
+## Models and budgets
+
+Under **Models by agent role**, override model, prices and effort for the lead, worker, synthesizer or verifier when needed. A role route takes effect when that role actually runs. CLI equivalents are `--role-model ROLE MODEL INPUT_PRICE OUTPUT_PRICE` and `--role-effort ROLE EFFORT`. Trusted CLI hosts can use installed Python provider factories globally or per role. These plugins execute with host privileges.
+
+For local inference, start your local Ollama daemon and install a suitable model. The CLI's tested local path is single-agent artifact delivery:
+
+```powershell
+python -m aawf run "Publish a one-sentence explanation of a checksum." --single --provider ollama --model qwen2.5:7b --max-cost 0 --timeout 240 --output runs/local-checksum
+```
+
+| Limit | CLI setting | Effect |
+| --- | --- | --- |
+| Dollars and tokens | `--max-cost`, `--max-tokens` | Cumulative ceilings shared by the team. A conservative reservation must fit before a call starts. |
+| Available agents | `--max-agents`, `--worker-slots`, `--verifier-slots` | Lifetime capacity. Completed agents have used their slots. |
+| Parallel turns | `--solver-limit` | Concurrent lead and worker turns. |
+| Time and turns | `--timeout`, `--max-steps` | Active task seconds and model turns per agent. |
+| Response size | `--max-output-tokens` | Per-call ceiling. Reasoning can use output tokens. Raising this limit also increases the reservation. |
+| Malformed responses | `--max-action-retries` | Zero to five additional attempts. Each uses time, a turn and budget. |
+| Finishing allowance | `--completion-reserve-percent` | Protects a fraction of tokens and cost for integration and review. |
+
+Ordinary CLI `run` defaults include five agent slots, 200,000 total tokens, 120 active seconds, 60 steps per agent, 2,048 output tokens per call and a USD 5 cap. GUI and benchmark defaults differ. Set an explicit cap and inspect a preview. A cap is neither a price quote nor a completion guarantee. A request can reach the provider before a connection fails; uncertain usage remains visible in the run.
+
+## Building and repairing software
+
+1. Start Docker with Linux containers. Run `docker pull python:3.12-slim` and then `python -m aawf sandbox-check`.
+2. Select **Build & test a Python program**. Name the source, tests and README you expect. Use the standard library, or prepare an approved package profile with `python -m aawf sandbox-prepare --profile yaml` or `--profile versions`. Select the same profile on the run.
+3. For a fixed team, assign disjoint writable files. Give the lead integration responsibility. Optional numbered worker briefs can convey a customer spec or test case, with a separate choice to share it with reviewers. CLI settings include `--worker`, `--worker-files`, `--worker-brief` and `--review-brief`.
+4. Check executed tests, independent assertions and the reviewed source version. After the run stops, **Files → Download project ZIP** gives you the program. Unzip it and follow its README.
+
+```powershell
+python -m aawf run "Build a CLI that totals expenses by category from UTF-8 CSV. Include runnable instructions and tests." --python-sandbox --required-file expenses.py --required-file test_expenses.py --required-file README.md --acceptance "Test quoted categories and empty input" --max-cost 1 --timeout 300 --output runs/expenses
+```
+
+Agents save deliverable files into the workspace. Test execution uses disposable offline containers. Runtime-only files disappear between calls. SQLite SQL queries and AWK scripts can also be saved, exercised and exported through this profile. Agents can write Tkinter source; ask for headless logic tests and a separate checklist for manual window testing. Approved dependencies include PyYAML and Python release-version handling. Arbitrary package installation and desktop display are outside the built-in environment.
+
+A host acceptance profile such as `release_sort_v1` runs checks against a predefined contract. Select one only when the task implements that contract. An unrelated profile can correctly reject a program that satisfies your own goal. [Sandbox details](python-sandbox.md) · [Host acceptance](host-acceptance.md)
+
+### Start from existing code
+
+Use **Start from an existing project** to select and preview input files. Agents work in a confined copy. **Changes** shows the diff, including added and deleted paths. Download the changes ZIP for review or the full project ZIP for the entire working copy. For a public GitHub repository, `project-fetch` can fetch explicitly named files at a full immutable commit SHA.
+
+```powershell
+python -m aawf project-preview ./my-project --file calc.py --file test_calc.py
+python -m aawf run "Repair rounding and add a regression test" --python-sandbox --project-dir ./my-project --project-file calc.py --project-file test_calc.py --output runs/rounding --max-cost 1
+python -m aawf changes runs/rounding --output rounding-changes.zip
+python -m aawf project-apply rounding-changes.zip ./my-project --file calc.py
+```
+
+The last command previews one change. To apply it, review the diff and repeat with `--confirm DIGEST_FROM_PREVIEW`. Each file is a separate choice. For interactive approval of agent writes *inside* a CLI workspace, use `--approve-file-changes`. The terminal shows the proposed action and prior hash. [Import and export instructions](project-inputs.md)
+
+## Research and reference documents
+
+For document work, use **Shared reference documents**. Supply up to four UTF-8 `.md`, `.txt`, `.rst` or `.tsv` files totaling up to 16 KiB. All agents, including independent reviewers, can see them. Selected materials are saved with the run and may be sent to the configured provider.
+
+For public research, open **Read-only web research**. Supply starting HTTPS URLs and any extra exact hosts you approve. List research questions separately and number their required details. Ask for source IDs and line citations. AAWF saves extracted source snapshots so you can inspect the passages the agents actually read.
+
+```powershell
+python -m aawf run "Write a short reference on Python JSON decoding." --web-url https://docs.python.org/3/library/json.html --research-question "Which inputs does json.loads accept?" --research-requirement "1: Identify supported input types" --web-requests 12 --max-cost 1 --timeout 300 --output runs/json-reference
+```
+
+Enable **Brave Search** when agents need to discover pages. Configure the key, enable search for the run and approve the hosts. CLI controls are `--web-search`, `--web-host` and `--web-searches`. Each search consumes the search, HTTP and dollar allowances. Redirects, failures and robots checks also consume HTTP requests. Snippets help discover sources; a retrieved page provides citation evidence. Use **Report → Save source snapshots** to export line-numbered material. To check the connection, `python -m examples.brave_smoke` runs one real scoped search without an LLM call. [Web setup](web-research.md) · [Evidence and review](research-evidence.md)
+
+## Reading and saving results
+
+In **Saved runs**, search by words from the goal. **Next** and **Previous** page through 25 matches. Select a run to open it. Select an agent to filter its activity. The report covers the whole team.
+
+| Your question | Where to look |
+| --- | --- |
+| What did the team deliver? | **Report** for a readable summary, worker contributions, artifacts, review findings and open questions. **Result** for the machine-readable completion record. Check the status before using a partial result. |
+| Why is a worker waiting? | **Timing** shows model calls, tools, waits, solver-slot contention and recorded wake reasons. **Timeline** shows the sequence of actions and failures. |
+| Did workers help each other? | **Messages** shows who sent what to whom. **Artifacts** shows what was published. The collaboration report and programming scorecard help trace peer reads, revisions and which files reached the final deliverable. |
+| Was this requirement checked? | **Verification** shows the verdict, cited evidence and outstanding requirements. Distinguish a model's inspection judgment, an executed test and a host acceptance check. Match the check to the final revision. |
+| What remains to be done? | **Progress** shows host work cards when enabled. Check blocked agents, review findings and open questions in **Report**. |
+| How can I reuse the result? | **Files** exports the project ZIP. **Changes** exports imported-project differences. **Report** saves HTML or Markdown. **Download trace** preserves the interactive offline view. |
+
+A dashboard run typically lives under `runs/gui_<id>/`. Keep the entire runs directory for operational backup, including its request-receipt database. A saved run includes the SQLite trace and workspace, a JSON result, and generated views. For sharing, choose the smallest useful export: program ZIP for a user, memo for a release manager, trace for an investigator. The trace can contain goals, file contents, tool results and messages. Review it before sharing.
+
+The report's **Run settings** records requested and actual teams, per-session model settings and budgets. Export the settings JSON and keep the original inputs when repeating an experiment. Running the same prompt twice can produce different designs. To regenerate an offline view from an existing database:
+
+```powershell
+python -m aawf trace runs/demo/trace.sqlite --output runs/demo/review.html
+```
+
+A passing verifier records an independent judgment. A passing host check establishes the behavior covered by that check. Neither establishes every claim in a handoff. For important decisions, open the selected artifact and find the exact evidence for each release condition. A model's reported confidence is not a calibrated probability. [Scorecards and collaboration reports](collaboration-reporting.md)
+
+## When a run stops
+
+| What you see | What to do |
+| --- | --- |
+| Active, but little visible movement | Inspect **Timing** and **Timeline**. A named wait, an outstanding model call and an agent waiting for a solver slot need different responses. |
+| Paused for budget, turns or time | Select the saved run and **Continue run**. Set a new **total** limit. If it has used 0.30 and you set 2.00, it has 1.70 left. Time spent paused is excluded from active runtime. |
+| Blocked by review or missing evidence | Read the verifier's actual finding. Supply a specific clarification or enable a supported missing capability on continuation. A corrected candidate needs fresh review. |
+| Files were written just before a crash | Reopen the same runs root. For supported shared and private writes/edits, the host reconciles saved intent with the observed file or database state. Conflicting evidence can leave the run interrupted for inspection. |
+| **Settle pending call** appears | Identify the exact call. Use known provider totals and a reference when available, or charge its full reservation as uncertain. Settle each outstanding call once, then continue if eligible. |
+| “Team requires more slots” | Count lead, all fixed workers and the verifier pool. Increase lifetime slots or reduce the team. Changing concurrency alone cannot satisfy this check. |
+| Docker unavailable or GUI behavior untested | Run `sandbox-check`, verify Docker's Linux engine and selected image/profile, then refresh. For a desktop app, execute the manual GUI checklist on a machine with a display. |
+| A useful draft exists but the run failed | Export the partial report or files and inspect what was actually tested. A draft, failed review and accepted final are different outcomes. |
+
+Use **Draft team follow-up** for an editable continuation note. Preserve completed workers, earlier reviews and cumulative charges by continuing the same eligible run. **Start live run** creates a new task. Some ambiguous interruptions cannot safely resume. For a clean stop, pause first and wait for the checkpoint. [Detailed continuation runbook](continuation.md) · [File recovery and durable requests](architecture.md#durable-lifecycle-controls)
+
+## Using AAWF from another program
+
+A trusted application on the same machine can submit work to the running dashboard. Use the versioned local HTTP contract, the dashboard session token in `X-AAWF-Token` and JSON request bodies. For example, submit this free demo envelope to `POST /api/v1/runs`:
+
+```json
+{"version":1,"task":{"request_id":"guide-demo-001","kind":"demo"}}
+```
+
+Save the returned run ID. Retrieve the settled result with `GET /api/v1/runs/{run_id}/result`. A 409 can mean the result is still active or unsettled. For a lost start acknowledgment, retry the identical payload with the same request ID; the host returns the original run handle across restarts. Use a new ID for a genuinely new request. The result exposes status, artifacts, open questions, usage, reviews and host checks.
+
+For narrower permissions, a host can register a scoped local caller with its own token, workspace, run count and budget grant. For embedding in Python, construct a `Task`, `Budget`, provider and `Controller`, supply a store, and await `controller.run()`. A host can register tools, permissions, approval callbacks, custom context and deterministic acceptance checks. Use a fresh controller per task and trusted plugins. The default dashboard serves one active local run at a time; the agents within it can work concurrently. Remote multi-user hosting remains optional future work. [Request and result formats, lifecycle operations and scoped caller example](architecture.md#local-task-and-result-contract-v1)
+
+### Reuse findings from earlier agents
+
+Use the private lessons library to record an incident or discovery, what happened, supporting evidence and advice. Run `python -m aawf lessons --library data/my-project search` to find entries. Use the library's `add`, `show`, `review` and `export` subcommands to record and check one. Export a reviewed entry as Markdown and explicitly attach it to a future task. This gives a team reusable experience with a known source and keeps unrelated histories separate.
+
+## Running experiments
+
+AAWF can also answer questions about the harness itself. Write the scoring criteria before running the candidates. Keep source material, goal, model, effort and spending ceilings comparable. Save the initial positions if you want to distinguish a changed verdict from confirmation. Record failures, partial results, time, cost and uncertainty alongside correctness.
+
+| Question | Starting point |
+| --- | --- |
+| Does the controller coordinate and stop as designed? | `python -m aawf demo` or `python -m aawf eval --ablations --scaling`. Default scripted fixtures are free and deterministic. |
+| Do different teams actually deliver working programs? | `eval-programs` uses host-owned Docker checks and an explicit aggregate cap. Use `--plan` with the selected matrix and limits before funding live runs. |
+| Do reviewers falsely approve bad work? | `eval-reviews` and `eval-research-reviews` exercise programming and citation controls. Inspect a command's help for case, provider and cap options. |
+| Can many workers handle independent inputs? | `python -m examples.partitioned_scale --large-pair --output runs/large-control` runs a free 16/32 comparison. The optional live variant uses GPT-5.4 workers and a scripted merge. |
+| Did worker advice survive synthesis? | `python -m examples.csv_release_decision --dispositions --output runs/release-control` exercises the free workflow. With `--live` it funds a fresh swarm and memo-only review. `--replay-from` can isolate lead synthesis using an audited earlier handoff. |
+| Which other workloads have controls? | `python -m examples.task_families` lists reasoning, debugging, research, programming and writing cases. Inspect each case before selecting Docker or a live provider. |
+
+Use a new output directory for each study. A controlled experiment preset configures one organization; an evaluation runner can compare multiple runs. The CSV suggestion appendix and the 16/32 scaling protocol belong to their benchmark scripts. To get a suggestion appendix in an ordinary task, request it in the goal and acceptance criteria. [Architecture and measured results](architecture.md) · [Delegation evidence](delegation-evidence.md)
+
+## Possible uses and starter projects
+
+The examples below are prompts and setups to adapt. Supply actual source material and define a check before starting. Choose a swarm when workers can challenge a shared decision, a coordinated team when they have separable outputs, and a solo agent when one author can cover the task.
+
+| Project | Give the agents | Ask for and check |
+| --- | --- | --- |
+| Friday release decision | A collaborative swarm, release notes, anonymized tickets, test output and rollback instructions | Ask for ship/stage/hold, a memo and dispositions for worker suggestions. Check that adopted gates appear in the memo and address customer data. |
+| Repair a bug in an existing tool | A coordinated Python team, the relevant source/tests and a minimal failing input | Give one worker reproduction and another the fix. Require a test that fails on the old behavior, passes on the repair and stays in the exported project. |
+| Build a desktop utility | A Python build, sample tasks and storage requirements | Ask for a Tkinter task tracker with persistence, separate logic, tests and launch instructions. Test damaged storage headlessly, then run the manual GUI checklist. |
+| Create a useful report from local data | A Python/SQLite or AWK build, a synthetic sample and an expected result | Ask for weekly totals with explicit duplicate, quoting and empty-input rules. Compare the exported script's output with a hand-calculated fixture. |
+| Write a source-backed operations note | A research team, approved official documentation hosts and two numbered questions | Ask for a short procedure with a citation beside each major claim. Open the saved source lines and check preconditions and exceptions. |
+| Investigate an intermittent incident | A swarm, a sanitized timeline, logs and competing explanations | Give workers different investigative approaches. Request confirmed facts, disproved hypotheses and the cheapest discriminating next test. A negative finding is useful evidence. |
+| Review a migration or backup plan | A swarm, the proposed procedure, sample records and recovery objectives | Have one worker walk the happy path, another interrupt each step, and another assess rollback. Require a rehearsal on disposable data and explicit treatment of later writes. |
+| Resolve conflicting requirements | Shared reference documents, stakeholder notes and a decision deadline | Ask for a decision record identifying agreements, contradictions and decisions needing an owner. Check each conflict against the original wording. |
+| Prepare an onboarding or support guide | A flexible lead with required review, product notes and a target reader | Request a ten-minute first task, expected outputs and troubleshooting. Have a new reader follow it; record any manual steps the reviewer could not execute. |
+| Compare two designs within a budget | An isolated controlled experiment followed by synthesis, identical constraints and a scoring rubric | Ask for costed alternatives and counterexamples. Score the outputs before inspecting authorship. Repeat on another case before generalizing. |
+
+**A ready-to-use swarm prompt**
+
+> We are changing how a small team backs up its shared task database. Using the attached procedure and incident notes, recommend whether we can switch on Monday. Examine normal operation, a crash halfway through backup, and a restore after new records have been added. Exchange findings when a detail changes another worker's test. Give the operator a one-page decision, a rehearsal checklist and unresolved questions. For each worker suggestion, record adopted, rejected with a reason, or still open. Put every adopted release gate in the operator's checklist.
+
+Use **Collaborative Swarm**, three approaches (normal operation, interruption, restore), six lifetime slots if reserving two reviewers, and **Artifacts only** for a document review. If you need executed proof, provide an appropriate disposable fixture and enable programming tools in a separate build/test task. For acceptance, ask for the exact operation that could lose data, the observation that would reveal it, and what to do if the rehearsal fails.
+
+## Command index
+
+Run `python -m aawf --help` to list commands and `python -m aawf COMMAND --help` for current options and accepted values.
+
+| Commands | Purpose |
+| --- | --- |
+| `gui`, `demo`, `smoke`, `run` | Dashboard, credential-free fixture, paid connection test and live/custom-provider task. |
+| `organization-check`, `run --preview` | Validate a versioned team configuration or preview resolved run settings before spending. |
+| `sandbox-check`, `sandbox-prepare` | Check local Docker readiness and prepare an approved environment. Preparation can use network access. |
+| `project-preview`, `project-fetch`, `changes`, `project-apply` | Preview selected inputs, fetch immutable public inputs, export changes and apply reviewed files individually. |
+| `trace`, `lessons` | Regenerate offline views or curate private incident and discovery notes. |
+| `eval`, `eval-programs`, `eval-reviews`, `eval-research-reviews` | Evaluate modes, executable program quality and reviewer judgments. |
+
+For the internal model of an agent turn, see the [architecture and diagrams](architecture.md). For implementation history, completed milestones and deferred research, see the [roadmap](ROADMAP.md).
