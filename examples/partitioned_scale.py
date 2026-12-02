@@ -1,11 +1,13 @@
 """Measure exact inventory exception lists on the same 32 independent records at each size."""
 import argparse
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import json
 from pathlib import Path
 import random
 import time
+from threading import Lock
 
 from aawf import Budget, Controller, Decision, Features, OrganizationV3, Task, Usage
 from aawf.artifact_protocol import NAME
@@ -31,6 +33,21 @@ def expected(rows):
 
 
 class Focused(OpenAIProvider):
+    def __init__(self, **settings):
+        super().__init__(**settings)
+        self.lock = Lock()
+        self.in_flight = self.request_peak = 0
+
+    def _request(self, context, max_output_tokens):
+        with self.lock:
+            self.in_flight += 1
+            self.request_peak = max(self.request_peak, self.in_flight)
+        try:
+            return super()._request(context, max_output_tokens)
+        finally:
+            with self.lock:
+                self.in_flight -= 1
+
     def _payload(self, ctx, limit):
         payload = super()._payload(ctx,limit)
         payload['tools'] = [t for t in payload['tools'] if t['name']==NAME]
@@ -97,6 +114,8 @@ class Team:
 
 
 async def trial(size, repeat, directory, live, cap):
+    if live:
+        live.request_peak = 0
     rows=records(731+repeat)
     shards=[rows[i::size] for i in range(size)]
     team=Team(shards,live)
@@ -116,7 +135,8 @@ async def trial(size, repeat, directory, live, cap):
         correct=sum(canonical(team.collected.get(w.id))==canonical(expected(shards[int(w.objective.split()[-1])]))
                     for w in controller.agents.values() if w.role=='worker')
         return dict(size=size, repeat=repeat, status=result.status, correct_shards=correct, calls=team.calls,
-                    peak=team.peak, seconds=round(time.monotonic()-start,3), prompt_bytes=team.bytes,
+                    peak=team.peak, request_peak=live.request_peak if live else None,
+                    seconds=round(time.monotonic()-start,3), prompt_bytes=team.bytes,
                     charged=result.cost['external_cost'], uncertain=result.cost['uncertain_calls'], audit=store.verify_integrity())
 
 
@@ -139,8 +159,12 @@ async def main(args):
     live=Focused(**openai_settings(args)) if args.live else None
     rows=[]
     # Reverse order on the second pair to reduce warm-up/order bias.
-    for size, repeat in [(4,0),(8,0),(8,1),(4,1),(16,0),(16,1),(32,0),(32,1)]:
-        if live and size>=16 and not justified(rows,size//4,size//2):
+    schedule = [(4,0),(8,0),(8,1),(4,1),(16,0),(16,1),(32,0),(32,1)]
+    if args.large_pair:
+        schedule = [(16,0),(32,0),(32,1),(16,1)]
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=32))
+    for size, repeat in schedule:
+        if live and not args.large_pair and size>=16 and not justified(rows,size//4,size//2):
             print(f'Stopping before {size}: smaller teams did not meet the paired quality/latency and cost gate.')
             break
         cap=max(0,args.max_cost-sum(r['charged'] for r in rows))
@@ -152,12 +176,15 @@ async def main(args):
         (args.output/'assessment.json').write_text(json.dumps(rows,indent=2),encoding='utf-8')
         if not live and row['status']!='completed':
             raise ValueError('Scripted control failed')
+        if args.large_pair and (not row['audit'] or row['uncertain'] or row['calls'] != size):
+            break
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output',required=True,type=Path)
     p.add_argument('--live',action='store_true')
+    p.add_argument('--large-pair',action='store_true',help='Directly compare 16 and 32 workers on both seeds, within the same total cap.')
     p.add_argument('--max-cost',type=float,default=0)
     p.set_defaults(model='gpt-5.4',reasoning_effort='medium',input_price=2.5,output_price=15,env_file=None,request_timeout=90)
     asyncio.run(main(p.parse_args()))
