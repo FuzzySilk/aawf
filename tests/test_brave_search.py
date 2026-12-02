@@ -58,6 +58,15 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
     async def search(self, **overrides):
         return await self.c.tools.invoke('web_search', {'query': 'json', 'host': 'docs.example.com', **overrides})
 
+    async def test_single_search_smoke_runs_without_a_model(self):
+        from examples.brave_smoke import HOST, check
+        self.body = json.dumps({'web':{'results':[{'url':f'https://{HOST}/3/library/json.html'}]}}).encode()
+        self.assertEqual(await check(SETTINGS),(True,1,.005))
+        self.assertEqual(len(self.calls),1)
+        self.status = 401
+        self.assertEqual(await check(SETTINGS),(False,0,.005))
+        self.assertEqual(len(self.calls),2)
+
     async def test_scoped_results_and_private_header_only(self):
         result = await self.search()
         self.assertEqual(len(result['results']), 1)

@@ -1122,6 +1122,7 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   See [worker briefs](team-presets.md#worker-briefs).
 - [ ] Validate optional Brave Search with a real configured key. URL reading already
   works without it; this is waiting on the owner's key, not an implementation blocker.
+  - [x] December 2, 2026 - One scoped, no-model live smoke command is ready: `python -m examples.brave_smoke`. It checks one search, allowed-host results, audit integrity and the configured tool allowance. Offline success and HTTP-error tests passed. The real provider check remains pending the host key.
 - [x] Add curated Python package profiles when concrete tasks need them, retaining
   pinned environments, offline execution and review/export provenance.
   The YAML and release-version profiles pin wheel hashes and retain runtime metadata. The versions profile validates epoch, development, release-candidate and post-release ordering in the offline sandbox.
