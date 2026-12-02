@@ -1238,8 +1238,9 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
     environment. The installed CLI finished a scripted demo and the installed
     dashboard served its HTML and JavaScript over loopback as an unprivileged
     user. Desktop browser launching on Linux and macOS remain untested.
-- [ ] Remote multi-user hosting is a separate possible project requiring authentication
-  and isolation. It is not part of the current local, one-active-run server commitment.
+**Optional future project (deferred December 2, 2026).** Remote multi-user hosting
+would require user authentication and isolation. The current roadmap covers the local,
+one-active-run server. Revisit shared hosting if a concrete multi-user need arises.
 
 ## 6. Architecture cleanup — owner-requested future work
 
