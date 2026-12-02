@@ -475,7 +475,7 @@ the broader modularization commitment remains in section 6.
 - [x] Measure whether the saved-ID and role-advertisement changes reduce live
   invocation errors; offline checks do not establish a live reliability improvement.
   - 2026-12-01: One live matched probe per condition tested reading an existing source and routing a lead draft for review. Both the current advertisement and an isolated ablation chose both correct next actions. This sample detected no reduction in errors. An initial ablation shared a schema object with the parser and failed; its result is excluded and its reservation retained. Run examples.research_decisions tool-selection.
-- [ ] Calibrate confidence against observed correctness and human assessment.
+**Optional research (deferred December 2, 2026).** Compare verifier confidence with independent human judgments on fresh blinded examples. Automated comparisons against known outcomes are recorded below.
   - [x] December 2, 2026 - Provide an offline browser ballot. `python -m examples.blind_review REVIEW_DIRECTORY --prepare-html ballot.html` creates a self-contained form showing the candidate and its sources. The assessor chooses Pass, Fail or Uncertain and saves the JSON used by `--score`. The form contains no reviewer confidence, model verdict or answer key. A local two-candidate ballot is ready; actual human judgments are pending.
   - [x] December 2, 2026 - Research reviewer controls now compare confidence against known citation defects using the same Brier score and reliability bins as programming reviews. Two audited saved verdicts correctly approved a supported answer (0.98) and rejected an unsupported clause (0.99), yielding Brier 0.00025. High-confidence false approvals are penalized and abstentions excluded. Human calibration remains open.
   - [x] December 2, 2026 - Prepare blinded ballots from frozen programming review controls with `python -m examples.blind_review REVIEW_DIRECTORY --prepare BALLOT.json`. The assessor sees the exact source, goal and handoff. Enter passed, failed or uncertain in human_verdict and use `--score BALLOT.json` to compare human decisions with the oracle and reviewer confidence. Two saved CSV candidates were exported locally. Empirical human agreement is pending.
@@ -1120,9 +1120,8 @@ ordinary tasks. A separate generalized cognitive laboratory is not required.
   available to users. A dashboard restart test uses identical worker assignments
   and checks the actual model inputs by agent ID before and after continuation.
   See [worker briefs](team-presets.md#worker-briefs).
-- [ ] Validate optional Brave Search with a real configured key. URL reading already
-  works without it; this is waiting on the owner's key, not an implementation blocker.
-  - [x] December 2, 2026 - One scoped, no-model live smoke command is ready: `python -m examples.brave_smoke`. It checks one search, allowed-host results, audit integrity and the configured tool allowance. Offline success and HTTP-error tests passed. The real provider check remains pending the host key.
+- [x] **December 2, 2026** — Validated Brave Search with a real configured key. One live search for Python JSON documentation returned five results on the allowed host, `docs.python.org`. The run saved one search receipt, passed its audit integrity check, and accounted for the configured allowance of [amount omitted]. It made no model calls.
+  - [x] December 2, 2026 — Added `python -m examples.brave_smoke` to reproduce the scoped check. Offline success and HTTP-error tests also passed.
 - [x] Add curated Python package profiles when concrete tasks need them, retaining
   pinned environments, offline execution and review/export provenance.
   The YAML and release-version profiles pin wheel hashes and retain runtime metadata. The versions profile validates epoch, development, release-candidate and post-release ordering in the offline sandbox.
