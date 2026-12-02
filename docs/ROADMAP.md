@@ -1044,7 +1044,7 @@ belongs in this track and is not blocked by the comparison prerequisite.
         accurate-handoff reviewer's check passed on both exporters. The other
         reviewer's cited check passed on replacement and failed its assertion
         on append.
-- [ ] **S6 — Outcome and communication measurements:** measure accepted quality,
+- [x] **December 2, 2026** — **S6 — Outcome and communication measurements:** measure accepted quality,
   completion/failure, wall time, tokens, dollars, coordination/review overhead,
   message volume, duplication and contribution provenance. Log message receipt
   and subsequent use; distinguish observed influence from causal claims supported
@@ -1080,6 +1080,7 @@ belongs in this track and is not blocked by the comparison prerequisite.
     workspaces that no longer match the delivered source leave retention
     unconfirmed.
   - [x] Report successful worker reads by exact path and content, separating rereads by the same worker from an additional worker's first exposure. Failed calls and verifier reads are excluded.
+  - [x] **December 2, 2026** — Extended the existing programming and collaboration scorecards with comparable decision-trial measurements, including wrong unanimity, survival of a correct minority and loss of a correct answer after exchange. Reports separate lead cost, charged-call tokens, message deliveries, observed revisions and final acceptance. Synthetic counterexamples distinguish the metrics even when live samples show little dissent.
 - [ ] **S7 — Progressive small-population validation:** expand from 1 and 2 toward
   3, 5 and 8 reasoning agents with repeats and uncertainty reporting as resources
   permit. The full population/topology matrix is a target, not an automatic paid

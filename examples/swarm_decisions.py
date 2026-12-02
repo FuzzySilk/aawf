@@ -50,10 +50,13 @@ def measures(proposals, revision, final, expected):
     valid = [v for v in proposals if type(v) is int]
     counts = Counter(valid)
     plurality = max(counts.values(), default=0)
+    after = [*proposals[:-1], revision] if revision is not None else proposals
     return dict(accepted=final == expected, distinct_initial_answers=len(counts),
                 repeated_initial_answers=len(valid)-len(counts), missing_initial_answers=len(proposals)-len(valid),
                 unanimous_wrong=len(proposals)>1 and len(valid)==len(proposals) and len(counts)==1 and expected not in counts,
                 correct_minority_retained=0 < counts[expected] < plurality and final == expected,
+                correct_answer_lost_after_exchange=(revision is not None and expected in proposals and
+                                                   expected not in after and None not in after and len(set(after))==1),
                 changed_after_receipt=revision is not None and proposals[-1] is not None and revision != proposals[-1],
                 corrected_after_receipt=revision == expected and proposals[-1] is not None and proposals[-1] != expected)
 
@@ -76,17 +79,19 @@ async def trial(decide, capacity, size, policy, adaptive=False, equal_total=Fals
         revision = await decide('reconsider', capacity, [proposals[-1], *inbox])
     # The final lead may collect completed submissions even in isolated mode.
     submissions = list(proposals)
+    rechecks = []
     if revision is not None:
         submissions[-1] = revision
     if equal_total:
         for _ in range(4 - len(proposals) - int(policy != 'isolated' and len(proposals) > 1) - 1):
             submissions[-1] = await decide('private recheck', capacity, [submissions[-1]])
+            rechecks.append(submissions[-1])
     final = await decide('synthesis', capacity, submissions)
     expected = optimum(capacity)
     return dict(capacity=capacity, policy=policy, recruitment='bounded majority' if adaptive else 'fixed',
                 resource_policy='four total calls' if equal_total else 'one initial call per solver',
                 maximum_solvers=size, realized_solvers=len(proposals), proposals=proposals, messages=messages,
-                revision=revision, final=final, expected=expected, seconds=time.monotonic()-started,
+                private_rechecks=rechecks, revision=revision, final=final, expected=expected, seconds=time.monotonic()-started,
                 **measures(proposals, revision, final, expected))
 
 
@@ -100,6 +105,8 @@ GROUPS['equal-total'] = GROUPS['routes']
 
 def write_summary(directory):
     report = json.loads((directory/'assessment.json').read_text(encoding='utf-8'))
+    ledger = [json.loads(line) for line in (directory/'decisions.jsonl').read_text(encoding='utf-8').splitlines()]
+    settled = {entry['condition']:entry for entry in ledger if entry['event']=='charged'}
     groups = {}
     for row in report['rows']:
         key = (row['policy'], row['maximum_solvers'], row['recruitment'])
@@ -120,7 +127,9 @@ def write_summary(directory):
         realized = ', '.join(str(r['realized_solvers']) for r in rows)
         lead = sum(c['cost'] for c in calls if c['role']=='synthesis')
         total = sum(c['cost'] for c in calls)
-        tokens = sum(c['tokens'] or 0 for c in calls)
+        condition = [str(size), policy, str(recruitment != 'fixed')]
+        usage = [entry for tag, entry in settled.items() if tag.split('/')[2:5] == condition]
+        tokens = sum(entry['usage'].get('input_tokens',0)+entry['usage'].get('output_tokens',0) for entry in usage)
         lines.append(f"| {policy} | {size} | {recruitment} | {realized} | {successes}/{n} | "
                      f"{center-radius:.0%} to {center+radius:.0%} | {seconds} | "
                      f"{sum(len(r['messages']) for r in rows)} | {tokens} | {lead:.4f} / {total:.4f} |")
@@ -128,8 +137,12 @@ def write_summary(directory):
                   'All repeats use the same fixture. Tokens include calls with reported usage. '
                   'The deterministic host grader uses zero model calls.', '', '## Evidence from each trial', ''])
     for r in report['rows']:
+        metrics = measures(r['proposals'], r['revision'], r['final'], r['expected'])
         lines.append(f"- {r['policy']}, {r['recruitment']}, limit {r['maximum_solvers']}, repeat {r['repeat']}: "
-                     f"initial {r['proposals']}, post-message {r['revision']}, final {r['final']}, expected {r['expected']}.")
+                     f"initial {r['proposals']}, post-message {r['revision']}, final {r['final']}, expected {r['expected']}. "
+                     f"Wrong initial consensus: {metrics['unanimous_wrong']}. Correct initial minority retained: "
+                     f"{metrics['correct_minority_retained']}. Correct candidate lost to wrong consensus after exchange: "
+                     f"{metrics['correct_answer_lost_after_exchange']}.")
     (directory/'summary.md').write_text('\n'.join(lines)+'\n', encoding='utf-8')
 
 
@@ -160,7 +173,7 @@ async def run(args):
                 session.record(dict(event='completed_condition', result=row))
             print(f"{size} {policy} adaptive={adaptive} realized={row['realized_solvers']} accepted={row['accepted']}", flush=True)
     if session:
-        report = dict(fixture='packing_v1', model=args.model, reasoning_effort='medium', rows=rows,
+        report = dict(fixture='packing_v1', probe=args.probe, model=args.model, reasoning_effort='medium', rows=rows,
                       accounted_cost=session.spent, deterministic_review_cost=0,
                       scope='Decision trials. Each solver has one initial call. A single recipient may reconsider. '
                             'The lead gets one synthesis call. Message routes and exact review are host-controlled. '

@@ -138,3 +138,20 @@ peer proposed the correct 34. There was no observed acceptance advantage from
 direct communication on this fixture. A setup attempt that accepted JSON
 integers but discarded numeric text was stopped, accounted separately and
 excluded from scoring. Exact integer text and JSON integers are now both tested.
+
+
+### Reading the decision measurements
+
+Run `python -m examples.swarm_decisions routes --report-only --output SAVED_DIRECTORY`
+to rebuild the Markdown summary from the local assessment and charged-call log.
+Each row reports successful final deliveries, realized membership, elapsed
+seconds, routed messages, reported tokens and lead/total cost. Each trial
+shows the initial votes, the recipient's post-message vote and the lead's result.
+The separate host grader uses zero API calls. A changed vote records sequence;
+access to a message does not establish that it caused a revision.
+
+Wrong unanimity, retention of a correct minority, and loss of a correct
+candidate when the group converges on a wrong answer are separate measures.
+The negative and positive examples for these measures are synthetic controls.
+Two successful repeats give a 95% Wilson interval of roughly 34% to 100% under
+an independent-repeat assumption. Performance on other tasks is unmeasured.

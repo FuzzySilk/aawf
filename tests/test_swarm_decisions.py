@@ -18,6 +18,8 @@ class DecisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(recruit([1, 2, 3], 3))
         self.assertTrue(measures([1, 1], None, 1, 2)['unanimous_wrong'])
         self.assertTrue(measures([2, 1, 1], 2, 2, 2)['correct_minority_retained'])
+        self.assertTrue(measures([1, 2], 1, 1, 2)['correct_answer_lost_after_exchange'])
+        self.assertFalse(measures([1, 2], None, 1, 2)['correct_answer_lost_after_exchange'])
         self.assertFalse(measures([2, None], 2, 2, 2)['corrected_after_receipt'])
 
     async def test_matched_allocations_and_actual_inbox(self):
