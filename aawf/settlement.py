@@ -2,11 +2,22 @@
 from dataclasses import asdict
 import json
 import re
+import time
 
 from .budgets import Account, BudgetExceeded, Ledger
 from .file_recovery import confirm_observation, digest
 from .models import Budget, positive
 from .store import canonical
+
+
+def save_model_checkpoint(controller):
+    from .continuation import checkpoint_state
+    state = checkpoint_state(controller, time.monotonic() - controller.started, 'paused')
+    body = canonical(state)
+    with controller.store.db as db:
+        db.execute('CREATE TABLE IF NOT EXISTS model_recovery (task TEXT PRIMARY KEY, state TEXT NOT NULL)')
+        db.execute('INSERT OR REPLACE INTO model_recovery VALUES(?,?)', (controller.id,body))
+    return digest(body.encode())
 
 
 def settle(store, directory, task_id, request_id, usage):
@@ -42,23 +53,31 @@ def settle(store, directory, task_id, request_id, usage):
                 tools.pop(actor,None)
             elif kind == 'CHECKPOINT_SAVED':
                 tools.clear()
-        if not events or events[-1]['event_type'] not in ('FILE_EFFECT_OBSERVED','PEER_SETTLEMENT_PENDING'):
-            raise ValueError('Settlement needs an observed worker file effect.')
-        tail = events[-1]
-        receipt = tail['payload']
+        tail = events[-1] if events else {}
+        receipt = tail.get('payload', {})
+        model_only = tail.get('event_type') == 'MODEL_REQUESTED' and bool(receipt.get('model_state_hash'))
+        if not model_only and tail.get('event_type') not in ('FILE_EFFECT_OBSERVED','PEER_SETTLEMENT_PENDING'):
+            raise ValueError('No authenticated recovery point for this settlement.')
         request = next((e for e in pending.values() if e['event_id'] == request_id), None)
-        if request is None or set(tools.values()) - {receipt['call_id']}:
+        if request is None or set(tools.values()) - {receipt.get('call_id')}:
             raise ValueError('The pending request or remaining tool effects do not match this recovery.')
-        call = next(e for e in events if e['event_id'] == receipt['call_id'])
-        intent = call['payload']['write_intent']
-        if not intent.get('state_hash'):
-            raise ValueError('This older run has no authenticated concurrent checkpoint.')
-        row = store.db.execute('SELECT state FROM write_recovery WHERE task=?',(task_id,)).fetchone()
-        expected_hash = receipt['state_hash'] if tail['event_type'] == 'PEER_SETTLEMENT_PENDING' else intent['state_hash']
+        if model_only:
+            if len(pending) != 1 or request is not tail:
+                raise ValueError('Expected a single pending lead call.')
+            row = store.db.execute('SELECT state FROM model_recovery WHERE task=?', (task_id,)).fetchone()
+            expected_hash = receipt['model_state_hash']
+        else:
+            call = next(e for e in events if e['event_id'] == receipt['call_id'])
+            intent = call['payload']['write_intent']
+            row = store.db.execute('SELECT state FROM write_recovery WHERE task=?',(task_id,)).fetchone()
+            expected_hash = receipt.get('state_hash') or intent.get('state_hash')
         if not row or digest(row[0].encode()) != expected_hash:
             raise ValueError('Recovery checkpoint integrity check failed.')
         state = json.loads(row[0])
-        if receipt.get('workspace') == 'private':
+        if model_only:
+            if state['root_id'] != request['agent_id'] or state['id'] != task_id:
+                raise ValueError('Model recovery checkpoint belongs to another request.')
+        elif receipt.get('workspace') == 'private':
             from .private_recovery import confirm
             confirm(store, task_id, receipt, state['task']['context']['private_source_files'])
         else:
@@ -89,11 +108,13 @@ def settle(store, directory, task_id, request_id, usage):
                    + ('Reported usage exceeded its reservation; check the run budget.' if ledger.overrun
                       else 'Continue the same run from this checkpoint.'))}
         state.update(accounts={k:asdict(v) for k,v in ledger.accounts.items()},overrun=ledger.overrun,
-                     uncertain_calls=ledger.uncertain_calls,reconciled_write=receipt)
+                     uncertain_calls=ledger.uncertain_calls)
+        if not model_only:
+            state['reconciled_write'] = receipt
         for agent in state['agents']:
             if agent['id']==actor:
                 agent['last_result'] = {'lost_response':True,'settled_request_id':request_id,'charged_tokens':charged[0],'charged_cost':charged[1]}
-            if agent['id']==receipt['agent_id']:
+            if not model_only and agent['id']==receipt['agent_id']:
                 agent['last_result'] = {'reconciled_write':receipt}
                 if receipt['outcome']=='expected_bytes_present':
                     state['recovered_edit_guard'] = {'actor':agent['id'],

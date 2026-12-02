@@ -60,10 +60,15 @@ async def run_agent(controller, agent: Agent) -> None:
                 agent.steps = step
                 output_limit = controller.task.budget.max_output_tokens
                 context, estimate, reservation = await controller._prepare_model_call(agent, recovery_feedback, recovery_messages)
-                controller.emit("MODEL_REQUESTED", {"reserved_tokens": estimate.tokens, "reserved_cost": estimate.cost,
+                agent.turns_used += 1
+                recovery = {}
+                if controller.recovery_workspace is not None and agent.id == controller.root_id and all(
+                        a.id == agent.id or a.status == 'completed' for a in controller.agents.values()):
+                    from .settlement import save_model_checkpoint
+                    recovery['model_state_hash'] = save_model_checkpoint(controller)
+                controller.emit("MODEL_REQUESTED", {**recovery, "reserved_tokens": estimate.tokens, "reserved_cost": estimate.cost,
                                                "recovery_attempt": recovery_attempt,
                                                "context_profile": context.get('context_profile', {})}, agent)
-                agent.turns_used += 1
                 try:
                     decision = await controller.provider.next(copy.deepcopy(context), output_limit)
                 except BaseException as exc:
