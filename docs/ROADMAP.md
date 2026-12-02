@@ -985,8 +985,9 @@ belongs in this track and is not blocked by the comparison prerequisite.
     and flags unrecognized policy wording for review. Run
     `python -m examples.import_delivery_claims PATH_TO_SAVED_RUN`.
     New duplicate-import trial reports include the check automatically.
-  - [ ] Generalize claim checking beyond the recognized duplicate-policy wording
+  - [x] **December 2, 2026** — Generalize claim checking beyond the recognized duplicate-policy wording
     and test how a lead resolves contradictions before delivering a final answer.
+    - [x] **December 2, 2026** — Tested four paraphrased delivery claims against independent Docker observations of CSV replacement and fractional magnitude. The lead correctly chose keep/revise on all four in the first pass, but two magnitude responses also echoed the input; the strict gate withheld both. A fresh run with separately labelled input/output fields passed all four using the original gate. Only a checked observation can become the final rendered claim. Arbitrary claims still need independent evidence.
     - [x] Add an opt-in reviewed program summary. The verifier must inspect the
       current README, read the selected manifest and cite an independent sandbox
       check for its delivery-claims verdict. Both completion actions bind the

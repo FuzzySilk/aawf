@@ -204,3 +204,7 @@ and passed the objective, with no additional failed criteria.
 The report shows verdict and exactness separately. An invented second defect,
 a contradictory criterion status or an unknown criterion ID prevents exact
 credit. These fixed cases measure individual decisions on known defects.
+
+## December 2, 2026 lead delivery decisions
+
+Run `python -m examples.delivery_claim_decisions` to observe repeat exports and negative fractional inputs in Docker. The live option asks the lead to retain or revise four natural-language handoffs, binds the decision to the measured output and renders the checked behavior. This fixture extends the duplicate-import study to two additional behaviors. The strict initial controls rejected two otherwise correct decisions that quoted extra text. Separately labelling the input and output yielded four accepted decisions on a fresh trial.
