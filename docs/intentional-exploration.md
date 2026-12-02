@@ -114,3 +114,27 @@ diversity, swarm effectiveness or reliable synthesis on arbitrary tasks. A cappe
 live trial remains separate work; usable presets followed on November 4.
 
 Full regression suite: **436 tests: 420 passed, 16 opt-in skips**.
+
+
+## December 2, 2026 controlled packing decisions
+
+Each solver receives the same seven items and capacity. It proposes a maximum
+value. A lead synthesizes the available submissions and a separate host grader
+enumerates every feasible subset. The grader does not expose the optimum to
+the model. A missing final answer is a failed delivery. A missing worker answer
+remains visible even when the final result passes.
+
+Run `python -m examples.swarm_decisions routes` for the free protocol control.
+The `equal-total` condition gives each team four model calls, assigning unused
+turns to private rechecks. The `routes` condition gives each solver one initial
+call, allows one reconsideration after communication and counts lead synthesis.
+In the mediated condition the lead forwards the proposal verbatim. Direct and
+mediated recipients receive the same values. These trials measure given routes;
+they do not measure a model's spontaneous choice to collaborate.
+
+In the live GPT-5.4/medium comparison, all sixteen final answers passed across
+two repeats of each configuration. One isolated worker proposed 32 while its
+peer proposed the correct 34. There was no observed acceptance advantage from
+direct communication on this fixture. A setup attempt that accepted JSON
+integers but discarded numeric text was stopped, accounted separately and
+excluded from scoring. Exact integer text and JSON integers are now both tested.

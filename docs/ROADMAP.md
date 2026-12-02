@@ -926,11 +926,12 @@ belongs in this track and is not blocked by the comparison prerequisite.
   at least two in-flight agents, with separate worker-only totals. Resumed runs
   omit gaps between sessions. Unobserved activity stays unclassified, and
   intervals missing an end event are excluded from settled overlap totals.
-- [ ] **S4 — Small controlled comparison:** begin with one-agent and two-agent
+- [x] **December 2, 2026** — **S4 — Small controlled comparison:** begin with one-agent and two-agent
   same-problem cases, then introduce isolated, coordinator-mediated and peer
   communication conditions. Hold model, tools, inputs and external acceptance
   comparable; account for synthesis and review costs across all conditions.
   Declare equal-total-resource and equal-per-agent-resource experiments separately.
+  - [x] **December 2, 2026** — Ran sixteen matched GPT-5.4 decisions through lead synthesis and an exhaustive grader over solo, two isolated, two mediated and two direct-peer solver conditions. All final answers passed across the per-solver and four-total-call comparisons. Counts exclude an interrupted parser setup. [Design and limits](intentional-exploration.md#december-2-2026-controlled-packing-decisions).
 - [x] **S5 — Representative task families:** curate reasoning problems, debugging
   with hidden causes, evidence-based research synthesis and component programming.
   Keep decomposition results distinct from same-problem exploration. Begin with
