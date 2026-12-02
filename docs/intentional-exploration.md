@@ -155,3 +155,21 @@ candidate when the group converges on a wrong answer are separate measures.
 The negative and positive examples for these measures are synthetic controls.
 Two successful repeats give a 95% Wilson interval of roughly 34% to 100% under
 an independent-repeat assumption. Performance on other tasks is unmeasured.
+
+
+### Population size on the packing fixture
+
+Two repeats at each size (1, 2, 3, 5 and 8 initial solvers) produced ten
+correct final answers. Each team also had one synthesis call. Solver decisions
+in this comparison were issued sequentially. Across the two repeats the
+eight-solver condition took about five times the model spend of the one-solver
+condition, with the same final accuracy. This easy fixture provides no reason
+to expand to 16 or 32.
+
+Two additional runs used the ordinary AAWF controller with eight independently
+scheduled live workers, a live lead synthesis and a two-active-solver limit.
+All sixteen worker lifecycles completed. One worker proposed 32 in the first run;
+both leads delivered 34. Each run passed the exhaustive host grader and its trace
+integrity check. Routing and progress between decisions were scripted in this
+control. Run the free equivalent with
+`python -m examples.live_packing_team --output NEW_DIRECTORY`.

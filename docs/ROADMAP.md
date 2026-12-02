@@ -1081,10 +1081,11 @@ belongs in this track and is not blocked by the comparison prerequisite.
     unconfirmed.
   - [x] Report successful worker reads by exact path and content, separating rereads by the same worker from an additional worker's first exposure. Failed calls and verifier reads are excluded.
   - [x] **December 2, 2026** — Extended the existing programming and collaboration scorecards with comparable decision-trial measurements, including wrong unanimity, survival of a correct minority and loss of a correct answer after exchange. Reports separate lead cost, charged-call tokens, message deliveries, observed revisions and final acceptance. Synthetic counterexamples distinguish the metrics even when live samples show little dissent.
-- [ ] **S7 — Progressive small-population validation:** expand from 1 and 2 toward
+- [x] **December 2, 2026** — **S7 — Progressive small-population validation:** expand from 1 and 2 toward
   3, 5 and 8 reasoning agents with repeats and uncertainty reporting as resources
   permit. The full population/topology matrix is a target, not an automatic paid
   batch. Record marginal benefit and failures; do not presume more agents help.
+  - [x] **December 2, 2026** — Repeated 1, 2, 3, 5 and 8 live solver decisions under a constant per-solver allocation. All ten final answers passed. Two further eight-worker runs used the actual AAWF scheduler with two active solver turns allowed; both passed. One worker gave an incorrect value which the final synthesis did not adopt. Reported times and uncertainty are specific to one small fixture.
 - [ ] **S8 — Adaptive recruitment comparison:** after fixed populations are
   understood, compare adaptive spawning/retirement against controlled fixed sizes.
   Retain deterministic host authority; report realized membership and cost instead
