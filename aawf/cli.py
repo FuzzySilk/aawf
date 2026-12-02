@@ -135,6 +135,11 @@ def run_task(args):
     if reserve and request.get('mode') != 'single' and not args.single:
         context['completion_reserve_percent'] = reserve
     if args.artifact_only: context['artifact_only'] = True
+    if getattr(args,'spawn_adviser',None):
+        from .spawn_advice import validate
+        if args.spawn_adviser.stat().st_size>4096:
+            raise ValueError('Spawn adviser file exceeds 4 KiB')
+        context['spawn_adviser']=validate(json.loads(args.spawn_adviser.read_text(encoding='utf-8')))
     private_paths = getattr(args, 'private_source_file', [])
     if private_paths:
         if (args.artifact_only or args.python_sandbox or web or args.project_dir or args.approve_file_changes
@@ -448,6 +453,7 @@ def main(argv=None):
     run.add_argument('--private-source-file', action='append', default=[], metavar='PATH',
                      help='Seed one relative source or document into every agent private workspace (repeatable)')
     run.add_argument('--private-tests', action='store_true', help='Enable isolated Docker unittest on each private workspace')
+    run.add_argument('--spawn-adviser',type=Path,help='Load a learned utility estimate for spawn decisions (advisory only)')
     run.add_argument('--worker-files', action='append', default=[], help='JSON list of writable paths, repeated for each worker in Python build mode')
     run.add_argument('--preview', action='store_true', help='Print resolved settings without credentials, model calls or creating a run')
     run.add_argument('--role-model', nargs=4, action='append', default=[], metavar=('ROLE','MODEL','INPUT_PRICE','OUTPUT_PRICE'),

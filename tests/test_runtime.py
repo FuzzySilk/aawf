@@ -389,6 +389,16 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(controller.agents), 2)
 
     async def test_caps_tools_and_spawn_score_are_enforced(self):
+        adviser=dict(version=1,feature='task_size',threshold=.5,below=1,above=1)
+        advisory=self.controller(Task('advisory',context={'spawn_adviser':adviser}))
+        lead=self.root(advisory)
+        denied={**spawn_metadata(),'independence':0}
+        with self.assertRaises(PolicyDenied):
+            await advisory.dispatch(lead,'spawn_agent',{'objective':'denied','metadata':denied})
+        decision=next(e['payload'] for e in advisory.store.events(advisory.id) if e['event_type']=='SPAWN_DECISION')
+        self.assertEqual(decision['estimated_utility_gain'],1)
+        self.assertLessEqual(decision['score'],0)
+        self.assertEqual(len(advisory.agents),1)
         controller = self.controller(Task("caps", budget=Budget(max_agents=2, max_agent_depth=1)))
         root = self.root(controller)
         with self.assertRaises(PolicyDenied):

@@ -36,6 +36,9 @@ class Controller:
                  review_gate: Callable | None = None, verification_gate: Callable | None = None,
                  candidate_contract=None):
         self.task = copy.deepcopy(task)
+        from .spawn_advice import validate as validate_adviser
+        if 'spawn_adviser' in self.task.context:
+            validate_adviser(self.task.context['spawn_adviser'])
         self.provider = provider
         self.store = store if isinstance(store, Store) else Store(store)
         self.tools = tools or Registry()
@@ -322,6 +325,10 @@ class Controller:
                     'exhaustion. A model-authored blocker is not a host capacity check. Use current limits to reassess '
                     'the next action; positive slots do not guarantee affordability, permissions or review readiness. '
                     'Prior failed reviews remain binding for their artifacts. Do not replay completed actions.'}
+        if agent.id == self.root_id and 'spawn_adviser' in self.task.context:
+            context['spawn_advice_instruction'] = ('For a proposed worker, compare its metadata feature with the '
+                'spawn_adviser threshold. At or below the threshold use the below utility estimate; otherwise use '
+                'above. Positive values favor delegation on the training tasks. The host enforces normal admission.')
         if deliver_messages:
             self.peer_waits.observed_context(agent)
         return focus_artifact_context(focus_research_context(focus_worker_context(focus_verifier_context(context)))) if focused else context
@@ -523,14 +530,15 @@ class Controller:
             raise ValueError("Structured spawn metadata is required")
         for key in ("reason_for_spawn", "success_condition", "dependency", "existing_agent_overlap"):
             text(metadata.get(key), key, 2000)
-        values = []
         for key in ("independence", "expected_information_gain", "task_size", "uncertainty", "coordination_cost", "execution_cost"):
             value = metadata.get(key)
             if validate_confidence(value) is None:
                 raise ValueError(f"Missing spawn score: {key}")
-            values.append(value)
-        score = values[0] * values[1] * values[2] * values[3] - values[4] - values[5]
-        self.emit("SPAWN_DECISION", {"objective": objective, "metadata": metadata, "score": score, "duplication_mode": duplication_mode}, agent)
+        from .spawn_advice import heuristic, prediction
+        score = heuristic(metadata)
+        adviser = self.task.context.get('spawn_adviser')
+        advice = {'estimated_utility_gain':prediction(adviser,metadata)} if adviser else {}
+        self.emit("SPAWN_DECISION", {"objective": objective, "metadata": metadata, "score": score, "duplication_mode": duplication_mode, **advice}, agent)
         if score <= 0:
             raise PolicyDenied("Expected benefit does not exceed coordination/execution cost")
         overlap = [a.id for a in self.agents.values() if normalized(a.objective) == normalized(objective) and a.status not in {"failed", "cancelled", "blocked", "budget_exhausted"}]

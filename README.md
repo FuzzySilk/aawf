@@ -579,7 +579,12 @@ edit passed its own installation's Docker checks and failed the other's. See
 [live-worker trials](docs/live-worker-recovery.md), [complementary evidence](docs/complementary-evidence.md)
 and [saved continuation](docs/transport-and-worker-continuation.md).
 
-Distributed agents, learned scheduling, unrestricted multi-language/package
+The optional spawn adviser estimates the value of adding a worker. A live
+training study on small worksheet tasks matched the host heuristic on six
+held-out cases. Use `--spawn-adviser MODEL.json` on a CLI run to expose the
+estimate to the lead and record it in spawn decisions. [Training and limits](docs/architecture.md#optional-spawn-adviser).
+
+Distributed agents, unrestricted multi-language/package
 execution, automatic worker replacement, automatic retrieval of relevant lessons
 and general recovery from ambiguous crashes remain planned work. The harness
 does not guarantee a successful solution or calibrated verifier judgments.

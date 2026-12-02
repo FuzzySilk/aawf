@@ -218,7 +218,7 @@ agents that have already finished. A repair may need another verifier slot.
 
 In adaptive mode the lead decides whether delegation would help and proposes
 subtasks. The host applies the configured heuristic admission gate and limits.
-There is no implemented learned scheduler or guarantee that delegation is optimal.
+The optional spawn adviser estimates incremental utility. The host still checks the spawn score and all admission limits.
 
 The diagram shows the intended repair path, not a guarantee of eventual success.
 An agent can report a blocker, stall, or exhaust its allowance before completion.
@@ -359,3 +359,26 @@ charges and lifetime agent counts remain when a run continues.
 Further reading: [Python sandbox](python-sandbox.md),
 [acceptance validation](acceptance-validation.md),
 [pause and continuation](continuation.md), and [roadmap](ROADMAP.md).
+
+
+## Optional spawn adviser
+
+The December 2, 2026 study pairs direct delivery with a worker-assisted delivery
+on twelve public worksheet tasks. Each decision receives only its assigned
+information. Six warehouse and event tasks train a one-split regression tree.
+Six printing and journey tasks evaluate it. Training minimizes squared error
+on the difference in observed utility between the two routes. Utility awards
+one point for a correct delivery and subtracts the accounted API cost in USD.
+That weighting is an experiment choice. It assigns no separate penalty to latency.
+
+Run `python -m examples.train_spawn_adviser` for the scripted calibration
+control. A live run requires `--live --output NEW_DIRECTORY --max-cost CAP` and
+writes paired outcomes, the call ledger and `adviser.json`. Load the model with
+`python -m aawf run "OBJECTIVE" --spawn-adviser NEW_DIRECTORY/adviser.json`.
+The lead sees the rule before deciding whether to delegate. A spawn proposal's
+trace event records its utility estimate alongside the original host score.
+
+The learned and original rules chose the same routes on all six held-out tasks.
+This sample provides no evidence for changing default admission. It covers
+one extra worker and simple integer answers. Wider populations, different task
+families and different utility weights require fresh evaluation.
