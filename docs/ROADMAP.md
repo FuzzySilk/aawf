@@ -501,6 +501,7 @@ the broader modularization commitment remains in section 6.
 - [ ] **Follow-up — Broader coordination and recovery:** extend work-item
   contracts to tool-based programming/research, evaluate correction strategies,
   implement bounded recovery/reassignment policy and the incident/discovery library.
+  - [x] December 2, 2026 - On restart the original blocked worker stays retired. Checkpoint restoration schedules the replacement with its saved file ownership and preserves the original worker's account.
   - [x] December 2, 2026 - Recover a blocked adaptive programming assignment. A scripted lead retained the first worker's exact tested edit and transferred only display.py. A separate live GPT-5.4 reviewer approved the integrated program after Docker checks. Reproduce with `python -m examples.program_reassignment --output NEW_DIRECTORY`. Model selection of the recovery action remains unmeasured.
   - [x] Add a local incident/discovery library. Operators can search a private scope, inspect evidence, record a review and export one selected note as a reference document. Agents never receive the library automatically.
 - [x] **November 16, 2026 — Bounded lead recovery decisions (V8):**

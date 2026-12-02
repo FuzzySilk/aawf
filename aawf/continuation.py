@@ -144,12 +144,17 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     controller.mailboxes = copy.deepcopy(state['mailboxes'])
     controller._pending_messages = copy.deepcopy(state.get('pending_messages', {}))
     controller.recovered_edit_guard = state.get('recovered_edit_guard')
-    cancelled_branches = {id_ for e in controller.store.events(controller.id) if e['event_type'] == 'BRANCH_CANCELLED' for id_ in e['payload']['agents']}
+    retired = set()
+    for event in controller.store.events(controller.id):
+        if event['event_type'] == 'BRANCH_CANCELLED':
+            retired.update(event['payload']['agents'])
+        elif event['event_type'] == 'BLOCKED_ASSIGNMENT_REPLACED':
+            retired.add(event['payload']['blocked_worker'])
     for data in state['agents']:
         agent = Agent(**copy.deepcopy(data))
         if not set(agent.tools).issubset(controller.tools.names()):
             raise ValueError('A saved tool capability is unavailable in the current host')
-        if agent.status != 'completed' and agent.id not in cancelled_branches:
+        if agent.status != 'completed' and agent.id not in retired:
             previous_stop = agent.summary
             agent.status = 'pending'
             agent.summary = 'Resumed from saved checkpoint'

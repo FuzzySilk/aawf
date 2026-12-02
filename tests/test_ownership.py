@@ -30,6 +30,22 @@ class OwnershipTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.c.ledger.accounts[recipient].token_limit,100)
         with self.assertRaises(PolicyDenied):
             self.c._spawn(self.root,**args)
+    async def test_restore_only_schedules_the_replacement(self):
+        from aawf.continuation import checkpoint_state, restore_controller
+        from examples.program_reassignment import spawn
+        original = self.c._new_agent('Original', self.root, files=['display.py'])
+        self.c._block(original, 'Cannot proceed')
+        replacement = self.c._spawn(self.root, **spawn('Finish display', recover_worker_id=original.id).arguments)['agent_id']
+        state = checkpoint_state(self.c, 1, 'paused')
+        resumed = Controller(self.c.task, IdleProvider(), self.store, Registry(self.files.tools()))
+        enable_program_workflow(resumed, self.files)
+        restore_controller(resumed, state, self.c.task.budget)
+        self.assertEqual(resumed.agents[original.id].status, 'blocked')
+        self.assertNotIn(original.id, resumed._resumed_agents)
+        self.assertIn(replacement, resumed._resumed_agents)
+        self.assertEqual(resumed.file_ownership.state()['owners']['display.py'], replacement)
+        self.assertEqual(resumed.ledger.accounts[original.id], self.c.ledger.accounts[original.id])
+
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.tmp.name) / 'trace.sqlite')
