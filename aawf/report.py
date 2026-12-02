@@ -67,7 +67,7 @@ def report_markdown(data):
     if data.get('programming_scorecard'):
         from .programming_scorecard import detail_markdown
         out.extend(['## Programming scorecard', detail_markdown(data['programming_scorecard']).rstrip()])
-    replacements = [e['payload'] for e in data.get('events', []) if e['event_type'] == 'BLOCKED_ASSIGNMENT_REPLACED']
+    replacements = [e['payload'] for e in data.get('events', []) if e['event_type'] == 'BLOCKED_ASSIGNMENT_REPLACED' and 'files' in e['payload']]
     if replacements:
         out.append('## Reassigned programming work')
         for transfer in replacements:

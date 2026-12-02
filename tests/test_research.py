@@ -64,6 +64,28 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*self.c.runners.values(), return_exceptions=True)
         self.store.close(); self.tmp.cleanup()
 
+    def delegate(self, question, **kw):
+        from examples.program_reassignment import spawn
+        args = spawn('Investigate ' + question, research_question_id=question, **kw).arguments
+        return self.c.agents[self.c._spawn(self.lead, **args)['agent_id']]
+
+    async def test_only_unanswered_blocked_question_can_transfer(self):
+        first = self.delegate('research_1')
+        second = self.delegate('research_2')
+        rows = answer_content()['answers']
+        with self.assertRaises(PolicyDenied):
+            self.c._publish(first, ANSWER, 'Other question', {'answers':rows[1:]})
+        self.c._publish(first, ANSWER, 'Finding', {'answers':rows[:1]})
+        self.c._block(first, 'Stopped after publication')
+        for q, worker in [('research_1',first), ('research_1',second), ('research_2',second)]:
+            with self.assertRaises(PolicyDenied):
+                self.delegate(q, recover_worker_id=worker.id)
+        self.c._block(second, 'No evidence')
+        recipient = self.delegate('research_2', recover_worker_id=second.id)
+        self.assertEqual(recipient.snapshot['research_question_id'], 'research_2')
+        with self.assertRaises(PolicyDenied):
+            self.delegate('research_2', recover_worker_id=second.id)
+
     def candidate(self, content=None):
         artifact = self.c._publish(self.lead, ANSWER, 'Research answer', content or answer_content())
         reviewer = self.c.agents[self.c._verify(self.lead, artifact['id'])['agent_id']]

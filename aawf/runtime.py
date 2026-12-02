@@ -516,16 +516,25 @@ class Controller:
         return saved
 
     def _spawn(self, agent, objective, metadata, context_mode="fork", role="worker", tools=None,
-               budget=None, snapshot=None, duplication_mode="prohibited", files=None, recover_worker_id=None):
+               budget=None, snapshot=None, duplication_mode="prohibited", files=None, recover_worker_id=None, research_question_id=None):
         text(objective, "objective")
         if self.task.features.mode != "adaptive" or agent.role == "verifier":
             raise PolicyDenied("Spawning is unavailable in this mode/role")
-        if recover_worker_id is not None:
+        if agent.snapshot.get('research_question_id'):
+            raise PolicyDenied('Return a finding to the lead before delegating more research')
+        if research_question_id is not None:
+            from .research_assignments import assignment
+            if role != 'worker' or files is not None:
+                raise PolicyDenied('Research questions require a worker with no file assignment')
+            previous = assignment(self, agent, research_question_id, recover_worker_id)
+        if recover_worker_id is not None and research_question_id is None:
             if not self.file_ownership or role != 'worker':
                 raise PolicyDenied('Scoped worker replacement requires a programming worker')
             previous, remaining = self.file_ownership.remaining(agent, recover_worker_id)
             if files is not None and sorted(self.file_ownership.paths(files)) != remaining:
                 raise PolicyDenied('Replacement may own only the blocked assignment')
+            files = remaining
+        if recover_worker_id is not None:
             if tools is not None and not set(tools).issubset(previous.tools):
                 raise PolicyDenied('Replacement cannot expand the blocked worker tool grant')
             tokens, cost = self.ledger.remaining(previous.id)
@@ -538,7 +547,6 @@ class Controller:
                 limits.update(budget)
             budget = limits
             tools = previous.tools if tools is None else tools
-            files = remaining
         if (not self.admission.config and self.repair_workflow and self.task.require_verification
                 and self.task.budget.max_agents - len(self.agents) <= 1):
             raise PolicyDenied('The last lifetime slot is reserved for independent verification. '
@@ -576,10 +584,12 @@ class Controller:
             if len(canonical(snapshot).encode()) > 16_000:
                 raise ValueError("Fork snapshot exceeds 16 KB")
             inherited = {"task": self.task.objective, "subtask": objective, **snapshot}
+        if research_question_id is not None:
+            inherited['research_question_id'] = research_question_id
         child = self._new_agent(objective, agent, role, inherited, tools, budget, files=files)
         if recover_worker_id is not None:
             self.emit('BLOCKED_ASSIGNMENT_REPLACED', {'blocked_worker':recover_worker_id,
-                      'replacement':child.id, 'files':files}, agent)
+                      'replacement':child.id, **({'question_id':research_question_id} if research_question_id else {'files':files})}, agent)
         return {"agent_id": child.id, "score": score}
 
     def _verify(self, agent, artifact_id, verification_type="independent_review"):

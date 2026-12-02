@@ -206,7 +206,11 @@ def normalize_review(controller, agent, content):
 def prepare_artifact(controller, agent, kind, content):
     if kind == ANSWER:
         if agent.role=='verifier': raise PolicyDenied('Reviewers assess the assigned research answer; they cannot replace it')
-        return normalize_answer(controller, content)
+        answer = normalize_answer(controller, content)
+        scope = agent.snapshot.get('research_question_id')
+        if scope and [row['question_id'] for row in answer['answers']] != [scope]:
+            raise PolicyDenied('Publish a cited finding only for your assigned question')
+        return answer
     if kind == REVIEW: return normalize_review(controller, agent, content)
     return content
 
@@ -392,6 +396,14 @@ def workflow(controller, agent):
     if not required: return {}
     result = {'version':1, 'questions':required,
               'instruction':'Each question needs a complete answer, including all requested parts. Use publish_artifact with the content format below. The host assigns claim IDs and source metadata. Do not put source IDs in artifact evidence arrays.'}
+    if agent.id == controller.root_id:
+        result['assigned_questions'] = [
+            {'question_id': child.snapshot['research_question_id'], 'worker_id': child.id, 'status': child.status}
+            for child in controller.agents.values() if child.parent_id == agent.id and child.snapshot.get('research_question_id')]
+        result['delegation'] = ('To replace a blocked question assignment, call spawn_agent with its research_question_id '
+                                'and recover_worker_id. Keep previously answered questions and their citations.')
+    elif agent.snapshot.get('research_question_id'):
+        result['assigned_question'] = agent.snapshot['research_question_id']
     parts=question_requirements(controller.task)
     if parts:
         result['required_parts']={'items':parts,
