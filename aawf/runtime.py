@@ -516,10 +516,29 @@ class Controller:
         return saved
 
     def _spawn(self, agent, objective, metadata, context_mode="fork", role="worker", tools=None,
-               budget=None, snapshot=None, duplication_mode="prohibited", files=None):
+               budget=None, snapshot=None, duplication_mode="prohibited", files=None, recover_worker_id=None):
         text(objective, "objective")
         if self.task.features.mode != "adaptive" or agent.role == "verifier":
             raise PolicyDenied("Spawning is unavailable in this mode/role")
+        if recover_worker_id is not None:
+            if not self.file_ownership or role != 'worker':
+                raise PolicyDenied('Scoped worker replacement requires a programming worker')
+            previous, remaining = self.file_ownership.remaining(agent, recover_worker_id)
+            if files is not None and sorted(self.file_ownership.paths(files)) != remaining:
+                raise PolicyDenied('Replacement may own only the blocked assignment')
+            if tools is not None and not set(tools).issubset(previous.tools):
+                raise PolicyDenied('Replacement cannot expand the blocked worker tool grant')
+            tokens, cost = self.ledger.remaining(previous.id)
+            limits = {'max_tokens': tokens, 'max_external_cost': cost}
+            if budget is not None:
+                if not isinstance(budget, dict) or set(budget) - limits.keys():
+                    raise ValueError('Unknown replacement budget field')
+                if any(type(value) not in (int,float) or value > limits[key] for key,value in budget.items()):
+                    raise PolicyDenied('Replacement budget exceeds the blocked assignment remainder')
+                limits.update(budget)
+            budget = limits
+            tools = previous.tools if tools is None else tools
+            files = remaining
         if (not self.admission.config and self.repair_workflow and self.task.require_verification
                 and self.task.budget.max_agents - len(self.agents) <= 1):
             raise PolicyDenied('The last lifetime slot is reserved for independent verification. '
@@ -543,6 +562,8 @@ class Controller:
             raise PolicyDenied("Expected benefit does not exceed coordination/execution cost")
         overlap = [a.id for a in self.agents.values() if normalized(a.objective) == normalized(objective) and a.status not in {"failed", "cancelled", "blocked", "budget_exhausted"}]
         existing = [a["id"] for a in self.store.records(self.id, "artifact") if normalized(a["objective"]) == normalized(objective)]
+        if recover_worker_id is not None:
+            existing = [ref for ref in existing if self._artifact(ref)['author'] != recover_worker_id]
         if (overlap or existing) and duplication_mode != "independent_validation":
             self.emit("DUPLICATE_PREVENTED", {"agents": overlap, "artifacts": existing}, agent)
             return {"reused": True, "agent_ids": overlap, "artifact_ids": existing}
@@ -556,6 +577,9 @@ class Controller:
                 raise ValueError("Fork snapshot exceeds 16 KB")
             inherited = {"task": self.task.objective, "subtask": objective, **snapshot}
         child = self._new_agent(objective, agent, role, inherited, tools, budget, files=files)
+        if recover_worker_id is not None:
+            self.emit('BLOCKED_ASSIGNMENT_REPLACED', {'blocked_worker':recover_worker_id,
+                      'replacement':child.id, 'files':files}, agent)
         return {"agent_id": child.id, "score": score}
 
     def _verify(self, agent, artifact_id, verification_type="independent_review"):

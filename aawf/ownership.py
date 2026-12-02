@@ -43,6 +43,16 @@ class FileOwnership:
     def save(self, state, event, agent):
         self.c.store.put(self.c.id, 'file_ownership', state, event, agent.id)
 
+    def remaining(self, parent, worker_id):
+        worker = self.c.agents.get(worker_id)
+        if not worker or worker.role != 'worker' or worker.status != 'blocked' or worker.parent_id != parent.id:
+            raise PolicyDenied('Recovery requires a blocked worker supervised by this agent')
+        state = self.state()
+        paths = sorted(path for path, owner in state['owners'].items() if owner == worker.id)
+        if not paths:
+            raise PolicyDenied('Blocked worker has no remaining file assignments')
+        return worker, paths
+
     def validate_assignment(self, actor, files, target=None):
         from .runtime import TERMINAL
         files = self.paths(files)
@@ -149,10 +159,14 @@ class FileOwnership:
             return {'read_only': True}
         state = self.state()
         return {'owners': state['owners'], 'assigned_files': state['scopes'].get(agent.id),
+                'blocked_assignments': {child.id: sorted(p for p,v in state['owners'].items() if v == child.id)
+                    for child in self.c.agents.values() if child.status == 'blocked' and child.parent_id == agent.id
+                    and child.id in state['owners'].values()},
                 'writable_owned_files': [p for p, owner in state['owners'].items() if owner == agent.id],
                 'handoffs': [h for h in self.c.store.records(self.c.id, 'file_handoff')
                              if agent.id in {h['from'], h['to']}][-10:],
                 'rule': 'Assigned workers may write only their files. Unassigned files are claimed on first write. '
                         'Other agents cannot overwrite owned files. complete_agent with your handoff artifact '
                         'returns files to your parent and sends a HANDOFF. assign_files can assign your files '
-                        'to direct children or reclaim files of a stopped descendant branch.'}
+                        'to direct children or reclaim files of a stopped descendant branch. In adaptive programming, '
+                        'spawn_agent with recover_worker_id takes just that blocked worker\'s remaining files and tools.'}

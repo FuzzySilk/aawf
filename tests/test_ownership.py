@@ -14,6 +14,22 @@ from tests.test_runtime import IdleProvider
 
 
 class OwnershipTests(unittest.IsolatedAsyncioTestCase):
+    async def test_replacement_preserves_scope_tools_and_remaining_grant(self):
+        from examples.program_reassignment import spawn
+        child=self.c._new_agent('Original',self.root,tools=['edit_file'],files=['pending.py'],
+                                budget={'max_tokens':100,'max_external_cost':0})
+        args=spawn('Replacement',recover_worker_id=child.id).arguments
+        with self.assertRaises(PolicyDenied):
+            self.c._spawn(self.root,**args)
+        self.c._block(child,'Stopped')
+        for extra in ({'files':['done.py']},{'tools':['write_file']},{'budget':{'max_tokens':101}}):
+            with self.assertRaises(PolicyDenied):
+                self.c._spawn(self.root,**args,**extra)
+        recipient=self.c._spawn(self.root,**args)['agent_id']
+        self.assertEqual(self.c.file_ownership.state()['owners']['pending.py'],recipient)
+        self.assertEqual(self.c.ledger.accounts[recipient].token_limit,100)
+        with self.assertRaises(PolicyDenied):
+            self.c._spawn(self.root,**args)
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.tmp.name) / 'trace.sqlite')
