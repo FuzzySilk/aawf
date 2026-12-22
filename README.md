@@ -16,6 +16,8 @@ Python 3.10. The implementation includes a library, CLI, local browser dashboard
 and offline HTML debugger. See the [remaining roadmap](docs/ROADMAP.md)
 and [detailed TODO history](docs/TODO.md).
 
+**[Get the one-page overview (PDF)](docs/AAWF-Overview.pdf)** for a quick introduction, a swarm example and the free demo.
+
 **[Read the AAWF user guide](docs/user-guide.md)** for setup, team selection, programming and research workflows, recovery, integration and practical projects to try.
 
 ## How AAWF works
