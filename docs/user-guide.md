@@ -302,8 +302,12 @@ participating model provider.
 For Python hosts, supply `Task(evidence_packets=(...))` in numbered worker order
 on fixed teams with an explicit V3 or later communication policy. Use an empty
 string for a worker without a packet. A worker receives `task.assigned_evidence`
-in its context. To attach it, pass `evidence_refs` as a list containing that
-source ID on `message_agent`, `broadcast` or `publish_artifact`. The host supplies
+in its context. `task.packet_permissions.attachable` lists the worker's own
+source ID, if any. `cite_only` lists received IDs that may be credited in prose.
+On `message_agent`, `broadcast` or `publish_artifact`, set `attach_source` to
+`true` to send the host's copy of your own packet. Omit it for no attachment.
+The existing `evidence_refs` list with your own ID still works and is used
+by the typed OpenAI publication tool. Never supply both fields. The host supplies
 `host_evidence` on delivered messages and published artifacts. Only the
 assigned worker may attach the packet. Leads cite received source IDs in
 `content` and omit `evidence_refs`. Reserve `evidence` for artifact IDs.

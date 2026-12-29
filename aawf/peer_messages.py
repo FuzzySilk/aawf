@@ -18,12 +18,28 @@ def packet(controller, agent):
     return {'id': f'source-{number}-{digest[:12]}', 'worker': number, 'sha256': digest, 'text': source}
 
 
+def attachment_args(controller, agent, args):
+    """Resolve an opt-in attachment at dispatch, never from model-provided peer data."""
+    if 'attach_source' not in args:
+        return args
+    args = dict(args)
+    attach = args.pop('attach_source')
+    if type(attach) is not bool or 'evidence_refs' in args:
+        raise PolicyDenied('Use a boolean attach_source alone, without evidence_refs.')
+    if attach:
+        own = packet(controller, agent)
+        if not own:
+            raise PolicyDenied('No assigned packet. Cite received IDs in prose only.')
+        args['evidence_refs'] = [own['id']]
+    return args
+
+
 def attachments(controller, agent, refs):
     if refs is None or refs == []:
         return []
     item = packet(controller, agent)
     if item is None or refs != [item['id']]:
-        raise PolicyDenied('Only the assigned worker may attach its own exact host evidence ID')
+        raise PolicyDenied('Only the assigned worker may attach its own exact host evidence ID. Cite peer sources in prose only. Omit evidence_refs and use attach_source=true for your own packet only.')
     return [item]
 
 

@@ -434,6 +434,7 @@ and independent program checks remain required. Controlled experiments stay stri
 
 In **Collaborative Swarm**, each card also has an optional **Evidence packet**.
 A worker can attach its exact source to a message or published finding.
+The host distinguishes packets it owns from peer packets it can cite in prose.
 In Autonomous mode the lead sees published attachments in its overview.
 Enable [Share peer evidence with lead](docs/user-guide.md#getting-peer-evidence-to-the-lead)
 to deliver original packets shared between workers without forwarding private

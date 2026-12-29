@@ -36,6 +36,24 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 validate_request({**request, 'swarm_completion': 'accounted', **change})
 
+    async def test_own_attachment_and_received_citation_are_separate(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        own, peer = [c._context(w)['task']['assigned_evidence']['id'] for w in (a, b)]
+        self.assertEqual(c._context(b)['task']['packet_permissions']['cite_only'], [])
+        await c.dispatch(a, 'message_agent', dict(agent_id=b.id, message='Source', attach_source=True))
+        self.assertEqual(c._context(b)['task']['packet_permissions'],
+                         {'attachable': [peer], 'cite_only': [own]})
+        args = dict(type='finding', title='Both', content=own + ' and ' + peer, attach_source=True)
+        result = await c.dispatch(b, 'publish_artifact', args)
+        self.assertEqual([s['id'] for s in c._artifact(result['id'])['host_evidence']], [peer])
+        for invalid in (dict(attach_source=1), dict(attach_source=False, evidence_refs=[own]),
+                        dict(attach_source=True, evidence_refs=[peer])):
+            with self.assertRaises(PolicyDenied):
+                await c.dispatch(b, 'broadcast', dict(message='invalid', **invalid))
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(lead, 'broadcast', dict(message='no packet', attach_source=True))
+
     def test_accounted_program_settings(self):
         request = dict(request_id='program-policy', objective='Fix ledger',
                        preset='collaborative_swarm', swarm_exchange='autonomous',
