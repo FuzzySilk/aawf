@@ -292,6 +292,10 @@ class Controller:
                 'basis': 'Equal share of available worker tokens and cost across unfinished planned slots. '
                          'Workers share the pool; actual context and output sizes determine admission.'}
         if agent.role == 'verifier' and agent.verification_target:
+            if (self.task.context.get('review_packets') and agent.parent_id == self.root_id
+                    and self._artifact(agent.verification_target)['author'] == self.root_id):
+                from .evidence_lineage import review_sources
+                context['review_sources'] = review_sources(self, agent.verification_target)
             from .validation import requires_quotes
             if requires_quotes(self.task, self._artifact(agent.verification_target)['content']):
                 context['target_quote_policy'] = (
@@ -303,6 +307,12 @@ class Controller:
         if self.exchange.mode == 'autonomous' and agent.role != 'verifier':
             from .request_tracker import view
             context['dependencies'] = view(self, agent, message_records, names)
+            if agent.id == self.root_id:
+                from .request_tracker import open_requests
+                context['coordination'] = {
+                    'active_workers': [w.id for w in self.exchange.workers() if w.status not in TERMINAL],
+                    'open_requests': [m['id'] for m in open_requests(self, agent)],
+                    'instruction': self.exchange.instruction(agent)}
         if self.exchange.mode != 'standard' and agent.role != 'verifier':
             context['task']['exchange_instruction'] = self.exchange.instruction(agent)
             if agent.standby_from:

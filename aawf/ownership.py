@@ -103,12 +103,24 @@ class FileOwnership:
         if agent.role == 'verifier':
             raise PolicyDenied('Verifiers cannot modify program source')
         path = self.paths([arguments.get('path')])[0]
+        if (self.c.exchange.accounted and name == 'write_file' and path.lower().endswith('.py')
+                and isinstance(arguments.get('content'), str) and arguments['content'].strip() == 'KEEP'):
+            raise PolicyDenied('KEEP is not Python source. Omit the write to retain the saved file.')
         state = self.state()
         scope = state['scopes'].get(agent.id)
         if scope is not None and path not in scope:
             raise PolicyDenied('Write outside assigned files. Ask your parent to assign_files or send it a proposed change.')
         for existing, owner in state['owners'].items():
             if path.casefold() == existing.casefold():
+                if path == existing and owner != agent.id and self.c.exchange.accounted and agent.id == self.c.root_id:
+                    child = self.c.agents.get(owner)
+                    if (child and child.parent_id == agent.id and child.role == 'worker'
+                            and child.status in ('blocked', 'failed')):
+                        # Reuse the regular, synchronous scope and collision checks for this path only.
+                        self.assign(agent, agent.id, [path])
+                        self.c.emit('STOPPED_FILE_RECLAIMED', {'path': path, 'previous_owner': owner,
+                                    'status': child.status, 'tool': name}, agent)
+                        return
                 if path != existing or owner != agent.id:
                     raise PolicyDenied(f'{existing} is owned by {owner}. Wait for handoff; use assign_files to take over a stopped child branch.')
                 return

@@ -54,6 +54,8 @@ Propose non-invasive tests"></textarea>
           <div id="completion-options" hidden>
             <label><input type="checkbox" id="relay-evidence"> Share peer evidence with lead</label>
             <small>After a peer receives an attached packet, allow the lead and its provider to receive the original. Private message text stays between peers. Each additional delivery counts toward communication limits.</small>
+            <label><input type="checkbox" id="review-packets"> Share all original packets with final reviewers</label>
+            <small>Includes source IDs, packet text and links to earlier publication IDs, even if some packets were never shared. The reviewer and its model provider receive these records. Worker conversations stay private.</small>
             <label for="swarm-completion">Completion policy</label>
             <select id="swarm-completion">
               <option value="strict">Strict (every worker must complete)</option>

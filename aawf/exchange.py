@@ -117,7 +117,10 @@ class Exchange:
                     'Review incoming findings and revise if needed before completing.')
         if self.accounted and agent.id == self.c.root_id:
             return ('Choose whether and when to communicate. Direct messages can reach standby workers '
-                    'before review. Wait for all workers to stop. Inspect the contributions in worker_exceptions '
+                    'before review. While workers are active, inspect dependencies.requests_to_you, answer '
+                    'open requests and help resolve conflicts using evidence you have received. If a worker '
+                    'needs evidence you lack, consider asking its owner. Wait for all workers to stop '
+                    'before final integration. Inspect the contributions in worker_exceptions '
                     'and cover gaps yourself. These workers need no completed submission. Cite all actual '
                     'submissions. Publish your own final answer after workers stop and obtain independent review.')
         return ('Choose whether and when to communicate. Direct message_agent can reach completed workers '

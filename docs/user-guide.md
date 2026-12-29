@@ -188,6 +188,17 @@ test suite, independent source inspection, verifier tests and assertions, or
 configured host acceptance checks. Changes to reviewed bytes require fresh
 tests and review.
 
+When the lead writes or edits a path owned by a blocked or failed direct
+worker in Accounted mode, AAWF transfers that path through the normal file
+assignment checks and records `STOPPED_FILE_RECLAIMED`. Other files stay
+with their owners. Active workers keep their files. To retain existing Python
+source, skip the write. A literal `KEEP` replacement is rejected in this mode.
+
+While the team works, the lead sees active workers and open requests in
+`coordination`. The lead can reply, ask another worker for a missing record
+or wait for progress. Custom adapters must let the lead choose actions during
+this phase. Waiting unconditionally until every worker stops prevents replies.
+
 For evidence-packet tasks with a text deliverable, the OpenAI reviewer can
 select numbered lines from the assigned draft. The host stores the original
 quotes and checks them against that draft. Blank lines are skipped. Drafts
@@ -317,6 +328,25 @@ the same action, it gets a warning. A third consecutive rejection blocks
 that worker even if it rephrased the draft. A successful correction breaks
 the streak. Continuation starts a fresh count. Standby replies have separate
 limits. All model calls still count toward the budget.
+
+### Letting reviewers check source IDs
+
+In **Collaborative Swarm** with **Autonomous** exchange, select **Share all
+original packets with final reviewers** only if every source may be sent to
+the reviewer and its provider. This is off by default. It is separate from
+sharing peer evidence with the lead and cannot be changed on continuation.
+
+A verifier reviewing the lead's own deliverable receives the original text,
+worker number, source ID and SHA-256 digest for each nonempty packet, even
+when a worker never shared it. The accompanying `publication_sources` map
+links earlier lead-visible publication IDs to their exact host attachments.
+It cannot certify a worker's conclusions. These records establish the original wording
+and assignment. Check the reasoning and claims separately. The option does
+not include private messages, worker conclusions or previous review verdicts.
+
+Python hosts can set `review_packets=True` in the task context. In a custom
+adapter, forward the full `review_sources` object to the independent reviewer
+so it can compare cited IDs with the records.
 
 ### Getting peer evidence to the lead
 

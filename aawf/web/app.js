@@ -788,6 +788,7 @@ function settings() {
     ? Array.from($('worker-routes').querySelectorAll('.source-packet textarea'), field => field.value) : [];
   return {kind: 'live', ...(preset === 'collaborative_swarm' ? {swarm_exchange: $('swarm-exchange').value,
     ...($('swarm-exchange').value === 'autonomous' && packets.some(Boolean) && $('relay-evidence').checked ? {relay_evidence: true} : {}),
+    ...($('swarm-exchange').value === 'autonomous' && packets.some(Boolean) && $('review-packets').checked ? {review_packets: true} : {}),
     swarm_completion: $('swarm-completion').disabled ? 'strict' : $('swarm-completion').value} : {}), ...(packets.some(Boolean) ? {evidence_packets: packets} : {}), role_models: roleModels(), worker_models: workerModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
     ...(briefs.length ? {worker_briefs: briefs} : {}),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),

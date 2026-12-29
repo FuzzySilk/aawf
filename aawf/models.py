@@ -132,6 +132,11 @@ class Task:
         if type(relay) is not bool or (relay and (exchange != 'autonomous' or not any(packets)
                                                   or not self.features.agent_visibility)):
             raise ValueError('Lead evidence retrieval requires an autonomous swarm with visible agents and evidence packets')
+        review_packets = self.context.get('review_packets', False)
+        if type(review_packets) is not bool or (review_packets and (
+                exchange != 'autonomous' or not any(packets) or not self.require_verification
+                or not self.features.verification)):
+            raise ValueError('Packet review requires an autonomous swarm, evidence packets and independent review')
         policy = self.context.get('swarm_completion', 'strict')
         if policy != 'strict':
             from .organization import OrganizationV6

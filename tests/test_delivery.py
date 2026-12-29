@@ -57,8 +57,20 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
             runner.cancel()
         await asyncio.gather(*c.runners.values(), return_exceptions=True)
         a.turns_used = b.turns_used = 1
+        await c._tool(a, 'write_file', {'path': 'app.py', 'content': 'print(0)'})
+        with self.assertRaises(PolicyDenied):
+            await c._tool(self.root, 'write_file', {'path': 'app.py', 'content': 'overwrite'})
         c._send(a, self.root.id, 'The observed failure affects retries.')
         c._block(a, 'Cannot implement this branch')
+        with self.assertRaises(PolicyDenied):
+            await c._tool(b, 'write_file', {'path': 'app.py', 'content': 'overwrite'})
+        with self.assertRaisesRegex(PolicyDenied, 'KEEP'):
+            await c._tool(self.root, 'write_file', {'path': 'app.py', 'content': ' KEEP\n'})
+        self.assertEqual(self.files.read('app.py'), 'print(0)')
+        self.assertEqual(c.file_ownership.state()['owners']['app.py'], a.id)
+        await c._tool(self.root, 'edit_file', {'path': 'app.py', 'old_text': '0', 'new_text': '1'})
+        self.assertEqual(c.file_ownership.state()['owners']['app.py'], self.root.id)
+        self.assertEqual(sum(e['event_type'] == 'STOPPED_FILE_RECLAIMED' for e in self.store.events(c.id)), 1)
         finding = c._publish(b, 'finding', 'Evidence', 'Inspected source')
         await c._complete(b, 'done', [finding['id']])
         self.assertIn(a.id, c.exchange.exceptions())

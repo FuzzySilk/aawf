@@ -71,7 +71,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"relay_evidence", "swarm_completion", "swarm_exchange", "evidence_packets", "worker_models", "private_source_files", "reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
+    if not isinstance(data, dict) or set(data) - {"review_packets", "relay_evidence", "swarm_completion", "swarm_exchange", "evidence_packets", "worker_models", "private_source_files", "reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -86,7 +86,7 @@ def validate_request(data):
             raise RunSettingsError('Shared reference documents require a live task')
         if data.get("role_models") or data.get("worker_models"):
             raise RunSettingsError("Role models require a live run")
-        if data.get('evidence_packets') or data.get('relay_evidence'):
+        if data.get('evidence_packets') or data.get('relay_evidence') or data.get('review_packets'):
             raise RunSettingsError('Evidence packets require a live fixed team')
         if data.get('worker_briefs'):
             raise RunSettingsError('Worker briefs require a live Python build request')
@@ -168,6 +168,8 @@ def validate_request(data):
         workers = worker_models.worker_routes(data.get('worker_models', {}), worker_count if mode == 'fixed' else 0)
     except ValueError as exc:
         raise RunSettingsError(str(exc)) from None
+    if 'review_packets' in data:
+        context['review_packets'] = data['review_packets']
     if 'relay_evidence' in data:
         context['relay_evidence'] = data['relay_evidence']
     if data.get('swarm_completion', 'strict') != 'strict':
@@ -491,6 +493,7 @@ class Dashboard:
                            'organization': state['task'].get('organization'),
                            'swarm_completion': state['task']['context'].get('swarm_completion', 'strict'),
                            'swarm_exchange': state['task']['context'].get('swarm_exchange', 'standard'),
+                           'review_packets': state['task']['context'].get('review_packets', False),
                            'relay_evidence': state['task']['context'].get('relay_evidence', False),
                            'artifact_only': state['task']['context'].get('artifact_only', False),
                            'fixed_subtasks': state['task'].get('fixed_subtasks', []),

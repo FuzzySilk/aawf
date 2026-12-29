@@ -54,6 +54,35 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(PolicyDenied):
             await c.dispatch(lead, 'broadcast', dict(message='no packet', attach_source=True))
 
+    async def test_review_receives_only_authorized_host_packets(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        c.task.context['swarm_completion'] = 'accounted'
+        c._send(a, lead.id, 'confidential question', type='QUESTION')
+        ctx = c._context(lead)
+        self.assertEqual(len(ctx['coordination']['open_requests']), 1)
+        self.assertIn(b.id, ctx['coordination']['active_workers'])
+        self.assertNotIn('review_sources', ctx)
+        packet_id = c._context(a)['task']['assigned_evidence']['id']
+        attached = c._publish(a, 'finding', 'Private analysis', 'worker deduction', evidence_refs=[packet_id])
+        c._publish(b, 'finding', 'Unattached', 'other deduction')
+        target = c._publish(lead, 'finding', 'Target', 'Candidate')
+        c._publish(a, 'finding', 'Too late', 'more deductions', evidence_refs=[packet_id])
+        reviewer = c._new_agent('Review', lead, role='verifier', verification_target=target['id'])
+        c.runners[reviewer.id].cancel()
+        self.assertNotIn('review_sources', c._context(reviewer))
+        c.task.context['review_packets'] = True
+        review = c._context(reviewer)
+        self.assertEqual(review['review_sources']['packets'],
+                         [c._context(w)['task']['assigned_evidence'] for w in (a, b)])
+        self.assertEqual(review['review_sources']['publication_sources'], {attached['id']: packet_id})
+        self.assertNotIn('worker deduction', canonical(review))
+        self.assertNotIn('confidential question', canonical(review))
+        self.assertNotIn('review_sources', c._context(a))
+        for bad in ('yes', 1):
+            with self.assertRaises(ValueError):
+                replace(c.task, context=dict(c.task.context, review_packets=bad))
+
     def test_accounted_program_settings(self):
         request = dict(request_id='program-policy', objective='Fix ledger',
                        preset='collaborative_swarm', swarm_exchange='autonomous',
