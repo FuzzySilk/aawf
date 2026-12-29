@@ -165,6 +165,10 @@ Seek counterexamples and alternatives</textarea>
         <fieldset>
           <legend></legend>
           <p class="field-note"></p>
+          <label class="source-packet" hidden>Evidence packet (optional)
+            <textarea rows="3" autocomplete="off" placeholder="Paste original source text for this worker"></textarea>
+            <span class="field-note">Up to 8 KiB. Starts with this worker. The worker can attach the original text to messages for the lead and peers. Saved in the run. Only use material suitable for all team providers.</span>
+          </label>
           <label>Provider
             <select data-field="provider"><option value="">Use worker role default</option><option value="openai">OpenAI</option><option value="ollama">Ollama · local</option><option value="anthropic">Anthropic · Claude</option><option value="xai">xAI · Grok</option><option value="groq">Groq</option></select>
           </label>

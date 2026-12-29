@@ -420,6 +420,12 @@ needs no key. Each provider receives its assigned worker's context, which
 may include shared files, messages and evidence. See the
 [mixed worker guide](docs/user-guide.md#mix-models-in-one-swarm).
 
+In **Collaborative Swarm**, each card also has an optional **Evidence packet**.
+A worker can attach its exact source to a message without transcribing it.
+The host checks ownership and delivers the text separately from the agent's
+interpretation. Use only material suitable for the whole team and its model
+providers. See [sharing original evidence](docs/user-guide.md#sharing-original-evidence).
+
 The CLI accepts the same role overrides. For example, preview a GPT-5.5 verifier
 with a GPT-5.4 lead configured as above:
 

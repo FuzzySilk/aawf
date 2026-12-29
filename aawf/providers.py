@@ -333,8 +333,8 @@ read_artifacts: artifact_ids (1..20 distinct IDs); exact permission-checked batc
 read_message: message_id (a message you sent or received; never another agent's private exchange)
 read_context: sections (nonempty list from task|agents|artifact_index|verification_status|validation_requirements|host_workflow|research_workflow|recovery_state); returns broader CURRENT metadata filtered for your existing permissions, not another agent's private context
 query_agents: status, topic, capability (all optional strings)
-message_agent: agent_id, message, type (FYI|QUESTION|REQUEST|CONTRADICTION|BLOCKER|HANDOFF), priority (normal|high), artifact_refs (list)
-broadcast: message, category (finding|warning|blocker|decision|question)
+message_agent: agent_id, message, type (FYI|QUESTION|REQUEST|CONTRADICTION|BLOCKER|HANDOFF), priority (normal|high), artifact_refs (list), evidence_refs (optional list of assigned source IDs)
+broadcast: message, category (finding|warning|blocker|decision|question), evidence_refs (optional list of assigned source IDs)
 spawn_agent: objective, research_question_id (optional single configured question in adaptive research; pair with recover_worker_id to replace its blocked investigator), recover_worker_id (optional blocked direct worker in adaptive programming; inherit only its remaining assignments, tools and budget), files (optional list of exact writable paths in program mode; [] for investigation only), context_mode (fork|fresh), role (worker|synthesizer), tools (optional subset), budget (optional {max_tokens,max_external_cost}), snapshot (optional {known_facts,assumptions,relevant_artifacts,unresolved_questions,recent_parent_state}), metadata ({reason_for_spawn,success_condition,dependency,existing_agent_overlap,independence,expected_information_gain,task_size,uncertainty,coordination_cost,execution_cost}; six scores 0..1), duplication_mode (prohibited|independent_validation)
 assign_files: agent_id (yourself or your active direct child), files (list of exact relative paths).
 In program mode, check host_workflow.file_ownership. Assign disjoint files when

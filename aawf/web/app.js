@@ -125,6 +125,9 @@ function syncWorkerRows() {
   tasks.forEach((task, i) => {
     if (!parent.children[i]) parent.append(workerRow(i + 1));
     parent.children[i].querySelector('p').textContent = task;
+    const packet = parent.children[i].querySelector('.source-packet');
+    packet.hidden = $('team-preset').value !== 'collaborative_swarm';
+    if (packet.hidden) packet.querySelector('textarea').value = '';
   });
 }
 function workerModels() {
@@ -775,7 +778,9 @@ function settings() {
   const briefs = effectiveMode() === 'fixed' && !explorationPreset() && $('python-sandbox').checked
     ? briefRows.flatMap((row, index) => row.text.trim()
       ? [{worker: index + 1, text: row.text, share_with_verifiers: row.review}] : []) : [];
-  return {kind: 'live', role_models: roleModels(), worker_models: workerModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+  const packets = preset === 'collaborative_swarm'
+    ? Array.from($('worker-routes').querySelectorAll('.source-packet textarea'), field => field.value) : [];
+  return {kind: 'live', ...(packets.some(Boolean) ? {evidence_packets: packets} : {}), role_models: roleModels(), worker_models: workerModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
     ...(briefs.length ? {worker_briefs: briefs} : {}),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     ...teamSettings, artifact_only: $('artifact-only').checked, fixed_subtasks: effectiveMode() === 'fixed' && !explorationPreset() ? workerObjectives() : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,

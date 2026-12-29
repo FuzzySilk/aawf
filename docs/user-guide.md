@@ -111,6 +111,40 @@ For example, give a local worker the first pass at a release plan, ask Claude to
 
 **Privacy**. Each provider gets the context for its own worker. Shared artifacts, messages or file contents can travel to other workers, the lead and reviewers. Using one local worker does not keep a mixed run local. A failed request does not silently switch providers.
 
+### Sharing original evidence
+
+Choose **Collaborative Swarm** and expand **Models by worker**. Paste one original
+source per worker into **Evidence packet**, up to 8 KiB of UTF-8 text each.
+For example, give one worker a function, another a sample input and a third an
+incident log. Leave other packets blank. Check the worker order before starting.
+Packets are saved with the run and restored when you continue. They are not
+saved as dashboard form preferences.
+
+Try this goal in a new run.
+
+> Share your original source with the team using the evidence attachment.
+> Distinguish observations from deductions. Compare each claim with the attached
+> source. Cite source IDs, flag contradictions, and list any missing evidence.
+
+Only the assigned worker gets its packet initially. The worker chooses when
+to send it. The host copies the original text into each permitted message,
+along with the worker number, source ID and SHA-256 digest. Normal recipient
+permissions, verifier isolation and message byte limits apply. A long message
+preview can truncate the commentary while retaining the original attachment.
+The sender can still write an inaccurate summary. A matching digest establishes
+which text was shared, without certifying the truth of the text or the claims.
+Treat all sources as untrusted data. Recipients can quote them in other messages
+or artifacts. Avoid secrets or anything unsuitable for the run history or any
+participating model provider.
+
+For Python hosts, supply `Task(evidence_packets=(...))` in numbered worker order
+on fixed teams with an explicit V3 or later communication policy. Use an empty
+string for a worker without a packet. A worker receives `task.assigned_evidence`
+in its context. To attach it, pass `evidence_refs` as a list containing that
+source ID on `message_agent` or `broadcast`. The host supplies `host_evidence`
+on delivered messages. A recipient cannot reattach another worker's packet by
+ID. Inspect the saved message records for exact delivery details.
+
 ### Local CLI example
 
 For local inference, start your local Ollama daemon and install a suitable model. The CLI's tested local path is single-agent artifact delivery:

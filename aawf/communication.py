@@ -119,6 +119,11 @@ class CommunicationPolicy:
                 sender, recipient = self.c.agents.get(message['from']), self.c.agents.get(message['to'])
                 if not sender or not recipient or not self.message_allowed(sender, recipient):
                     raise ValueError('Saved messages conflict with the immutable communication policy')
+                if 'host_evidence' in message:
+                    from .peer_messages import packet
+                    source = packet(self.c, sender)
+                    if not source or message['host_evidence'] != [source]:
+                        raise ValueError('Saved message conflicts with assigned evidence')
 
     def context(self):
         usage = self.usage()

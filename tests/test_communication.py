@@ -25,6 +25,77 @@ def team(policy='direct_peer', **options):
 
 
 class CommunicationTests(unittest.IsolatedAsyncioTestCase):
+    def test_dashboard_evidence_packet_validation(self):
+        config = dict(request_id='source-attachment', objective='Combine sources',
+                      preset='collaborative_swarm', evidence_packets=['one', ''])
+        task = validate_request(config)[2]
+        self.assertEqual(task.evidence_packets, ('one', ''))
+        for packets in (['only one'], ['a', 'b', 'c'], ['a', None], ['x'*8193,''], 'ab'):
+            with self.assertRaises(ValueError):
+                validate_request(dict(config, evidence_packets=packets))
+        with self.assertRaises(ValueError):
+            validate_request(dict(config, preset='solo'))
+
+    async def test_attached_host_sources(self):
+        original = 'host fact ' + 'x'*1300
+        task = replace(team(), evidence_packets=[original, 'second worker only'])
+        c = self.controller(task)
+        root = c._new_agent('Lead', role='lead')
+        c.root_id = root.id
+        a, b = [c._new_agent(str(n), root, fixed_worker_number=n) for n in (1,2)]
+        source = c._context(a)['task']['assigned_evidence']
+        self.assertNotIn('second worker only', canonical(c._context(a)))
+        self.assertNotIn(original, canonical(c._context(root)))
+        self.assertNotIn(original, canonical(c._context(b)))
+        refs = [source['id']]
+        source['text'] = 'tampered'
+        with self.assertRaises(PolicyDenied):
+            c._message(b, a.id, 'forged', evidence_refs=refs)
+        with self.assertRaises(PolicyDenied):
+            c._broadcast(a, 'forged', evidence_refs=['unknown'])
+        with self.assertRaises(PolicyDenied):
+            c._broadcast(a, 'forged', evidence_refs=[source])
+        self.assertEqual(c.communication.usage()['messages'], 0)
+        target = c._publish(root, 'finding', 'Test', 'Candidate')
+        verifier = c._new_agent('Review', root, role='verifier', verification_target=target['id'])
+        with self.assertRaises(PolicyDenied):
+            c._message(a, verifier.id, 'source', evidence_refs=refs)
+        await c.dispatch(a, 'broadcast', {'message':'an opinion', 'evidence_refs':refs})
+        for recipient in (b,root):
+            m, = c._context(recipient)['recent_messages']
+            self.assertEqual(m['host_evidence'][0]['text'], original)
+            self.assertEqual(c._read_message(recipient, m['id'])['host_evidence'], m['host_evidence'])
+        self.assertNotIn(original, canonical(c._context(verifier)))
+        self.assertGreater(c.communication.usage()['bytes'], 2*len(original))
+        c.communication.restore_check()
+        self.assertTrue(self.store.verify_integrity())
+
+    async def test_source_limits_routes_and_restart(self):
+        from aawf.continuation import checkpoint_state
+        for policy, limit in [('coordinator_mediated',128000), ('isolated',128000), ('direct_peer',600)]:
+            task = replace(team(policy,max_message_bytes=limit), evidence_packets=['x'*600, ''])
+            c = self.controller(task)
+            root = c._new_agent('Lead', role='lead')
+            c.root_id = root.id
+            a,b = [c._new_agent(str(n),root,fixed_worker_number=n) for n in (1,2)]
+            refs = [c._context(a)['task']['assigned_evidence']['id']]
+            with self.assertRaises(PolicyDenied):
+                c._message(a,b.id,'source',evidence_refs=refs)
+            if policy=='direct_peer':
+                with self.assertRaises(PolicyDenied):
+                    c._broadcast(a,'source',evidence_refs=refs)
+                self.assertEqual(c.communication.usage()['messages'],0)
+            if policy=='coordinator_mediated':
+                c._message(a,root.id,'source',evidence_refs=refs)
+                state = checkpoint_state(c,0,'blocked')
+                with self.assertRaisesRegex(ValueError,'evidence packets'):
+                    restore_controller(self.controller(replace(task,evidence_packets=['changed',''])),state,task.budget)
+                self.assertFalse(c.mailboxes[b.id])
+                resumed = self.controller(task)
+                restore_controller(resumed,state,task.budget)
+                restored = resumed._context(resumed.agents[root.id])['messages']
+                self.assertEqual(restored[0]['host_evidence'][0]['text'],'x'*600)
+
     async def test_private_source_routes_and_immutable_verifier_input(self):
         for policy in ('direct_peer', 'coordinator_mediated', 'isolated'):
             with self.subTest(policy=policy):

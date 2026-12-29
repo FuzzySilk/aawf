@@ -73,6 +73,7 @@ class Task:
     validation_version: int = 1  # 0 only for historical tasks / explicit legacy fixtures.
     organization: Organization | None = None  # None preserves the original mode/feature contract.
     worker_briefs: tuple[WorkerBrief, ...] = ()
+    evidence_packets: tuple[str, ...] = ()  # Opt-in host source per numbered worker.
 
     def __post_init__(self):
         if not self.objective.strip():
@@ -107,6 +108,18 @@ class Task:
             if max(recipients) > len(self.fixed_subtasks) or len(recipients) != len(briefs):
                 raise ValueError("Assign at most one brief per worker and use an existing worker number")
         object.__setattr__(self, 'worker_briefs', tuple(sorted(briefs, key=lambda b: b.worker)))
+        packets = self.evidence_packets
+        if not isinstance(packets, (list, tuple)):
+            raise ValueError("Evidence packets must be an ordered list")
+        if packets:
+            from .organization import OrganizationV3
+            org = self.organization
+            if (self.features.mode != 'fixed' or not isinstance(org, OrganizationV3)
+                    or org.population != 'fixed' or len(packets) != org.workers):
+                raise ValueError("Evidence packets require one entry per fixed worker and an explicit communication policy")
+            if any(not isinstance(p, str) or len(p.encode('utf-8')) > 8192 or (p and not p.strip()) for p in packets):
+                raise ValueError("Each evidence packet must be empty or contain up to 8192 UTF-8 bytes")
+        object.__setattr__(self, 'evidence_packets', tuple(packets))
         validate_execution(self)
 
 

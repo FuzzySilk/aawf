@@ -71,7 +71,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"worker_models", "private_source_files", "reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
+    if not isinstance(data, dict) or set(data) - {"evidence_packets", "worker_models", "private_source_files", "reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -86,6 +86,8 @@ def validate_request(data):
             raise RunSettingsError('Shared reference documents require a live task')
         if data.get("role_models") or data.get("worker_models"):
             raise RunSettingsError("Role models require a live run")
+        if data.get('evidence_packets'):
+            raise RunSettingsError('Evidence packets require a live fixed team')
         if data.get('worker_briefs'):
             raise RunSettingsError('Worker briefs require a live Python build request')
         if data.get('reviewed_program_summary'):
@@ -205,6 +207,7 @@ def validate_request(data):
         validate_artifact_only(context)
         task = Task(goal.strip(), tuple(x.strip() for x in acceptance), budget=budget,
                     context=context, worker_briefs=data.get('worker_briefs', ()),
+                    evidence_packets=data.get('evidence_packets', ()),
                     features=Features(mode=mode, verification=review != 'disabled'),
                     require_verification=review == 'required',
                     fixed_subtasks=tuple(s.strip() for s in subtasks), organization=organization)
@@ -483,6 +486,7 @@ class Dashboard:
                            'artifact_only': state['task']['context'].get('artifact_only', False),
                            'fixed_subtasks': state['task'].get('fixed_subtasks', []),
                            'worker_briefs': state['task'].get('worker_briefs', []),
+                           'evidence_packets': state['task'].get('evidence_packets', []),
                            'fixed_file_assignments': state['task']['context'].get('fixed_file_assignments'),
                            'required_files': state['task']['context'].get('required_files', []),
                            'python_profile': state['task']['context'].get('python_profile', 'stdlib'),

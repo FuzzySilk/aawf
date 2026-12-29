@@ -88,6 +88,8 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     if bool(state['task']['context'].get('artifact_only')) != bool(controller.task.context.get('artifact_only')):
         raise ValueError('Continuation cannot change artifacts-only execution')
     from .store import canonical
+    if tuple(state['task'].get('evidence_packets', ())) != controller.task.evidence_packets:
+        raise ValueError('Continuation requires the original evidence packets in the same order')
     if canonical(state['task'].get('worker_briefs', [])) != canonical([asdict(b) for b in controller.task.worker_briefs]):
         raise ValueError('Continuation requires the same worker briefs, recipients and verifier access')
     if canonical(state['task'].get('organization')) != canonical(asdict(controller.task.organization) if controller.task.organization else None):

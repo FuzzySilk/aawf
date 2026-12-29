@@ -1,7 +1,30 @@
 """Authorized peer routes, bounded mailboxes and audited delivery."""
+from hashlib import sha256
+
 from .runtime_rules import TERMINAL, text
 from .store import identifier
 from .tools import PolicyDenied
+
+
+def packet(controller, agent):
+    number = agent.fixed_worker_number
+    packets = controller.task.evidence_packets
+    if not packets or agent.role != 'worker' or not number or not 1 <= number <= len(packets):
+        return None
+    source = packets[number - 1]
+    if not source:
+        return None
+    digest = sha256(source.encode('utf-8')).hexdigest()
+    return {'id': f'source-{number}-{digest[:12]}', 'worker': number, 'sha256': digest, 'text': source}
+
+
+def attachments(controller, agent, refs):
+    if refs is None or refs == []:
+        return []
+    item = packet(controller, agent)
+    if item is None or refs != [item['id']]:
+        raise PolicyDenied('Only the assigned worker may attach its own exact host evidence ID')
+    return [item]
 
 
 def peer_allowed(controller, sender, recipient):
@@ -9,7 +32,7 @@ def peer_allowed(controller, sender, recipient):
         return controller.communication.message_allowed(sender, recipient)
     return (controller.task.features.peer_messaging and controller.task.features.mode != "fixed") or sender.parent_id == recipient.id or recipient.parent_id == sender.id
 
-def prepare(controller, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None):
+def prepare(controller, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None, evidence_refs=None):
     if recipient_id not in controller.agents:
         raise ValueError("Unknown recipient")
     recipient = controller.agents[recipient_id]
@@ -26,6 +49,9 @@ def prepare(controller, agent, recipient_id, message, type="FYI", priority="norm
     record = {"id": identifier("message"), "from": agent.id, "to": recipient_id,
               "message": text(message, "message", 8000), "type": type, "priority": priority,
               "artifact_refs": controller._evidence(artifact_refs or [], agent)}
+    sources = attachments(controller, agent, evidence_refs)
+    if sources:
+        record['host_evidence'] = sources
     return record
 
 def deliver(controller, agent, record):
@@ -38,8 +64,8 @@ def deliver(controller, agent, record):
     controller.peer_waits.message_arrived(recipient_id)
     return record
 
-def send(controller, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None):
-    record = prepare(controller, agent, recipient_id, message, type, priority, artifact_refs)
+def send(controller, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None, evidence_refs=None):
+    record = prepare(controller, agent, recipient_id, message, type, priority, artifact_refs, evidence_refs)
     controller.communication.admit_messages([record])
     return deliver(controller, agent, record)
 
@@ -61,17 +87,18 @@ def read(controller, agent, message_id):
         raise PolicyDenied('Only the sender or recipient can read this message')
     return message
 
-def broadcast(controller, agent, message, category="finding"):
+def broadcast(controller, agent, message, category="finding", evidence_refs=None):
     if category not in {"finding", "warning", "blocker", "decision", "question"}:
         raise ValueError("Unknown broadcast category")
     if controller.communication.config and agent.role == 'verifier':
         raise PolicyDenied('Verifier evidence is isolated from messages and broadcasts')
+    attachments(controller, agent, evidence_refs)
     recipients = [a for a in controller.agents.values() if a.id != agent.id and a.status not in TERMINAL and a.role != "verifier" and peer_allowed(controller, agent, a)]
     if not recipients:
         controller.emit("BROADCAST_NO_RECIPIENTS", {"recipient_count": 0}, agent)
         return {"recipient_count": 0, "message": "No active eligible recipients. Broadcast does not reach the human. Choose a useful task action."}
     if controller.communication.config:
-        records = [prepare(controller, agent, a.id, f"[{category}] {message}", "BLOCKER" if category == "blocker" else "FYI") for a in recipients]
+        records = [prepare(controller, agent, a.id, f"[{category}] {message}", "BLOCKER" if category == "blocker" else "FYI", evidence_refs=evidence_refs) for a in recipients]
         controller.communication.admit_messages(records)  # No partial fan-out on a policy/limit failure.
         return [deliver(controller, agent, record) for record in records]
-    return [send(controller, agent, a.id, f"[{category}] {message}", "BLOCKER" if category == "blocker" else "FYI") for a in recipients]
+    return [send(controller, agent, a.id, f"[{category}] {message}", "BLOCKER" if category == "blocker" else "FYI", evidence_refs=evidence_refs) for a in recipients]
