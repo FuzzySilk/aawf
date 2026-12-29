@@ -98,6 +98,9 @@ class OllamaProvider:
                 if (not isinstance(entry, dict) or set(entry) != {"message", "attach_source"}
                         or type(entry["attach_source"]) is not bool or not isinstance(entry["message"], str)):
                     raise ValueError("Invalid standby answer")
+                if (context.get("dependencies") or {}).get("standby_request"):
+                    return Decision("answer_request", {"message": entry["message"],
+                                                       "attach_source": entry["attach_source"]}, usage)
                 args = {"agent_id": sender, "message": entry["message"]}
                 source = context.get("task", {}).get("assigned_evidence")
                 if entry["attach_source"] and source:

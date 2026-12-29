@@ -68,9 +68,26 @@ class Exchange:
                 and not sender.standby_from and not c._halt.is_set() and not c.final
                 and not any(a.role == 'verifier' for a in c.agents.values()))
 
+    def recover_request(self, worker):
+        # Run after the original execution loop releases its slot. No new send,
+        # no replay of the submission and no automatic chain of standby turns.
+        if self.mode != 'autonomous' or worker.standby_count:
+            return
+        from .request_tracker import open_requests
+        c = self.c
+        for request in open_requests(c, worker):
+            sender = c.agents[request['from']]
+            if (sender.fixed_worker_number and self.available(sender, worker)
+                    and peer_messages.peer_allowed(c, worker, sender)):
+                c.emit('DEPENDENCY_STANDBY', {'request_id': request['id']}, worker)
+                self.wake(worker, request)
+                return
+
     def wake(self, worker, record):
         c = self.c
         worker.standby_summary = worker.summary
+        from .request_tracker import is_request
+        worker.standby_request = record['id'] if is_request(record) else ''
         worker.standby_from = record['from']
         worker.standby_count += 1
         worker.status = 'pending'
@@ -82,10 +99,13 @@ class Exchange:
         worker.summary = worker.standby_summary
         worker.standby_summary = ''
         worker.standby_from = ''
+        worker.standby_request = ''
         worker.status = 'completed'
         self.c._save_agent(worker, 'STANDBY_ANSWERED' if sent else 'STANDBY_UNANSWERED')
 
     def instruction(self, agent):
+        if agent.standby_request:
+            return 'One standby answer only. Use answer_request with message for dependencies.standby_request.'
         if agent.standby_from:
             return ('One standby response only. Use message_agent to reply directly to '
                     + agent.standby_from + '. You can omit agent_id for this reply. Your original submission remains final.')
@@ -174,6 +194,8 @@ class Exchange:
 
     def check(self, agent, action, args):
         if agent.standby_from:
+            if action == 'answer_request' and agent.standby_request:
+                return
             if action == 'message_agent' and 'agent_id' not in args:
                 args['agent_id'] = agent.standby_from
             if action != 'message_agent' or args.get('agent_id') != agent.standby_from:

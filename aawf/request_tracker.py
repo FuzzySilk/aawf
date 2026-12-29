@@ -6,11 +6,10 @@ from .tools import PolicyDenied
 
 
 GUIDANCE = (
-    'Answer requests_to_you directly to the requester using message_agent, reply_to (request id) '
-    'and response (answered, zero or unavailable). Put both fields alongside message in the '
-    'arguments object, never inside message text. Use a separate send without reply_to to '
-    'share with anyone else. State the basis and attach your own source '
-    'using evidence_refs when relevant. Use type REQUEST or broadcast category question to ask. '
+    'Use answer_request with message and request_id from an open requests_to_you entry. '
+    'The host chooses the requester and attaches your assigned source automatically. '
+    'Omit request_id for a sole open request. Optional response is answered, zero or unavailable. '
+    'Use attach_source=false to withhold the source. Use type REQUEST or broadcast category question to ask. '
     'A reply to someone else leaves the request open. Resolve missing inputs with peers before '
     'publishing if possible. Silence, a stopped worker or unavailable evidence means unknown, '
     'never zero. Explicit zero needs evidence. Reported answers are unverified. '
@@ -100,8 +99,8 @@ def view(c, agent, messages, names):
                 for k, n in repeats.items() if n > 1]
     for row in result.get('requests_to_you', []):
         if row['status'] == 'open':
-            warnings.append(f"Outstanding request from {row['requester']}. Use reply_to={row['id']} "
-                            "and response as arguments when replying directly.")
+            warnings.append(f"Outstanding request from {row['requester']}. Use answer_request "
+                            f"with request_id={row['id']}.")
     for row in result.get('your_requests', []):
         if row['status'] == 'open' and row['recipient_status'] == 'completed':
             warnings.append(f"Check for an unlinked answer from {row['recipient']}. If still needed "
@@ -109,3 +108,37 @@ def view(c, agent, messages, names):
     if warnings:
         result['reminders'] = list(dict.fromkeys(warnings))[:10]
     return result
+
+
+def open_requests(c, agent):
+    """Only delivered requests, excluding even in-flight replies, in send order."""
+    if c.exchange.mode != 'autonomous' or agent.role == 'verifier':
+        return []
+    messages = c.store.records(c.id, 'message')
+    answered = {m['reply_to'] for m in messages if 'reply_to' in m}
+    received = deliveries(c)
+    return [m for m in messages if m['to'] == agent.id and m['id'] in received
+            and m['id'] not in answered and is_request(m)]
+
+
+def answer(c, agent, message, request_id=None, response='answered', attach_source=None):
+    from . import peer_messages
+    if attach_source is not None and type(attach_source) is not bool:
+        raise ValueError('attach_source must be a boolean')
+    if response not in ('answered', 'unavailable', 'zero'):
+        raise ValueError('Invalid request response')
+    if agent.standby_from:
+        if not agent.standby_request or request_id not in (None, agent.standby_request):
+            raise PolicyDenied('Standby can only answer the current request')
+        request_id = agent.standby_request
+    options = [m for m in open_requests(c, agent) if request_id is None or m['id'] == request_id]
+    if len(options) != 1:
+        raise PolicyDenied('Select one open delivered request using its request_id')
+    request = options[0]
+    if agent.standby_from and request['from'] != agent.standby_from:
+        raise PolicyDenied('Standby cannot redirect a reply')
+    source = peer_messages.packet(c, agent)
+    attach = response != 'unavailable' if attach_source is None else attach_source
+    refs = [source['id']] if source and attach else []
+    return peer_messages.send(c, agent, request['from'], message, evidence_refs=refs,
+                              reply_to=request['id'], response=response)

@@ -305,6 +305,8 @@ class Controller:
             context['task']['exchange_instruction'] = self.exchange.instruction(agent)
             if agent.standby_from:
                 context['agent']['standby_from'] = agent.standby_from
+                if agent.standby_request:
+                    context['dependencies']['standby_request'] = self._read_message(agent, agent.standby_request)
         if self.task.evidence_packets and agent.role != 'verifier':
             context['task']['evidence_policy'] = (
                 'Only host_evidence attached by the host reproduces the assigned source verbatim. '
@@ -411,7 +413,10 @@ class Controller:
         return await agent_execution.prepare_model_call(self, agent, recovery_feedback, recovery_messages)
 
     async def _run_agent(self, agent):
+        standby = bool(agent.standby_from)
         await agent_execution.run_agent(self, agent)
+        if not standby and agent.status == 'completed' and agent.fixed_worker_number:
+            self.exchange.recover_request(agent)
 
     async def run(self):
         return await agent_execution.run_task(self)
@@ -479,7 +484,8 @@ class Controller:
             raise ValueError("Action arguments must be an object under 100 KB")
         from .research_assignments import assemble
         from functools import partial
-        handlers = {"assemble_research_answer": partial(assemble, self), "publish_artifact": self._publish, "spawn_agent": self._spawn,
+        from .request_tracker import answer
+        handlers = {"answer_request": partial(answer, self), "assemble_research_answer": partial(assemble, self), "publish_artifact": self._publish, "spawn_agent": self._spawn,
                     "check_candidate": self.candidate_checks.check,
                     "request_verification": self._verify, "verification_report": self._report,
                     "read_workspace": self._read, "query_agents": self._query,

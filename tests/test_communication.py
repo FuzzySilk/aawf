@@ -202,6 +202,86 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('standby', tracker['reminders'][0])
         self.assertIn(q['id'], c._context(b)['dependencies']['reminders'][0])
 
+    async def test_host_routed_answer_checks_delivery_ambiguity_owner_and_replays(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        q = c._message(a, b.id, 'count?', type='REQUEST')
+        args = dict(request_id=q['id'], message='two')
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(b, 'answer_request', args)
+        c._message(lead, b.id, 'another?', type='QUESTION')
+        c._context(b)
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(b, 'answer_request', {'message': 'ambiguous'})
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(lead, 'answer_request', args)
+        with self.assertRaises(TypeError):
+            await c.dispatch(b, 'answer_request', dict(args, agent_id=lead.id))
+        sent = await c.dispatch(b, 'answer_request', args)
+        self.assertEqual(sent['to'], a.id)
+        self.assertEqual(sent['host_evidence'], [c._context(b)['task']['assigned_evidence']])
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(b, 'answer_request', args)
+        other = await c.dispatch(b, 'answer_request', dict(message='no access', response='unavailable'))
+        self.assertNotIn('host_evidence', other)
+        self.assertEqual(other['to'], lead.id)
+        self.assertEqual(len(c.mailboxes[a.id]), 1)
+        self.assertEqual(c._context(a)['dependencies']['your_requests'][0]['status'], 'answered')
+        c.communication.restore_check()
+
+    async def test_answer_respects_message_limits_and_opt_out(self):
+        c, lead, a, b = self.exchange_team('autonomous', max_messages=3)
+        c._message(a, b.id, 'count?')
+        c._context(b)
+        reply = await c.dispatch(b, 'answer_request', dict(message='none', response='zero', attach_source=False))
+        self.assertNotIn('host_evidence', reply)
+        c._message(a, b.id, 'which?')
+        c._context(b)
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(b, 'answer_request', dict(message='overflow'))
+        self.assertEqual(c.communication.usage()['messages'], 3)
+
+    async def test_single_automatic_standby_reuses_request_and_preserves_work(self):
+        class FinishFirst(IdleProvider):
+            async def next(self, context, limit):
+                if context['agent'].get('standby_from'):
+                    self.request = context['dependencies']['standby_request']
+                    return Decision('answer_request', {'message': 'two'}, Usage(5, 3, 0.01))
+                return Decision('complete_agent', {'summary': 'original'})
+        provider = FinishFirst()
+        c, lead, a, b = self.exchange_team('autonomous', provider)
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        q = c._message(a, b.id, 'first?')
+        c._message(a, b.id, 'second?')
+        await c._run_agent(b)
+        await asyncio.wait_for(c.runners[b.id], 3)
+        self.assertEqual(provider.request['id'], q['id'])
+        self.assertEqual((b.status, b.summary, b.standby_count), ('completed', 'original', 1))
+        self.assertEqual(c.mailboxes[a.id][0]['reply_to'], q['id'])
+        self.assertEqual(c.mailboxes[a.id][0]['host_evidence'][0]['text'], 'two')
+        c.exchange.recover_request(b)
+        self.assertEqual(c.communication.usage()['messages'], 3)
+        self.assertEqual(sum(e['event_type']=='DEPENDENCY_STANDBY' for e in c.store.events()), 1)
+        self.assertAlmostEqual(c.ledger.totals(c.root_id)['external_cost'], .01)
+        self.assertTrue(c.store.verify_integrity())
+
+    async def test_recovery_skips_inflight_replies_and_inactive_requesters(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        c._message(a, b.id, 'count?')
+        c._context(b)
+        await c.dispatch(b, 'answer_request', dict(message='none', response='zero'))
+        c._message(lead, b.id, 'lead question?')
+        c._context(b)
+        b.status = 'completed'
+        c.exchange.recover_request(b)
+        self.assertEqual(b.standby_count, 0)
+        b.status = 'running'
+        c._message(a, b.id, 'new question?')
+        c._context(b)
+        a.status = b.status = 'completed'
+        c.exchange.recover_request(b)
+        self.assertEqual(b.standby_count, 0)
+
     async def test_request_fanout_repeats_and_unknown(self):
         c, lead, a, b = self.exchange_team('autonomous')
         c._broadcast(a, 'Provide count', category='question')
@@ -294,6 +374,10 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
         decision = model.generate({'agent': {'standby_from': 'requester'},
                                    'task': {'assigned_evidence': {'id': 'packet'}}}, 300)
         self.assertEqual(decision.arguments, dict(agent_id='requester', message='one', evidence_refs=['packet']))
+        routed = model.generate({'agent': {'standby_from': 'requester'},
+                                 'dependencies': {'standby_request': {'id': 'original'}}}, 300)
+        self.assertEqual(routed.action, 'answer_request')
+        self.assertEqual(routed.arguments, dict(message='one', attach_source=True))
 
     async def test_scheduled_round(self):
         c, lead, a, b = self.exchange_team('scheduled')

@@ -187,8 +187,8 @@ Normal continuation cannot change the policy.
 ### Tracking autonomous requests
 
 Choose **Autonomous** exchange to enable the tracker with either Strict or
-Accounted completion. No additional model or API call is required. The tracker
-adds context to existing calls, which can increase input token usage.
+Accounted completion. Tracking adds context to existing calls. A standby
+follow-up can use an additional model call within the existing budget.
 
 Each solver gets a `dependencies` section. `requests_to_you` lists incoming
 questions and `your_requests` shows dependencies on teammates. The lead also
@@ -204,17 +204,33 @@ a separate request ID. A question mark or common phrases such as
 `please provide` can also flag a request. These heuristics can miss requests
 or flag a rhetorical question.
 
-To answer, send `message_agent` to the original requester with arguments like
-the following. Substitute the actual agent and delivered message IDs.
+Use `answer_request` to let AAWF route a reply. For a single open request
+the only required argument is `message`. With several open requests, include
+the `request_id` from `requests_to_you`. For example, send these arguments
+with the actual request ID.
 
 ```json
 {
-  "agent_id": "agent_...",
+  "request_id": "message_...",
   "message": "The signed register lists no restrictions for this time.",
-  "reply_to": "message_...",
   "response": "zero"
 }
 ```
+
+**Sharing default.** AAWF attaches the answering worker's complete assigned
+packet to `answered` and `zero` responses. Set `attach_source` to `false`
+to withhold it. An `unavailable` response omits the packet by default.
+Normal message routes, byte limits and verifier isolation still apply.
+The host rejects ambiguous, undelivered or already answered requests.
+For an explicit correction use `message_agent` with `agent_id`, `reply_to`
+and `response` as before.
+
+When a worker finishes with a delivered, unanswered request from a still
+active peer, the host can bring it back for one reply to the oldest eligible
+request. This consumes one of its two standby opportunities. The original
+submission stays final. The host reuses the request without resending it.
+There is no automatic chain of follow-ups. No recovery starts after review
+begins. Silence can still leave a dependency open.
 
 - `pending_delivery` becomes `open` when the recipient gets the request.
 - Use `answered` for a reported answer, `zero` for a supported zero, or

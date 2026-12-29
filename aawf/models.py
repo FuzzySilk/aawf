@@ -163,6 +163,7 @@ class Agent:
     exchange_draft: str = ''
     standby_summary: str = ''
     standby_from: str = ''
+    standby_request: str = ''
     standby_count: int = 0
     fixed_worker_number: int | None = None  # Bound by the host at fixed-team startup.
 

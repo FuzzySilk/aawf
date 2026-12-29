@@ -124,7 +124,7 @@ def http_error(exc):
     return ProviderError(f"OpenAI HTTP {exc.code}", code=code, details=" ".join(details), diagnostics=diagnostics)
 
 
-ACTION_NAMES = ("assemble_research_answer", "publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "broadcast", "assign_files",
+ACTION_NAMES = ("assemble_research_answer", "publish_artifact", "publish_program", "complete_program", "read_workspace", "read_message", "read_context", "query_agents", "message_agent", "answer_request", "broadcast", "assign_files",
                 "spawn_agent", "request_verification", "verification_report", "create_claim",
                 "resolve_claim", "call_tool", "wait", "cancel_agent", "complete_agent", "report_blocker", "record_repairs",
                 "read_worker_test", "review_test_change", "check_candidate", "choose_recovery", "submit_candidate", "finish_followup", "read_artifacts")
@@ -333,6 +333,7 @@ read_artifacts: artifact_ids (1..20 distinct IDs); exact permission-checked batc
 read_message: message_id (a message you sent or received; never another agent's private exchange)
 read_context: sections (nonempty list from task|agents|artifact_index|verification_status|validation_requirements|host_workflow|research_workflow|recovery_state); returns broader CURRENT metadata filtered for your existing permissions, not another agent's private context
 query_agents: status, topic, capability (all optional strings)
+answer_request: message, request_id (optional if one open request), response (answered, zero or unavailable), attach_source (optional boolean, defaults true for answers). Autonomous only. Host routes to requester and attaches your assigned packet.
 message_agent: agent_id, message, type (FYI|QUESTION|REQUEST|CONTRADICTION|BLOCKER|HANDOFF), priority (normal|high), artifact_refs (list), evidence_refs (optional list of assigned source IDs)
 broadcast: message, category (finding|warning|blocker|decision|question), evidence_refs (optional list of assigned source IDs)
 spawn_agent: objective, research_question_id (optional single configured question in adaptive research; pair with recover_worker_id to replace its blocked investigator), recover_worker_id (optional blocked direct worker in adaptive programming; inherit only its remaining assignments, tools and budget), files (optional list of exact writable paths in program mode; [] for investigation only), context_mode (fork|fresh), role (worker|synthesizer), tools (optional subset), budget (optional {max_tokens,max_external_cost}), snapshot (optional {known_facts,assumptions,relevant_artifacts,unresolved_questions,recent_parent_state}), metadata ({reason_for_spawn,success_condition,dependency,existing_agent_overlap,independence,expected_information_gain,task_size,uncertainty,coordination_cost,execution_cost}; six scores 0..1), duplication_mode (prohibited|independent_validation)
@@ -569,6 +570,8 @@ class OpenAIProvider:
         general_schema['properties']['action']['enum'].remove('read_artifacts')
         # Capability advertisement reduces futile choices; host dispatch remains authoritative.
         unavailable = set(RECOVERY_ACTIONS)
+        if verifier or not (context.get('dependencies') or {}).get('requests_to_you'):
+            unavailable.add('answer_request')
         if not (context.get("research_workflow") or {}).get("assigned_questions"):
             unavailable.add("assemble_research_answer")
         if recovery_actions:
