@@ -45,6 +45,36 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
             runner.cancel()
         return c, lead, *workers
 
+    async def test_lead_overview_reflects_visible_drafts_and_direct_mail_only(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        first = c._context(lead)
+        c._send(a, b.id, 'peer only?', evidence_refs=[c._context(a)['task']['assigned_evidence']['id']])
+        c._send(lead, a.id, 'What happened?', type='QUESTION')
+        draft = c._publish(a, 'finding', 'Partial', 'observed ' + 'x' * 3000)
+        view = c._context(lead)['lead_overview']
+        self.assertNotIn('peer only', canonical(view))
+        row = view['workers'][0]
+        self.assertEqual(row['packet'], 'not_received')
+        self.assertEqual(row['latest_publication']['id'], draft['id'])
+        self.assertTrue(row['latest_publication']['truncated'])
+        self.assertFalse(row['latest_request']['later_message_in_return'])
+        self.assertNotIn('lead_overview', c._context(b))
+        with self.assertRaisesRegex(PolicyDenied, 'changed during'):
+            c.exchange.check_blocker(lead, first)
+        ref = c._context(a)['task']['assigned_evidence']['id']
+        m = c._send(a, lead.id, 'Here', evidence_refs=[ref])
+        c._publish(a, 'finding', 'Updated', 'new draft')
+        row = c._context(lead)['lead_overview']['workers'][0]
+        self.assertEqual(row['latest_publication']['preview'], 'new draft')
+        self.assertEqual(row['packet'], 'received')
+        self.assertEqual(row['source_message_id'], m['id'])
+        self.assertTrue(row['latest_request']['later_message_in_return'])
+        self.assertNotIn('lead_overview', c._context(a))
+
+    async def test_overview_opt_in(self):
+        c, lead, a, b = self.exchange_team('scheduled')
+        self.assertNotIn('lead_overview', c._context(lead))
+
     async def test_stale_lead_blocker_refreshes_once(self):
         c, lead, a, b = self.exchange_team('autonomous')
         context = c._context(lead)

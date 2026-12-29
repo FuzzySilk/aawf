@@ -423,7 +423,8 @@ may include shared files, messages and evidence. See the
 Under **Collaborative Swarm**, choose [Worker communication](docs/user-guide.md#worker-communication).
 **Standard** keeps the existing behavior. **Scheduled** shares every first
 finding and its assigned source with the team before workers finish.
-**Autonomous** lets workers choose when to communicate, checks for late mail
+**Autonomous** shows the lead current drafts, requests and missing evidence
+packets. It lets workers choose when to communicate, checks for late mail
 and allows bounded direct follow-ups before review.
 
 In **Collaborative Swarm**, each card also has an optional **Evidence packet**.

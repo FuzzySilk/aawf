@@ -210,7 +210,8 @@ class Controller:
             artifacts = [a for a in artifacts if a["author"] == agent.id]
         delivered = {id_ for e in self.store.events(self.id) if e['agent_id'] == agent.id
                      and e['event_type'] == 'MESSAGES_DELIVERED' for id_ in e['payload']['ids']}
-        retained = [m for m in self.store.records(self.id, 'message') if m['to'] == agent.id and m['id'] in delivered]
+        message_records = self.store.records(self.id, 'message')
+        retained = [m for m in message_records if m['to'] == agent.id and m['id'] in delivered]
         recent_messages = [{**m, 'message': m['message'][:1000], 'artifact_refs': m['artifact_refs'][:10],
                             'truncated': len(m['message']) > 1000 or len(m['artifact_refs']) > 10}
                            for m in retained[-10:]] if agent.role != 'verifier' else []
@@ -254,6 +255,9 @@ class Controller:
                            "remaining_agent_turns": self.task.budget.max_steps_per_agent - agent.turns_used,
                            "remaining_seconds": max(0, self.task.budget.max_wall_time - (time.monotonic() - self.started))},
                 "tools": self.tools.describe(agent.tools)}
+        if agent.id == self.root_id and self.exchange.mode == 'autonomous':
+            lead_mail = [m for m in message_records if m['from'] == agent.id or m['id'] in delivered]
+            context['lead_overview'] = self.exchange.overview(context['agents'], artifacts, lead_mail)
         briefs = [{'worker': b.worker, 'text': b.text} for b in self.task.worker_briefs
                   if (agent.role == 'worker' and agent.fixed_worker_number == b.worker)
                   or (agent.role == 'verifier' and b.share_with_verifiers)]

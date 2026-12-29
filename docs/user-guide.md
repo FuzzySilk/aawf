@@ -141,7 +141,16 @@ workers, and a reply cannot wake another sleeping worker. Standby uses no
 model calls while idle. If the requester stops before the reply, the host can
 reject delivery. A worker may also run out of turns or fail to answer.
 
-If the lead reports a blocker while a worker finishes or new mail arrives,
+In Autonomous mode the lead gets a fresh overview at each decision. Each
+visible worker has a status, standby availability, the latest visible
+publication preview (including drafts), and an indication of whether the
+lead received the original evidence packet. The overview tracks the most
+recent question or request in each conversation with the lead. It recognizes
+QUESTION and REQUEST messages and text containing a question mark. A return
+message may leave the question unanswered. Private peer messages and unshared
+packet contents stay out of the overview.
+
+If the lead reports a blocker while a worker finishes, publishes or sends mail,
 Autonomous allows one fresh assessment per run when turns remain. The lead
 can still stop. This refresh uses the usual budget and records `BLOCKER_REFRESHED`.
 
