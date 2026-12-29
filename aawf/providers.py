@@ -323,7 +323,7 @@ chosen passing final artifact IDs, not superseded drafts or review evidence.
 verification_status and verification_required are host feedback for the artifacts
 you can see, not a requirement to review every intermediate artifact in the workspace.
 Actions and arguments:
-publish_artifact: type, title, content, evidence (list of artifact IDs), confidence (0..1), objective (optional)
+publish_artifact: type, title, content, evidence (list of artifact IDs), evidence_refs (optional list containing your assigned source ID), confidence (0..1), objective (optional)
 check_candidate: artifact_id. Available only with host candidate_checks. Checks an immutable candidate against task-specific deterministic rules; read violations, correct in a NEW artifact, and recheck. A pass is not independent review or task completion.
 publish_program: title, summary. Program lead only; host assembles metadata after saved files and full tests are ready. Returns the artifact ID for request_verification. Identical retries reuse the same artifact.
 complete_program: artifact_id, summary. Program lead only; explicitly select a current eligible artifact. All existing completion and independent review gates still apply.
@@ -546,7 +546,7 @@ class OpenAIProvider:
         from .research_protocol import advertised as research_functions
         functions.extend(research_functions(context))
         from .artifact_protocol import NAME as ARTIFACT_FUNCTION, READ_NAME, function as artifact_function, read_function, history_parameters
-        functions.append(artifact_function())
+        functions.append(artifact_function(context.get('task', {}).get('assigned_evidence')))
         functions.append(read_function())
         from .recovery_actions import ACTIONS as RECOVERY_ACTIONS, functions as recovery_functions
         functions.extend(recovery_functions(context))
@@ -832,7 +832,7 @@ class OpenAIProvider:
         if functions and functions[0]['name'] == ARTIFACT_FUNCTION:
             parameters = decode(texts[0], 'function_arguments')
             try:
-                args = artifact_publication(parameters, decode)
+                args = artifact_publication(parameters, decode, (context or {}).get('task', {}).get('assigned_evidence'))
             except ValueError as exc:
                 reject(str(exc))
             action = {'action': 'publish_artifact'}

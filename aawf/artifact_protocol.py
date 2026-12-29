@@ -36,14 +36,27 @@ def schema():
                 'objective': {'type': ['string', 'null'], 'minLength': 1, 'maxLength': 50000}})
 
 
-def function():
-    return {'type': 'function', 'name': NAME, 'strict': True, 'parameters': schema(),
+def function(source=None):
+    parameters = schema()
+    if source:
+        parameters['properties']['evidence_refs'] = {
+            'type': 'array', 'items': {'type': 'string', 'enum': [source['id']]}, 'maxItems': 1,
+            'description': 'Attach the host copy of your assigned source or use [] for no attachment.'}
+        parameters['required'].append('evidence_refs')
+    return {'type': 'function', 'name': NAME, 'strict': True, 'parameters': parameters,
             'description': 'Publish one ordinary artifact with required type, title, content and evidence. '
                 'The host assigns ID/author and validates references. Does not approve or complete work. '
                 'Use dedicated program/research publication functions for their structured deliverables when advertised.'}
 
 
-def publication(parameters, decode):
+def publication(parameters, decode, source=None):
+    attached = {}
+    if source and isinstance(parameters, dict) and 'evidence_refs' in parameters:
+        parameters = dict(parameters)
+        refs = parameters.pop('evidence_refs')
+        if refs not in ([], [source['id']]):
+            raise ValueError('artifact_publication_source')
+        attached['evidence_refs'] = refs
     if not isinstance(parameters, dict) or set(parameters) != set(schema()['properties']):
         raise ValueError('artifact_publication_fields')
     for key in ('type', 'title'):
@@ -63,16 +76,17 @@ def publication(parameters, decode):
     content = decode(parameters['content'], 'artifact_content') if parameters['content_format'] == 'json' else parameters['content']
     if len(canonical(content).encode('utf-8')) > 64000:
         raise ValueError('artifact_publication_size')
-    return {key: parameters[key] for key in ('type', 'title', 'evidence', 'confidence', 'objective')} | {'content': content}
+    return {key: parameters[key] for key in ('type', 'title', 'evidence', 'confidence', 'objective')} | {'content': content} | attached
 
 
 def history_parameters(arguments):
     """Represent an already executed host action, never replay or repair it."""
-    if not {'type', 'title', 'content'}.issubset(arguments) or set(arguments) - {'type', 'title', 'content', 'evidence', 'confidence', 'objective'}:
+    if not {'type', 'title', 'content'}.issubset(arguments) or set(arguments) - {'type', 'title', 'content', 'evidence', 'confidence', 'objective', 'evidence_refs'}:
         return None
     content = arguments['content']
     return {'type': arguments['type'], 'title': arguments['title'],
             'content_format': 'text' if isinstance(content, str) else 'json',
             'content': content if isinstance(content, str) else canonical(content),
             'evidence': arguments.get('evidence') or [], 'confidence': arguments.get('confidence'),
-            'objective': arguments.get('objective')}
+            'objective': arguments.get('objective'),
+            **({'evidence_refs': arguments['evidence_refs']} if 'evidence_refs' in arguments else {})}

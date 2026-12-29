@@ -36,6 +36,19 @@ class ArtifactProtocolTests(unittest.TestCase):
         self.assertFalse(payload['parallel_tool_calls'])
         self.assertGreater(self.provider.estimate({},2048).input_tokens,len(canonical(payload)))
 
+    def test_packet_publication_schema_and_history(self):
+        context = {'task': {'assigned_evidence': {'id': 'source-1-original'}}}
+        payload = self.provider._payload(context, 2048)
+        schema = next(f for f in payload['tools'] if f['name'] == NAME)['parameters']
+        self.assertIn('evidence_refs', schema['required'])
+        for refs in ([], ['source-1-original']):
+            encoded = dict(parameters(), evidence_refs=refs)
+            decision = self.provider._parse_response(response(encoded), context)
+            self.assertEqual(history_parameters(decision.arguments), encoded)
+        for refs in (['other'], ['source-1-original'] * 2, 'id', None):
+            with self.assertRaises(ProviderError):
+                self.provider._parse_response(response(dict(parameters(), evidence_refs=refs)), context)
+
     def test_text_and_json_values_roundtrip_without_type_guessing(self):
         text='{"quoted":"text"}\nC:\\temp\\file\nStraße'
         for content in (text, {'starts':{'a':0},'summary':text}, [1,False,None], None, 42, True):

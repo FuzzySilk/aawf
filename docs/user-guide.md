@@ -200,7 +200,11 @@ Try this goal in a new run.
 > source. Cite source IDs, flag contradictions, and list any missing evidence.
 
 Only the assigned worker gets its packet initially. Scheduled exchange shares
-it automatically in the first round. Otherwise the worker decides when to send it. The host copies the original text into each permitted message,
+it automatically in the first round. Otherwise the worker decides when to
+share it by message or publication. Authorized readers can read the attachment
+with the artifact. In Autonomous mode the lead also receives the latest visible
+attachment from each worker in its overview, even if a later draft has none.
+The host copies the original text into each attachment,
 along with the worker number, source ID and SHA-256 digest. Normal recipient
 permissions, verifier isolation and message byte limits apply. A long message
 preview can truncate the commentary while retaining the original attachment.
@@ -214,9 +218,16 @@ For Python hosts, supply `Task(evidence_packets=(...))` in numbered worker order
 on fixed teams with an explicit V3 or later communication policy. Use an empty
 string for a worker without a packet. A worker receives `task.assigned_evidence`
 in its context. To attach it, pass `evidence_refs` as a list containing that
-source ID on `message_agent` or `broadcast`. The host supplies `host_evidence`
-on delivered messages. A recipient cannot reattach another worker's packet by
-ID. Inspect the saved message records for exact delivery details.
+source ID on `message_agent`, `broadcast` or `publish_artifact`. The host supplies
+`host_evidence` on delivered messages and published artifacts. Only the
+assigned worker may attach the packet. Leads cite received source IDs in
+`content` and omit `evidence_refs`. Reserve `evidence` for artifact IDs.
+
+If an active autonomous worker gets the same host error twice in a row on
+the same action, it gets a warning. A third consecutive rejection blocks
+that worker even if it rephrased the draft. A successful correction breaks
+the streak. Continuation starts a fresh count. Standby replies have separate
+limits. All model calls still count toward the budget.
 
 ### Automatic quote checks during review
 
@@ -224,7 +235,8 @@ When an evidence-packet team requests independent review of a text artifact,
 AAWF checks the exact candidate before recording an approval.
 
 - Full host source IDs cited in the text must belong to the author or come
-  from messages delivered to that author. A bad ID goes back to the producer.
+  from messages, artifact reads or overview attachments delivered to that
+  author. A bad ID goes back to the producer.
 - Every passing criterion requires one to eight verbatim excerpts from the
   assigned artifact's content. The host checks each excerpt separately,
   including punctuation and case. The title, other drafts, worker notes and

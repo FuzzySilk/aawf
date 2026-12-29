@@ -11,6 +11,34 @@ from .runtime_rules import TERMINAL, VerificationRequired
 from .tools import PolicyDenied
 
 
+def repeated_rejection(controller, agent, decision, result):
+    """Count consecutive host rejections, ignoring changes to the prose of a draft."""
+    if controller.exchange.mode != 'autonomous' or agent.role != 'worker' or agent.standby_from:
+        return
+    count = 1
+    for entry in reversed(agent.history):
+        prior = entry.get('result')
+        if (entry.get('before_continuation') or entry.get('action') != decision.action
+                or not isinstance(prior, dict) or prior.get('error_type') != result['error_type']
+                or prior.get('error') != result['error']):
+            break
+        count += 1
+    if count < 2:
+        return
+    guidance = ('Change the rejected arguments or choose another permitted action. '
+                'A third consecutive rejection for this reason stops this worker.')
+    if decision.action == 'publish_artifact':
+        guidance += (' Use type, title and content. Only attach your own assigned source ID in '
+                     'evidence_refs. Use evidence for artifact IDs only.')
+    result['repeat_warning'] = guidance
+    controller.emit('WORKER_REPEATED_REJECTION', {'action': decision.action, 'count': count,
+                    'error_type': result['error_type'], 'limit': 3}, agent)
+    if count >= 3:
+        agent.status = 'blocked'
+        agent.summary = f'{decision.action} rejected three times for the same reason. Inspect the last action error.'
+        controller._save_agent(agent, 'AGENT_STALLED')
+
+
 async def prepare_model_call(controller, agent, recovery_feedback, recovery_messages):
     messages = list(recovery_messages)
     while True:
@@ -122,6 +150,7 @@ async def run_agent(controller, agent: Agent) -> None:
                     if isinstance(exc, PolicyDenied):
                         from .diagnostics import diagnose_block
                         result['diagnosis'] = diagnose_block(controller, agent, decision.action, decision.arguments, exc)
+                    repeated_rejection(controller, agent, decision, result)
                     controller.emit("POLICY_BLOCKED" if isinstance(exc, PolicyDenied) else "ACTION_REJECTED", result, agent)
                 if agent.standby_from:
                     controller.exchange.finish_reply(agent, 'error' not in result)

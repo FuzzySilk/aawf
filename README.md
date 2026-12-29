@@ -431,7 +431,10 @@ documented worker failures with prior contributions and an independently
 approved lead answer. Controlled experiments stay strict.
 
 In **Collaborative Swarm**, each card also has an optional **Evidence packet**.
-A worker can attach its exact source to a message without transcribing it.
+A worker can attach its exact source to a message or published finding.
+In Autonomous mode the lead sees published attachments in its overview.
+After two consecutive rejections of the same action for the same reason,
+an active autonomous worker gets a warning. A third blocks that worker.
 The host checks ownership and delivers the text separately from the agent's
 interpretation. Use only material suitable for the whole team and its model
 providers. See [sharing original evidence](docs/user-guide.md#sharing-original-evidence).

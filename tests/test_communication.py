@@ -300,6 +300,68 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             validate_request(dict(config, preset='solo'))
 
+    async def test_attached_publication_requires_receipt_and_preserves_original(self):
+        from aawf.validation import check_packet_references
+        c, lead, a, b = self.exchange_team('autonomous')
+        source = c._context(a)['task']['assigned_evidence']
+        args = dict(type='finding', title='Rules', content='my opinion', evidence_refs=[source['id']])
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(b, 'publish_artifact', args)
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(a, 'publish_artifact', dict(args, evidence_refs=[source]))
+        self.assertFalse(c.store.records(c.id, 'artifact'))
+        item = await c.dispatch(a, 'publish_artifact', args)
+        self.assertEqual(item['host_evidence'], [source])
+        self.assertEqual(item['evidence'], [])
+        item['host_evidence'][0]['text'] = 'forged'
+        c._publish(a, 'finding', 'Later', 'no source')
+        citation = dict(author=lead.id, content=source['id'])
+        preview = c._context(lead, deliver_messages=False)
+        self.assertIn('Omit evidence_refs', preview['task']['evidence_policy'])
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(lead, 'publish_artifact', args)
+        with self.assertRaises(PolicyDenied):
+            check_packet_references(c, citation)
+        for _ in range(2):
+            row = c._context(lead)['lead_overview']['workers'][0]
+            self.assertEqual(row['packet'], 'received')
+            self.assertEqual(row['host_evidence'], [source])
+        check_packet_references(c, citation)
+        self.assertEqual(sum(e['event_type']=='OVERVIEW_EVIDENCE_DELIVERED' for e in c.store.events()), 1)
+        with self.assertRaises(PolicyDenied):
+            check_packet_references(c, dict(citation, author=b.id))
+        c._read_artifacts(b, [item['id']])
+        check_packet_references(c, dict(citation, author=b.id))
+        c.communication.restore_check()
+        c.store.put(c.id, 'artifact', item, 'INVALID_FIXTURE', a.id)
+        with self.assertRaises(ValueError):
+            c.communication.restore_check()
+
+    async def test_autonomous_rejections_warn_then_stop_or_recover(self):
+        class Repeat(IdleProvider):
+            async def next(self, context, limit):
+                n = context['agent']['step']
+                if n == 2:
+                    self.warning = context['last_result'].get('repeat_warning')
+                if n == 3:
+                    return Decision('complete_agent', dict(summary='corrected'))
+                ref = context['task']['assigned_evidence']['id'] if self.correct and n == 2 else 'invalid'
+                return Decision('publish_artifact', dict(type='finding', title='Test', content=str(n),
+                                evidence_refs=[ref]), Usage(1, 1, .001))
+        for correct in (False, True):
+            provider = Repeat()
+            provider.correct = correct
+            c, lead, a, b = self.exchange_team('autonomous', provider)
+            await asyncio.gather(*c.runners.values(), return_exceptions=True)
+            await c._run_agent(a)
+            self.assertIn('third consecutive', provider.warning)
+            self.assertEqual(a.status, 'completed' if correct else 'blocked')
+            self.assertEqual(a.turns_used, 4 if correct else 3)
+            self.assertEqual(len(c.store.records(c.id, 'artifact')), int(correct))
+            self.assertEqual(c.ledger.totals(lead.id)['external_cost'], .003)
+            self.assertEqual([e['payload']['count'] for e in c.store.events(c.id)
+                              if e['event_type']=='WORKER_REPEATED_REJECTION'], [2] if correct else [2, 3])
+
     async def test_attached_host_sources(self):
         original = 'host fact ' + 'x'*1300
         task = replace(team(), evidence_packets=[original, 'second worker only'])

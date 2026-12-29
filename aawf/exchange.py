@@ -122,6 +122,11 @@ class Exchange:
             rows[key]['latest_publication'] = {
                 'id': artifact['id'], 'type': artifact['type'], 'preview': body[:limit],
                 'truncated': len(body) > limit}
+        # Retain the most recent visible attachment even after a new draft without one.
+        for artifact in artifacts:
+            if artifact['author'] in rows and artifact.get('host_evidence'):
+                rows[artifact['author']].update(packet='received', source_artifact_id=artifact['id'],
+                                                host_evidence=artifact['host_evidence'])
         for message in messages:
             incoming = message['to'] == c.root_id
             key = message['from'] if incoming else message['to']

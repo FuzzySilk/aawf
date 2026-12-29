@@ -59,6 +59,14 @@ def check_packet_references(controller, artifact):
     for message in controller.store.records(controller.id, 'message'):
         if message['to'] == author.id and message['id'] in delivered:
             allowed.update(s['id'] for s in message.get('host_evidence', []))
+    seen = {ref for event in controller.store.events(controller.id)
+            if event['agent_id'] == author.id and event['event_type'] in ('ARTIFACTS_READ', 'OVERVIEW_EVIDENCE_DELIVERED')
+            for ref in event['payload']['artifact_ids']}
+    for item in controller.store.records(controller.id, 'artifact'):
+        if item['id'] in seen and item.get('host_evidence'):
+            original = packet(controller, controller.agents[item['author']])
+            if original and item['host_evidence'] == [original]:
+                allowed.add(original['id'])
     if refs - allowed:
         raise PolicyDenied('Unrecognized or undelivered source reference. Correct the candidate using '
                            'only full IDs of assigned or delivered host evidence before requesting review.')

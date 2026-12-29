@@ -258,6 +258,15 @@ class Controller:
         if agent.id == self.root_id and self.exchange.mode == 'autonomous':
             lead_mail = [m for m in message_records if m['from'] == agent.id or m['id'] in delivered]
             context['lead_overview'] = self.exchange.overview(context['agents'], artifacts, lead_mail)
+            if deliver_messages:
+                current = {row['source_artifact_id'] for row in context['lead_overview']['workers']
+                           if 'source_artifact_id' in row}
+                if current:
+                    prior = {ref for event in self.store.events(self.id)
+                             if event['agent_id'] == agent.id and event['event_type'] == 'OVERVIEW_EVIDENCE_DELIVERED'
+                             for ref in event['payload']['artifact_ids']}
+                    if current - prior:
+                        self.emit('OVERVIEW_EVIDENCE_DELIVERED', {'artifact_ids': sorted(current - prior)}, agent)
             if self.exchange.accounted:
                 context['worker_exceptions'] = self.exchange.exceptions()
         briefs = [{'worker': b.worker, 'text': b.text} for b in self.task.worker_briefs
@@ -305,8 +314,13 @@ class Controller:
                 context['task']['evidence_policy'] += (
                     (' Optionally share your source using message_agent ' if self.exchange.mode != 'standard' else
                      ' Share your source with eligible collaborators before synthesis using message_agent ') +
-                    'or broadcast with evidence_refs containing only your assigned_evidence.id. '
+                    'or broadcast, or attach it to publish_artifact using evidence_refs containing only your assigned_evidence.id. '
+                    'The host supplies the exact packet to permitted readers. Keep artifact IDs in evidence. '
                     'Use message text for deductions, not a transcription.')
+            else:
+                context['task']['evidence_policy'] += (
+                    ' You have no assigned packet. Omit evidence_refs on all actions. '
+                    'Cite received source IDs in the content of your publication instead.')
         if briefs:
             context['task']['worker_briefs'] = briefs
         if self.candidate_checks.contract:
@@ -524,7 +538,8 @@ class Controller:
             raise PolicyDenied('File assignments require host-enabled program mode')
         return self.file_ownership.assign(agent, agent_id, files)
 
-    def _publish(self, agent, type, title, content, evidence=None, confidence=None, objective=None):
+    def _publish(self, agent, type, title, content, evidence=None, confidence=None, objective=None, evidence_refs=None):
+        sources = peer_messages.attachments(self, agent, evidence_refs)
         validate_confidence(confidence)
         if self.private_sources and type == 'private_source_snapshot':
             content = self.private_sources.snapshot(agent, content)
@@ -550,6 +565,10 @@ class Controller:
         artifact = {"id": identifier("artifact"), "author": agent.id, "type": text(type, "type", 80),
                     "title": text(title, "title", 300), "content": content, "confidence": confidence,
                     "evidence": self._evidence(evidence, agent), "objective": text(objective or agent.objective, "objective")}
+        if sources:
+            if type == 'private_source_snapshot':
+                raise PolicyDenied('Publish evidence on a finding, separate from private file snapshots')
+            artifact['host_evidence'] = sources
         if exploration_inputs:
             artifact['exploration_inputs'] = exploration_inputs  # Provenance only, never a claim of inspection.
         saved = self.store.put(self.id, "artifact", artifact, "ARTIFACT_CREATED", agent.id)
