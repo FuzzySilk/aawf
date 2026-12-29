@@ -7,7 +7,7 @@ controller owns permissions, budgets, task state and completion. Controlled
 single-versus-team experiments are an additional research capability.
 
 Version 0.1.0 remains under active development. This overview was checked against
-the implementation on **November 17, 2026**. The original specification describes a broader design; implemented
+the implementation on **December 29, 2026**. The original specification describes a broader design; implemented
 capabilities and remaining work are distinguished below.
 
 **No third-party runtime dependencies.** The offline demo needs no credentials.
@@ -19,6 +19,24 @@ and [detailed TODO history](docs/TODO.md).
 **[Get the one-page overview (PDF)](docs/AAWF-Overview.pdf)** for a quick introduction, a swarm example and the free demo.
 
 **[Read the AAWF user guide](docs/user-guide.md)** for setup, team selection, programming and research workflows, recovery, integration and practical projects to try.
+
+## Trying AAWF for the first time
+
+From the cloned project directory, run `python -m aawf gui` and choose
+**Try a scripted demo**. Open **Messages** to see the exchange, **Artifacts**
+for the work, **Verification** for the verdict and **Report** to save a copy.
+This path needs Python 3.10+ and uses no API credit or Docker.
+
+For a first live task, ask a Collaborative Swarm to plan a release. Give one
+worker the user workflow, another the failure cases and a third the rollback
+plan. Ask for a final recommendation with a reason for each accepted or
+rejected suggestion. Set a spending limit before starting. Use the
+[user guide](docs/user-guide.md) for model keys, mixed workers, communication
+and completion policies, sandbox setup and exporting results.
+
+**For Python integrators** — [bounded program recovery and test challenges](docs/repair-coordination.md)
+can retest a repair and request fresh verification. These are opt-in adapter
+hooks. The dashboard does not automatically rewrite failing tests.
 
 ## How AAWF works
 

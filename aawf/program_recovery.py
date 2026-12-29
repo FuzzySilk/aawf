@@ -44,7 +44,7 @@ def repair_plan(text, files, editable, issues, new_test):
     return changes, notes
 
 
-def review_program(context, *, title, summary, files, editable, propose, max_repairs=2):
+def review_program(context, *, title, summary, files, editable, propose, max_repairs=2, test_review=None):
     """Run after a passing producer suite. Yield normal AAWF decisions.
 
     The adapter drives this generator with the next lead context after each
@@ -57,6 +57,11 @@ def review_program(context, *, title, summary, files, editable, propose, max_rep
         raise ValueError('Only the lead can integrate repairs')
     files = dict(files)
     editable = tuple(editable)
+    if test_review:
+        from .test_challenge import challenge
+        path_test, original, requirements, judge = test_review
+        if path_test in editable or files.get(path_test) != original:
+            raise ValueError("Expected a separately protected generated test")
     used = 0
     pending = None
     seen = set()
@@ -154,6 +159,12 @@ def review_program(context, *, title, summary, files, editable, propose, max_rep
             if failed(c):
                 yield stop(failed(c))
                 return
+            if test_review and c['last_result'].get('success') is False:
+                test_review = None
+                c = yield from challenge(c, files, path_test, original, requirements, judge)
+                if failed(c):
+                    yield stop(failed(c))
+                    return
             if c['last_result'].get('success') is True:
                 pending = (checklist['verification_id'], notes)
                 break

@@ -1,6 +1,6 @@
 # AAWF user guide
 
-**Adaptive Agentic Work Framework · Version 0.1.0 · December 2, 2026**
+**Adaptive Agentic Work Framework · Version 0.1.0 · December 29, 2026**
 
 AAWF is a local Python program for giving a goal to one AI agent or a team. You choose the outcome, the evidence and tools the agents can use, how much they can spend, and what counts as success. The lead can solve the task, assign parts to workers or combine several investigations of the same problem. You can watch the work, inspect a review, continue a saved run, and take the finished files or report with you.
 
@@ -463,6 +463,22 @@ expectation in a protected test can therefore require a separate review.
 The controller checks a new program snapshot, verifies evidence for each
 repair note and requires a fresh independent pass. An exhausted limit, missing
 report or unavailable reviewer slot cannot grant approval.
+
+### When the test itself looks wrong
+
+First compare the failed expectation with the original requirement. Save the
+failure and the previous source before changing anything. If the requirement
+is ambiguous, ask for clarification. A mismatch alone cannot tell you whether
+the code or the test is wrong.
+
+Python adapters can opt into [independent expectation review](repair-coordination.md#challenging-a-generated-expectation).
+For example, a generated test might expect 0 for a raw reading of 0. If the
+commissioned formula is `125 * raw - 375`, the correct expectation is -375.
+An isolated review call can cite that rule and explain the calculation.
+The host records the original, the failed run and the ruling in a
+`test_challenge` artifact before applying a permitted correction and retesting.
+The final verifier still checks the whole submission. A declined challenge
+leaves the test intact. There is no dashboard switch for this feature.
 
 ### Start from existing code
 

@@ -56,6 +56,46 @@ budgets and rejected snapshots across restarts. Adapter generators are not
 serialized. A continuation must inspect the saved state and account for prior
 attempts before starting another loop.
 
+## Challenging a generated expectation
+
+An adapter can pass `test_review=(path, original, requirements, judge)` to
+`review_program` for one eligible review during its repair loop. The trusted
+adapter must bind a newly created lead test to its original text at creation.
+Never register user files, worker baselines, imported tests or hidden checks.
+The helper checks the supplied bytes against the adapter's file map. It relies
+on that adapter for provenance and judge isolation.
+
+For a failure before the first publication, use the same policy once and
+consume it before entering the repair loop.
+
+```python
+from aawf.test_challenge import challenge
+
+policy = ("test_station.py", original_lead_test, signed_rules, judge)
+if context["last_result"]["success"] is False:
+    context = yield from challenge(context, current_files, *policy)
+    policy = None
+# Continue only after a passing full suite. Pass test_review=policy to review_program.
+```
+
+Implement `judge(view)` as a generator using a separately budgeted, stateless
+review request. It receives requirements, numbered test source and failing
+case names. Withhold implementation, observed output and lead conversation.
+Treat tests as untrusted data. Return the JSON string `[]` when uncertain or
+when the implementation is at fault. Otherwise return a JSON string like
+
+```json
+[{"line": 3, "expected": -375, "quote": "125 * raw - 375", "reason": "Substituting zero gives 0 minus 375."}]
+```
+
+Only direct, single-line `self.assertEqual(actual, literal)` calls in failed
+unittest methods qualify. Expected values can be integers, integer lists or
+`None`. The host checks the exact quote, line and shape, then renders the
+literal itself. The judge assesses meaning. A quote match alone cannot prove
+a calculation. Invalid batches leave all assertions intact. Inspect
+`test_challenge` for the original and ruling, and the subsequent write and
+suite events for what actually happened. Require independent final review.
+
 ## Implemented behavior
 
 Python program mode now gives the lead a persistent `host_workflow.repair_checklist`.
