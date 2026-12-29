@@ -298,6 +298,9 @@ class Controller:
                     'paraphrases or quotes from other material. Use [] when evidence is missing and '
                     'mark failed or unverified. Explain relevance in rationale. A matching phrase alone '
                     'is not proof. Correct a rejected report yourself before requesting any new work.')
+        if self.exchange.mode == 'autonomous' and agent.role != 'verifier':
+            from .request_tracker import view
+            context['dependencies'] = view(self, agent, message_records, names)
         if self.exchange.mode != 'standard' and agent.role != 'verifier':
             context['task']['exchange_instruction'] = self.exchange.instruction(agent)
             if agent.standby_from:
@@ -797,8 +800,10 @@ class Controller:
         return [a for a in self._visible_agents(agent) if (not status or a["status"] == status)
                 and (not topic or topic.casefold() in a["objective"].casefold()) and (not capability or capability in a["tools"])]
 
-    def _message(self, agent, agent_id, message, type="FYI", priority="normal", artifact_refs=None, evidence_refs=None):
-        return self._send(agent, agent_id, message, type, priority, artifact_refs, evidence_refs)
+    def _message(self, agent, agent_id, message, type="FYI", priority="normal", artifact_refs=None,
+                 evidence_refs=None, reply_to=None, response=None):
+        return peer_messages.send(self, agent, agent_id, message, type, priority, artifact_refs,
+                                  evidence_refs, reply_to, response)
 
     def _read_message(self, agent, message_id):
         return peer_messages.read(self, agent, message_id)

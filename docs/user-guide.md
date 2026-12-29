@@ -184,6 +184,56 @@ direct-peer team using the Python API, set `swarm_exchange` to `autonomous`
 and `swarm_completion` to `accounted` in the task context to opt in.
 Normal continuation cannot change the policy.
 
+### Tracking autonomous requests
+
+Choose **Autonomous** exchange to enable the tracker with either Strict or
+Accounted completion. No additional model or API call is required. The tracker
+adds context to existing calls, which can increase input token usage.
+
+Each solver gets a `dependencies` section. `requests_to_you` lists incoming
+questions and `your_requests` shows dependencies on teammates. The lead also
+gets `peer_dependencies` with names and status only. Private peer text and
+attachments remain between the original participants. Verifiers do not get
+the tracker. The host rebuilds it from saved messages and delivery events on
+restart. Each list shows up to ten entries, prioritizing outstanding items,
+with a count of omitted entries.
+
+For custom providers, send `message_agent` with type `QUESTION` or `REQUEST`,
+or use `broadcast` with category `question`. Each broadcast recipient gets
+a separate request ID. A question mark or common phrases such as
+`please provide` can also flag a request. These heuristics can miss requests
+or flag a rhetorical question.
+
+To answer, send `message_agent` to the original requester with arguments like
+the following. Substitute the actual agent and delivered message IDs.
+
+```json
+{
+  "agent_id": "agent_...",
+  "message": "The signed register lists no restrictions for this time.",
+  "reply_to": "message_...",
+  "response": "zero"
+}
+```
+
+- `pending_delivery` becomes `open` when the recipient gets the request.
+- Use `answered` for a reported answer, `zero` for a supported zero, or
+  `unavailable` when the answer cannot be established. Include the basis.
+  A reply can show as `reply_sent` until delivered. A later linked reply can
+  correct an earlier one. The lead sees private answers as `reply_reported`
+  or `unavailable`.
+- An unrelated message, a publication, or a reply ID typed inside prose
+  leaves the request open. Check for unlinked answers before asking again.
+  A stopped worker or missing reply leaves the value unknown.
+- Repeating the same message to a recipient with unchanged attachments and
+  reply fields triggers a reminder. Matching ignores case and whitespace.
+  Rephrasing may escape detection. Message and spending limits still apply.
+
+These are coordination hints. The host validates the reply route and delivery.
+It cannot prove an answer addresses every part of a question. The tracker
+does not schedule messages, require consensus, block completion on open
+requests or replace independent review.
+
 ### Sharing original evidence
 
 Choose **Collaborative Swarm** and expand **Models by worker**. Paste one original

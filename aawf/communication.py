@@ -126,6 +126,9 @@ class CommunicationPolicy:
                 sender, recipient = self.c.agents.get(message['from']), self.c.agents.get(message['to'])
                 if not sender or not recipient or not self.message_allowed(sender, recipient):
                     raise ValueError('Saved messages conflict with the immutable communication policy')
+                if 'reply_to' in message or 'response' in message:
+                    from .request_tracker import link
+                    link(self.c, dict(message), message.get('reply_to'), message.get('response'))
                 if 'host_evidence' in message:
                     source = packet(self.c, sender)
                     if not source or message['host_evidence'] != [source]:

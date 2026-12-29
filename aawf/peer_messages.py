@@ -69,8 +69,11 @@ def deliver(controller, agent, record):
     controller.peer_waits.message_arrived(recipient_id)
     return record
 
-def send(controller, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None, evidence_refs=None):
+def send(controller, agent, recipient_id, message, type="FYI", priority="normal", artifact_refs=None,
+         evidence_refs=None, reply_to=None, response=None):
     record = prepare(controller, agent, recipient_id, message, type, priority, artifact_refs, evidence_refs)
+    from .request_tracker import link
+    link(controller, record, reply_to, response)
     controller.communication.admit_messages([record])
     return deliver(controller, agent, record)
 

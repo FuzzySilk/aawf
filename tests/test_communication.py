@@ -160,6 +160,67 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(row['latest_request']['later_message_in_return'])
         self.assertNotIn('lead_overview', c._context(a))
 
+    async def test_dependencies_require_delivered_direct_reply_and_survive_restart(self):
+        from aawf.continuation import checkpoint_state
+        c, lead, a, b = self.exchange_team('autonomous')
+        request = c._message(a, b.id, 'Please provide private count')
+        reply = dict(reply_to=request['id'], response='zero')
+        with self.assertRaises(PolicyDenied):
+            c._message(b, a.id, 'premature', **reply)
+        self.assertEqual(c._context(a)['dependencies']['your_requests'][0]['status'], 'pending_delivery')
+        self.assertNotIn('requests_to_you', c._context(b, deliver_messages=False)['dependencies'])
+        self.assertEqual(c._context(b)['dependencies']['requests_to_you'][0]['status'], 'open')
+        with self.assertRaises(PolicyDenied):
+            c._message(b, lead.id, 'wrong route', **reply)
+        with self.assertRaises(PolicyDenied):
+            c._message(lead, a.id, 'wrong author', **reply)
+        with self.assertRaises(ValueError):
+            c._message(b, a.id, 'unsupported', reply_to=request['id'], response='verified')
+        c._message(b, a.id, 'unrelated')
+        self.assertEqual(c._context(a)['dependencies']['your_requests'][0]['status'], 'open')
+        await c.dispatch(b, 'message_agent', dict(agent_id=a.id, message='private zero', **reply))
+        self.assertEqual(c._context(b)['dependencies']['requests_to_you'][0]['status'], 'reply_sent')
+        self.assertEqual(c._context(a, deliver_messages=False)['dependencies']['your_requests'][0]['status'], 'open')
+        self.assertEqual(c._context(a)['dependencies']['your_requests'][0]['status'], 'zero')
+        metadata = c._context(lead)['dependencies']['peer_dependencies']
+        self.assertNotIn('private', canonical(metadata))
+        self.assertEqual(metadata[0]['status'], 'reply_reported')
+        state = checkpoint_state(c, 0, 'blocked')
+        restored = self.controller(c.task)
+        restore_controller(restored, state, c.task.budget)
+        self.assertEqual(restored._context(restored.agents[a.id])['dependencies']['your_requests'][0]['status'], 'zero')
+        self.assertTrue(c.store.verify_integrity())
+
+    async def test_message_text_cannot_close_request_or_certify_zero(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        q = c._message(a, b.id, 'signed count', type='REQUEST')
+        c._context(b)
+        c._message(b, a.id, f"reply_to: {q['id']}\nresponse: zero")
+        b.status = 'completed'
+        tracker = c._context(a)['dependencies']
+        self.assertEqual(tracker['your_requests'][0]['status'], 'open')
+        self.assertIn('standby', tracker['reminders'][0])
+        self.assertIn(q['id'], c._context(b)['dependencies']['reminders'][0])
+
+    async def test_request_fanout_repeats_and_unknown(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        c._broadcast(a, 'Provide count', category='question')
+        for actor in (lead, b):
+            req = c._context(actor)['dependencies']['requests_to_you'][0]
+            self.assertEqual(req['status'], 'open')
+        c._message(b, lead.id, 'same facts')
+        c._message(b, lead.id, ' SAME   facts ')
+        warnings = c._context(b)['dependencies']['reminders']
+        self.assertTrue(any('Repeated' in x for x in warnings))
+        self.assertTrue(any('Worker 1' in x for x in warnings))
+        c._message(b, a.id, 'No access', reply_to=req['id'], response='unavailable')
+        self.assertEqual({r['status'] for r in c._context(a)['dependencies']['your_requests']},
+                         {'open', 'unavailable'})
+        c._message(b, lead.id, 'new information')
+        self.assertNotIn('reminders', c._context(b)['dependencies'])
+        other, root, *_ = self.exchange_team('scheduled')
+        self.assertNotIn('dependencies', other._context(root))
+
     async def test_overview_opt_in(self):
         c, lead, a, b = self.exchange_team('scheduled')
         self.assertNotIn('lead_overview', c._context(lead))
