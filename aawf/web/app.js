@@ -15,7 +15,7 @@ let sandboxReady = false;
 let pythonProfiles = [];
 let briefRows = [];
 const preferenceIds = ['goal', 'acceptance', 'completion-reserve', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
-preferenceIds.push('swarm-exchange', 'flex-delegation', 'flex-review', 'flex-workers', 'flex-channel', 'team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
+preferenceIds.push('swarm-completion', 'swarm-exchange', 'flex-delegation', 'flex-review', 'flex-workers', 'flex-channel', 'team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
 preferenceIds.push('investigation-outcomes');
 preferenceIds.push('work-ledger');
 preferenceIds.push('lead-recovery');
@@ -162,6 +162,10 @@ function syncTeam() {
   syncWorkerRows();
   const preset = $('team-preset').value, exploration = explorationPreset();
   $('exchange-options').hidden = preset !== 'collaborative_swarm';
+  $('completion-options').hidden = $('exchange-options').hidden || $('swarm-exchange').value !== 'autonomous';
+  $('swarm-completion').disabled = $('completion-options').hidden ||
+    ['python-sandbox', 'investigation-outcomes', 'work-ledger', 'lead-recovery', 'simple-recovery'].some(id => $(id).checked);
+  if ($('swarm-completion').disabled && !$('completion-options').hidden) $('swarm-completion').value = 'strict';
   $('mode').disabled = !!preset;
   $('mode').hidden = !!preset;
   $('mode-label').hidden = !!preset;
@@ -190,7 +194,7 @@ function syncTeam() {
   };
   const needed = preset === 'solo' ? 1 : 1 + workers + reviewers;
   $('team-note').textContent = preset ? descriptions[preset] + ` Requires ${needed} lifetime slots (${workers} workers, ${reviewers} verifiers, one lead). Current allowance: ${$('max-agents').value}. Budget stays unchanged.` +
-    (exploration && ($('reserve-final-review').checked || $('investigation-outcomes').checked || $('work-ledger').checked || $('lead-recovery').checked || $('simple-recovery').checked) ? ' One of those verifier slots is protected until all workers submit and the lead combines their results.' : '') :
+    (exploration && ($('reserve-final-review').checked || $('investigation-outcomes').checked || $('work-ledger').checked || $('lead-recovery').checked || $('simple-recovery').checked) ? ' One of those verifier slots is protected until all workers meet the completion policy and the lead combines their results.' : '') :
     'Preserves the existing execution mode below. Choose a preset to configure a team explicitly.';
   if (effectiveMode() !== 'single' && !(flexible && $('flex-review').value === 'disabled')) {
     const available = Math.max(0, Number($('max-agents').value) - 1 - workers);
@@ -781,7 +785,8 @@ function settings() {
       ? [{worker: index + 1, text: row.text, share_with_verifiers: row.review}] : []) : [];
   const packets = preset === 'collaborative_swarm'
     ? Array.from($('worker-routes').querySelectorAll('.source-packet textarea'), field => field.value) : [];
-  return {kind: 'live', ...(preset === 'collaborative_swarm' ? {swarm_exchange: $('swarm-exchange').value} : {}), ...(packets.some(Boolean) ? {evidence_packets: packets} : {}), role_models: roleModels(), worker_models: workerModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+  return {kind: 'live', ...(preset === 'collaborative_swarm' ? {swarm_exchange: $('swarm-exchange').value,
+    swarm_completion: $('swarm-completion').disabled ? 'strict' : $('swarm-completion').value} : {}), ...(packets.some(Boolean) ? {evidence_packets: packets} : {}), role_models: roleModels(), worker_models: workerModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
     ...(briefs.length ? {worker_briefs: briefs} : {}),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     ...teamSettings, artifact_only: $('artifact-only').checked, fixed_subtasks: effectiveMode() === 'fixed' && !explorationPreset() ? workerObjectives() : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,

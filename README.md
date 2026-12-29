@@ -425,7 +425,10 @@ Under **Collaborative Swarm**, choose [Worker communication](docs/user-guide.md#
 finding and its assigned source with the team before workers finish.
 **Autonomous** shows the lead current drafts, requests and missing evidence
 packets. It lets workers choose when to communicate, checks for late mail
-and allows bounded direct follow-ups before review.
+and allows bounded direct follow-ups before review. The optional
+[Accounted completion policy](docs/user-guide.md#completion-policy) permits
+documented worker failures with prior contributions and an independently
+approved lead answer. Controlled experiments stay strict.
 
 In **Collaborative Swarm**, each card also has an optional **Evidence packet**.
 A worker can attach its exact source to a message without transcribing it.

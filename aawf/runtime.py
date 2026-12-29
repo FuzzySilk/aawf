@@ -258,6 +258,8 @@ class Controller:
         if agent.id == self.root_id and self.exchange.mode == 'autonomous':
             lead_mail = [m for m in message_records if m['from'] == agent.id or m['id'] in delivered]
             context['lead_overview'] = self.exchange.overview(context['agents'], artifacts, lead_mail)
+            if self.exchange.accounted:
+                context['worker_exceptions'] = self.exchange.exceptions()
         briefs = [{'worker': b.worker, 'text': b.text} for b in self.task.worker_briefs
                   if (agent.role == 'worker' and agent.fixed_worker_number == b.worker)
                   or (agent.role == 'verifier' and b.share_with_verifiers)]
@@ -814,7 +816,7 @@ class Controller:
         return self.store.put(self.id, "claim", record, "CLAIM_REJECTED" if status == "rejected" else "CLAIM_RESOLVED", agent.id)
 
     def _completion_preflight(self, agent, artifact_ids, unresolved):
-        self.admission.completion_check()
+        self.admission.completion_check(artifact_ids)
         self.exploration.check_completion(agent, artifact_ids, unresolved)
         if self.exploration.investigations.enabled and any(
                 self._artifact(ref)['type'] == 'investigation_report' or self._artifact(ref)['author'] != agent.id
@@ -896,6 +898,9 @@ class Controller:
                     accepted = await accepted
                 if accepted is not True:
                     raise PolicyDenied("Host acceptance check failed" + (": " + accepted if isinstance(accepted, str) else ""))
+            if self.exchange.accounted:
+                self.emit('SWARM_COMPLETION_ACCOUNTED', {
+                    'artifacts': artifact_ids, 'worker_exceptions': self.exchange.exceptions(artifact_ids)}, agent)
             self.final = {"summary": summary, "artifacts": artifact_ids, "unresolved": unresolved, "confidence": confidence}
         if agent.id != self.root_id and investigation is None and self.candidate_checks.contract and self.candidate_checks.contract.worker_submission_required:
             candidates = [ref for ref in artifact_ids if self._artifact(ref)['type'] == self.candidate_checks.contract.deliverable_type]

@@ -42,6 +42,13 @@ def report_markdown(data):
     out = ["# AAWF — Run report", "## Final summary", readable(summary),
            f"**Run status:** {status}",
            "**Completed-run verification:** " + ("Reported as passed" if result.get("verified") else "Not recorded as passed")]
+    accounting = next((e['payload'] for e in reversed(data.get('events', []))
+                       if e.get('event_type') == 'SWARM_COMPLETION_ACCOUNTED'), None)
+    if accounting and status == 'completed' and set(accounting['artifacts']) == final_ids:
+        out.append('**Accounted completion.** Independent review passed for the final deliverable.')
+        for worker, record in accounting['worker_exceptions'].items():
+            out.append(f"- {names.get(worker, worker)} remained {record['status']}. "
+                       f"The host recorded {len(record['contributions'])} prior contributions.")
     if status != "completed":
         out.append("**Partial results:** This run has not completed. The material below is saved work, not a finished deliverable.")
     recorded_reviews = data.get('verification') or result.get('verification_summary') or []

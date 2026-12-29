@@ -159,6 +159,31 @@ Look for `FINAL_MAIL_PENDING`, `STANDBY_REQUESTED`, `STANDBY_ANSWERED`,
 does not prove that a model used the information correctly. Compare the
 answer with the original sources and the independent review.
 
+### Completion policy
+
+Choose **Collaborative Swarm** and **Autonomous** to see **Completion policy**.
+
+* **Strict** is the default. Every requested worker must execute and complete.
+  Controlled experiments always use this rule.
+* **Accounted** lets the lead finish if a worker fails or reports a blocker
+  after publishing a visible artifact or sending the lead a message. The host
+  requires an executed turn, a recorded stop reason and traceable contributions
+  before the lead publishes its final answer. This tracks participation. It
+  does not establish that a contribution was correct or useful.
+
+The lead must cover remaining gaps, cite all completed exploration submissions
+and pass independent review on its own final answer. Missing, cancelled,
+active, paused and budget-exhausted workers do not qualify. The host records
+the exceptions in the report and the `SWARM_COMPLETION_ACCOUNTED` event.
+A failed worker remains failed. Continuing the same run preserves its policy
+and leaves already accounted workers stopped.
+
+Use Strict for programming, formal investigation reports, work ledgers and
+recovery workflows that require a submission from every worker. For a fixed
+direct-peer team using the Python API, set `swarm_exchange` to `autonomous`
+and `swarm_completion` to `accounted` in the task context to opt in.
+Normal continuation cannot change the policy.
+
 ### Sharing original evidence
 
 Choose **Collaborative Swarm** and expand **Models by worker**. Paste one original

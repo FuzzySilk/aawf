@@ -44,6 +44,8 @@ class ExplorationPolicy:
                     'Typed program/research publications attach submitted attempt references automatically as provenance; '
                     'you must still inspect and compare them, and explain the decision in the deliverable. '
                     'Declared approaches and evidence references do not prove diverse reasoning or a correct synthesis.'}
+        if self.c.exchange.accounted and agent.id == self.c.root_id:
+            result['instruction'] = self.c.exchange.instruction(agent)
         if self.investigations.enabled:
             result['investigation_contract'] = self.investigations.context()
             result['instruction'] = ('Every worker investigates the full objective using its declared approach. '
@@ -65,8 +67,9 @@ class ExplorationPolicy:
         attempts = self.attempts()
         by_agent = {a['agent_id']: a for a in attempts}
         names = self.c.agent_names()
+        exceptions = self.c.exchange.exceptions(artifact_ids)
         pending = [{'agent_id': a.id, 'display_name': names[a.id], 'status': a.status}
-                   for a in workers if a.id not in by_agent or a.status != 'completed']
+                   for a in workers if a.id not in exceptions and (a.id not in by_agent or a.status != 'completed')]
         seen, queue = set(), list(artifact_ids)
         while queue:
             ref = queue.pop()
@@ -131,7 +134,8 @@ class ExplorationPolicy:
         elif agent.id == self.c.root_id:
             workers = {a.id for a in self.c.agents.values() if a.role == 'worker'}
             attempts = self.attempts()
-            if len(workers) != self.config.workers or {a['agent_id'] for a in attempts} != workers:
+            exceptions = self.c.exchange.exceptions(artifact_ids)
+            if len(workers) != self.config.workers or ({a['agent_id'] for a in attempts} | set(exceptions)) != workers:
                 raise PolicyDenied('Every exploration worker must submit a completed attempt before final synthesis')
             seen, pending = set(), list(artifact_ids)
             while pending:

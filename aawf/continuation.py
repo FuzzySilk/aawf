@@ -77,10 +77,12 @@ def load_checkpoint(store, task_id):
     return copy.deepcopy(state)
 
 
-def restore_controller(controller, state, budget, *, python_sandbox=None, note=''):
+def restore_controller(controller, state, budget, *, python_sandbox=None, note='', finalization_only=False):
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
     from .recovery_finalization import validate as validate_finalization
+    if state['task']['context'].get('swarm_completion', 'strict') != controller.task.context.get('swarm_completion', 'strict'):
+        raise ValueError('Cannot change swarm completion policy on continuation')
     if state['task']['context'].get('swarm_exchange', 'standard') != controller.task.context.get('swarm_exchange', 'standard'):
         raise ValueError('Cannot change swarm exchange on continuation')
     if validate_finalization(state['task']['context'].get('recovery_finalization')) != validate_finalization(controller.task.context.get('recovery_finalization')):
@@ -156,11 +158,15 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
             retired.add(event['payload']['blocked_worker'])
     for data in state['agents']:
         agent = Agent(**copy.deepcopy(data))
+        controller.agents[agent.id] = agent
+    accounted = controller.exchange.exceptions()
+    for agent in controller.agents.values():
         if not set(agent.tools).issubset(controller.tools.names()):
             raise ValueError('A saved tool capability is unavailable in the current host')
         # A blocked scoped investigation belongs to the lead's recovery decision.
         scoped_block = agent.status == 'blocked' and agent.snapshot.get('research_question_id')
-        if agent.status != 'completed' and agent.id not in retired and not scoped_block:
+        if (not finalization_only and agent.status != 'completed' and agent.id not in retired
+                and agent.id not in accounted and not scoped_block):
             previous_stop = agent.summary
             agent.status = 'pending'
             agent.summary = 'Resumed from saved checkpoint'
@@ -176,7 +182,6 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
                                  'previous_stop_reason': previous_stop,
                                  'host_note': note,
                                  'instruction': 'Continue from saved files and artifacts. Previous results, stop reasons and messages are historical, not current agent status. Consult agents, verification_status and budget for current state. Prior actions already executed; do not replay them. Use the currently listed tools. Inspect current source before revising.'}
-        controller.agents[agent.id] = agent
     for id_, name in controller.agent_names().items():
         controller.agents[id_].display_name = name
     controller.admission.check_roster(controller.agents.values())
@@ -186,6 +191,11 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     controller.lead_recovery.restore_check()
     controller.recovery_actions.restore_check()
     root = controller.agents[controller.root_id]
+    if finalization_only:
+        # The trusted host can recheck a saved completion request without admitting any turns.
+        controller._used = True
+        controller._elapsed_before = state['elapsed']
+        return controller
     if root.turns_used >= budget.max_steps_per_agent:
         raise ValueError('Increase the total turns per agent before continuing')
     remaining_tokens, remaining_cost = controller.ledger.remaining(root.id)

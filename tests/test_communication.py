@@ -25,6 +25,95 @@ def team(policy='direct_peer', **options):
 
 
 class CommunicationTests(unittest.IsolatedAsyncioTestCase):
+    def test_completion_policy_requires_opt_in_and_protects_experiments(self):
+        request = dict(request_id='policy-check', objective='Compare evidence',
+                       preset='collaborative_swarm', swarm_exchange='autonomous')
+        task = validate_request(dict(request, swarm_completion='accounted'))[2]
+        self.assertEqual(task.context['swarm_completion'], 'accounted')
+        for change in [dict(swarm_completion='other'), dict(swarm_exchange='scheduled'),
+                       dict(preset='controlled_experiment', team=dict(strategy='collaborative_exploration',
+                                                                      communication='direct_peer'))]:
+            with self.assertRaises(ValueError):
+                validate_request({**request, 'swarm_completion': 'accounted', **change})
+
+    async def test_accounted_requires_work_before_final_and_independent_review(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        a.turns_used = b.turns_used = 1
+        c._send(a, lead.id, 'observation')
+        c._block(a, 'unresolved')
+        early = c._publish(lead, 'finding', 'Early', 'before B')
+        draft = c._publish(b, 'finding', 'Partial', 'work in progress')
+        b.status, b.summary = 'failed', 'provider failed'
+        c._save_agent(b, 'AGENT_FAILED')
+        final = c._publish(lead, 'finding', 'Final', 'combined answer')
+        with self.assertRaises(PolicyDenied):
+            c.admission.completion_check([final['id']])
+        c.task.context['swarm_completion'] = 'accounted'
+        c.admission.completion_check([final['id']])
+        for ref in (early['id'], draft['id']):
+            with self.assertRaises(PolicyDenied):
+                c.admission.completion_check([ref])
+        from aawf.runtime_rules import VerificationRequired
+        with self.assertRaises(VerificationRequired):
+            await c._complete(lead, 'answer', [final['id']])
+        for status in ('cancelled', 'paused', 'running', 'budget_exhausted'):
+            a.status = status
+            with self.assertRaises(PolicyDenied):
+                c.admission.completion_check([final['id']])
+
+    async def test_unsubstantiated_stop_cannot_count(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        c.task.context['swarm_completion'] = 'accounted'
+        a.turns_used = b.turns_used = 1
+        c._send(a, b.id, 'private peer exchange')
+        c._block(a, 'no evidence visible to lead')
+        await c._complete(b, 'done')
+        self.assertEqual(c.exchange.exceptions(), {})
+        with self.assertRaisesRegex(PolicyDenied, 'prior contribution'):
+            c.admission.completion_check()
+
+    async def test_accounted_exploration_reserved_review_and_resume(self):
+        from tests.test_exploration import ExplorationProvider
+        class Partial(ExplorationProvider):
+            async def next(self, context, limit):
+                a = context['agent']
+                if a.get('fixed_worker_number') == 2 and a['step']:
+                    return Decision('report_blocker', {'reason': 'alternative failed'})
+                if a['role'] == 'lead':
+                    # The scripted provider waits only for workers still owing submissions.
+                    context['agents'] = [row for row in context['agents']
+                                         if row['id'] not in context['worker_exceptions']]
+                return await super().next(context, limit)
+        task = validate_request(dict(request_id='accounted-resume', objective='Find twice seven',
+            preset='collaborative_swarm', swarm_exchange='autonomous', swarm_completion='accounted',
+            team={'final_review_slots': 1, 'verifier_slots': 1}))[2]
+        first = self.controller(task, Partial(stop=True))
+        result = await asyncio.wait_for(first.run(), 10)
+        self.assertEqual(result.status, 'blocked')
+        state = load_checkpoint(first.store, first.id)
+        strict = replace(task, context={**task.context, 'swarm_completion': 'strict'})
+        with self.assertRaisesRegex(ValueError, 'completion policy'):
+            restore_controller(self.controller(strict), state, task.budget)
+        host = self.controller(task, None)
+        restore_controller(host, state, task.budget, finalization_only=True)
+        self.assertEqual(host.agents[host.root_id].status, 'blocked')
+        with self.assertRaisesRegex(RuntimeError, 'single-use'):
+            await host.run()
+        resumed = self.controller(task, Partial())
+        restore_controller(resumed, state, task.budget)
+        result = await asyncio.wait_for(resumed.run(), 10)
+        self.assertTrue(result.verified, [(a.status, a.summary) for a in resumed.agents.values()])
+        self.assertEqual([a.status for a in resumed.exchange.workers()], ['completed', 'blocked'])
+        self.assertEqual([a.turns_used for a in resumed.exchange.workers()], [2, 2])
+        self.assertEqual(len(resumed.exploration.attempts()), 1)
+        events = [e for e in self.store.events(first.id) if e['event_type'] == 'SWARM_COMPLETION_ACCOUNTED']
+        self.assertEqual(len(events[0]['payload']['worker_exceptions']), 1)
+        report = report_markdown(dict(events=self.store.events(first.id), results=[result.to_dict()],
+                                      agents=self.store.records(first.id, 'agent')))
+        self.assertIn('Worker 2 remained blocked', report)
+
     def test_dashboard_exchange_policy(self):
         for mode in ('scheduled', 'autonomous'):
             task = validate_request(dict(request_id='exchange-test', objective='Combine',

@@ -229,6 +229,11 @@ async def run_task(controller):
                 agent.status = "paused" if controller._pause_requested else "cancelled"
                 agent.summary = "Paused before execution" if controller._pause_requested else "Cancelled before execution"
                 controller._save_agent(agent, "AGENT_PAUSED" if controller._pause_requested else "AGENT_CANCELLED")
+    return save_result(controller, root)
+
+
+def save_result(controller, root):
+    """Record outcomes identically for live runs and host-only finalization."""
     artifacts = controller.store.records(controller.id, "artifact")
     reports = controller.store.records(controller.id, "verification")
     final = controller.final or {}

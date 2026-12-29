@@ -51,6 +51,14 @@ Propose non-invasive tests"></textarea>
             <option value="autonomous">Autonomous (final mailbox check and standby)</option>
           </select>
           <small>Scheduled shares each first publication and assigned packet with the team before workers finish. Autonomous lets workers choose when to share and answer up to two direct follow-ups each within budget.</small>
+          <div id="completion-options" hidden>
+            <label for="swarm-completion">Completion policy</label>
+            <select id="swarm-completion">
+              <option value="strict">Strict (every worker must complete)</option>
+              <option value="accounted">Accounted (allow documented worker failures)</option>
+            </select>
+            <small>Accounted requires evidence from each failed or blocked worker and an independently approved lead answer. Programming, mandatory investigation reports and controlled experiments stay strict.</small>
+          </div>
         </div>
         <div id="flex-options" hidden>
           <label for="flex-delegation">Delegation</label><select id="flex-delegation"><option value="adaptive">Lead decides</option><option value="disabled">Lead works alone</option><option value="fixed">Fixed assignments</option></select>

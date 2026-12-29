@@ -128,6 +128,16 @@ class Task:
                     or not isinstance(org, OrganizationV3) or org.population != 'fixed'
                     or org.communication != 'direct_peer'):
                 raise ValueError('Swarm exchange requires scheduled or autonomous mode and a fixed direct-peer team')
+        policy = self.context.get('swarm_completion', 'strict')
+        if policy != 'strict':
+            from .organization import OrganizationV6
+            if (policy != 'accounted' or exchange != 'autonomous'
+                    or (self.context.get('execution_preset') or {}).get('name') not in (None, 'collaborative_swarm')
+                    or isinstance(self.organization, OrganizationV6)
+                    or not self.require_verification or not self.features.verification
+                    or self.context.get('python_sandbox') or self.context.get('fixed_file_assignments')):
+                raise ValueError('Accounted completion requires an autonomous, independently reviewed swarm '
+                                 'without programming assignments or mandatory investigation reports')
         validate_execution(self)
 
 

@@ -75,11 +75,18 @@ class ExecutionAdmission:
                 'note': 'Each fresh review or recheck uses a lifetime slot. Early reviews and additional '
                         'adaptive hires can reduce final review capacity. Token and cost admission apply separately.'}
 
-    def completion_check(self):
+    def completion_check(self, artifact_ids=()):
         if not self.config or self.config.population != 'fixed':
             return
         workers = [a for a in self.c.agents.values() if a.role in ('worker', 'synthesizer')]
-        if len(workers) != self.config.workers or any(a.status != 'completed' or a.turns_used == 0 for a in workers):
+        exceptions = self.c.exchange.exceptions(artifact_ids)
+        if self.c.exchange.accounted and any(self.c._artifact(ref)['author'] != self.c.root_id for ref in artifact_ids):
+            raise PolicyDenied('Accounted completion requires a lead-authored final answer')
+        if len(workers) != self.config.workers or any(
+                (a.status != 'completed' and a.id not in exceptions) or a.turns_used == 0 for a in workers):
+            if self.c.exchange.accounted:
+                raise PolicyDenied('Each worker must complete or have a documented failure or blocker with a '
+                                   'prior contribution visible to the lead. Publish the final answer after all workers stop.')
             raise PolicyDenied('Fixed population incomplete: every requested worker must execute and complete; cancelled or missing workers cannot count as a completed experiment')
 
     def review_capacity(self):
@@ -90,7 +97,9 @@ class ExecutionAdmission:
         reserved = max(0, self.config.final_review_slots - used)
         return {'remaining_verifier_slots': remaining, 'remaining_final_review_slots': reserved,
                 'available_candidate_review_slots': max(0, remaining - reserved),
-                'instruction': 'Final-review slots are reserved for a lead-authored synthesis after every worker completes, '
+                'instruction': ('Final-review slots require a lead-authored synthesis after every worker is accounted for, '
+                                if self.c.exchange.accounted else
+                                'Final-review slots are reserved for a lead-authored synthesis after every worker completes, ') +
                     'with every submitted attempt in its evidence graph. Workers should submit their own candidates to the lead. '
                     'Unless the task requests intermediate review, save reviewers for the completed synthesis. '
                     'A placeholder saying work is still awaited is not a finished candidate. '
@@ -104,7 +113,7 @@ class ExecutionAdmission:
         eligible = False
         if agent.id == self.c.root_id and artifact['author'] == agent.id:
             try:
-                self.completion_check()
+                self.completion_check([artifact['id']])
                 self.c.exploration.check_completion(agent, [artifact['id']], [])
                 eligible = True
             except PolicyDenied:

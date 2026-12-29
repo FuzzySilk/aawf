@@ -13,6 +13,46 @@ class Exchange:
         self.mode = controller.task.context.get('swarm_exchange', 'standard')
         self.changed = asyncio.Event()
 
+    @property
+    def accounted(self):
+        return self.c.task.context.get('swarm_completion') == 'accounted'
+
+    def exceptions(self, targets=()):
+        """Host evidence for unsuccessful branches. Never invent a submission or a pass."""
+        if not self.accounted:
+            return {}
+        c = self.c
+        workers = self.workers()
+        if sorted(w.fixed_worker_number for w in workers) != list(range(1, c.task.organization.workers + 1)):
+            raise PolicyDenied('Accounting requires the original numbered worker roster')
+        events = c.store.events(c.id)
+        result = {}
+        for worker in workers:
+            if worker.status not in ('failed', 'blocked') or not worker.summary.strip() or not worker.turns_used:
+                continue
+            stops = {'failed': ('AGENT_FAILED',), 'blocked': ('AGENT_BLOCKED', 'AGENT_STALLED')}
+            refs = []
+            stop = None
+            for event in events:
+                kind = event['event_type']
+                record = event['payload'].get('record', {})
+                if kind == 'ARTIFACT_CREATED' and record['id'] in targets:
+                    break
+                if event['agent_id'] != worker.id:
+                    continue
+                if kind == 'AGENT_RUNNING':
+                    stop = None
+                if kind == 'ARTIFACT_CREATED' and c.communication.record_visible(
+                        c.agents[c.root_id], record, artifact=True):
+                    refs.append(record['id'])
+                if kind == 'MESSAGE_SENT' and record['to'] == c.root_id:
+                    refs.append(record['id'])
+                if kind in stops[worker.status] and record.get('status') == worker.status:
+                    stop = event['event_id']
+            if stop and refs:
+                result[worker.id] = dict(status=worker.status, stop_event=stop, contributions=refs)
+        return result
+
     def workers(self):
         return [w for w in self.c.agents.values() if w.fixed_worker_number]
 
@@ -53,6 +93,11 @@ class Exchange:
             return ('Each worker publishes a first finding with publish_artifact. The host shares it and '
                     'its assigned source with the lead and peers and waits for all first findings. '
                     'Review incoming findings and revise if needed before completing.')
+        if self.accounted and agent.id == self.c.root_id:
+            return ('Choose whether and when to communicate. Direct messages can reach standby workers '
+                    'before review. Wait for all workers to stop. Inspect the contributions in worker_exceptions '
+                    'and cover gaps yourself. These workers need no completed submission. Cite all actual '
+                    'submissions. Publish your own final answer after workers stop and obtain independent review.')
         return ('Choose whether and when to communicate. Direct message_agent can reach completed workers '
                 'marked standby for a single reply per request before review. Broadcast reaches active '
                 'teammates only. Check incoming messages before finishing.')
