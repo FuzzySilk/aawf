@@ -25,6 +25,151 @@ def team(policy='direct_peer', **options):
 
 
 class CommunicationTests(unittest.IsolatedAsyncioTestCase):
+    def test_dashboard_exchange_policy(self):
+        for mode in ('scheduled', 'autonomous'):
+            task = validate_request(dict(request_id='exchange-test', objective='Combine',
+                                         preset='collaborative_swarm', swarm_exchange=mode))[2]
+            self.assertEqual(task.context['swarm_exchange'], mode)
+            with self.assertRaises(ValueError):
+                replace(team('isolated'), context={'swarm_exchange': mode})
+        with self.assertRaises(ValueError):
+            replace(team(), context={'swarm_exchange': 'unknown'})
+
+    def exchange_team(self, mode, provider=None, **options):
+        c = self.controller(replace(team(**options), context={'swarm_exchange': mode},
+                                    evidence_packets=('one', 'two')), provider)
+        lead = c._new_agent('Lead', role='lead')
+        c.root_id = lead.id
+        workers = [c._new_agent(str(n), lead, fixed_worker_number=n) for n in (1, 2)]
+        for runner in c.runners.values():
+            runner.cancel()
+        return c, lead, *workers
+
+    async def test_stale_lead_blocker_refreshes_once(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        context = c._context(lead)
+        c.exchange.check_blocker(lead, context)
+        await c.dispatch(a, 'complete_agent', {'summary': 'result arrived'})
+        with self.assertRaisesRegex(PolicyDenied, 'changed during'):
+            c.exchange.check_blocker(lead, context)
+        refreshed = c._context(lead)
+        self.assertTrue(any(row['summary'] == 'result arrived' for row in refreshed['agents']))
+        c._send(b, lead.id, 'more news')
+        c.exchange.check_blocker(lead, refreshed)
+        await c.dispatch(lead, 'report_blocker', {'reason': 'still missing evidence'})
+        self.assertEqual(lead.status, 'blocked')
+
+    async def test_scheduled_continuation_does_not_repeat_exchange(self):
+        from tests.test_exploration import ExplorationProvider, task
+        original = task(context={'swarm_exchange': 'scheduled'})
+        c = self.controller(original, ExplorationProvider(stop=True))
+        result = await asyncio.wait_for(c.run(), 10)
+        self.assertEqual(result.status, 'blocked')
+        save_checkpoint(c, result)
+        state = load_checkpoint(c.store, c.id)
+        changed = self.controller(task(context={'swarm_exchange': 'autonomous'}))
+        with self.assertRaisesRegex(ValueError, 'exchange'):
+            restore_controller(changed, state, original.budget)
+        resumed = self.controller(original, ExplorationProvider())
+        restore_controller(resumed, state, original.budget)
+        result = await asyncio.wait_for(resumed.run(), 10)
+        self.assertTrue(result.verified)
+        self.assertEqual(len(c.store.records(c.id, 'message')), 4)
+        self.assertEqual(sum(e['event_type'] == 'SCHEDULED_EXCHANGE' for e in c.store.events(c.id)), 1)
+
+    async def test_standby_rejects_redirection_and_preserves_submission(self):
+        class Redirect(IdleProvider):
+            async def next(self, context, limit):
+                return Decision('message_agent', {'agent_id': b.id, 'message': 'wrong recipient'})
+        c, lead, a, b = self.exchange_team('autonomous', Redirect())
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        await c.dispatch(a, 'complete_agent', {'summary': 'original'})
+        c._send(lead, a.id, 'question')
+        await c.runners[a.id]
+        self.assertEqual(a.status, 'completed')
+        self.assertEqual(a.summary, 'original')
+        self.assertFalse(c.mailboxes[b.id])
+        self.assertTrue(any(e['event_type'] == 'STANDBY_UNANSWERED' for e in c.store.events(c.id)))
+
+    async def test_scheduled_round_single_slot_through_review(self):
+        from tests.test_exploration import ExplorationProvider, task
+        provider = ExplorationProvider()
+        c = self.controller(task(context={'swarm_exchange': 'scheduled'}), provider)
+        result = await asyncio.wait_for(c.run(), 10)
+        self.assertTrue(result.verified, [(a.status, a.summary) for a in c.agents.values()])
+        second = [x for x in provider.contexts if x['agent']['role'] == 'worker' and x['agent']['step'] == 1]
+        self.assertEqual([len(x['messages']) for x in second], [1, 1])
+        self.assertEqual(len(c.exploration.attempts()), 2)
+
+    def test_local_standby_binds_reply_to_sender(self):
+        from aawf.ollama import OllamaProvider, REPLY_SCHEMA
+        model = OllamaProvider('local')
+        def response(endpoint, body):
+            if endpoint == '/api/show':
+                return {'model_info': {'local': True}}
+            self.assertEqual(body['format'], REPLY_SCHEMA)
+            return dict(done=True, done_reason='stop', prompt_eval_count=12, eval_count=9,
+                        message={'content': json.dumps(dict(message='one', attach_source=True))})
+        model.post = response
+        decision = model.generate({'agent': {'standby_from': 'requester'},
+                                   'task': {'assigned_evidence': {'id': 'packet'}}}, 300)
+        self.assertEqual(decision.arguments, dict(agent_id='requester', message='one', evidence_refs=['packet']))
+
+    async def test_scheduled_round(self):
+        c, lead, a, b = self.exchange_team('scheduled')
+        draft = c._publish(a, 'finding', 'First', 'first finding')
+        barrier = asyncio.create_task(c.exchange.before_turn(a))
+        await asyncio.sleep(0)
+        self.assertFalse(barrier.done())
+        self.assertFalse(c.mailboxes[b.id])
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(b, 'complete_agent', {'summary': 'early'})
+        c._publish(b, 'finding', 'Second', 'second finding')
+        await asyncio.wait_for(barrier, 1)
+        self.assertEqual(len(c.mailboxes[lead.id]), 2)
+        note = c.mailboxes[b.id][0]
+        self.assertEqual(note['host_evidence'][0]['text'], 'one')
+        self.assertEqual(note['artifact_refs'], [draft['id']])
+        c._publish(a, 'finding', 'Revision', 'updated')
+        self.assertEqual(len(c.store.records(c.id, 'message')), 4)
+
+    async def test_scheduled_limit_no_partial_delivery(self):
+        c, lead, a, b = self.exchange_team('scheduled', max_messages=3)
+        c._publish(a, 'finding', 'First', 'draft')
+        with self.assertRaises(PolicyDenied):
+            c._publish(b, 'finding', 'Second', 'draft')
+        self.assertFalse(c.store.records(c.id, 'message'))
+        c._block(b, 'limit')
+        await asyncio.wait_for(c.exchange.before_turn(a), 1)
+        self.assertEqual(a.status, 'blocked')
+
+    async def test_mail_during_completion_then_bounded_standby(self):
+        class Answer(IdleProvider):
+            async def next(self, context, limit):
+                return Decision('message_agent', {'agent_id': context['agent']['standby_from'],
+                    'message': 'reply', 'evidence_refs': [context['task']['assigned_evidence']['id']]})
+        c, lead, a, b = self.exchange_team('autonomous', Answer())
+        # Drive the first submission manually, before the original runner starts.
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        c._context(a)
+        c._send(b, a.id, 'arrived during inference')
+        with self.assertRaisesRegex(PolicyDenied, 'New mail'):
+            await c.dispatch(a, 'complete_agent', {'summary': 'done'})
+        self.assertEqual(c._context(a)['messages'][0]['message'], 'arrived during inference')
+        await c.dispatch(a, 'complete_agent', {'summary': 'done'})
+        c._broadcast(lead, 'active only')
+        self.assertFalse(c.mailboxes[a.id])
+        for sender in (lead, b):
+            c._send(sender, a.id, 'follow up')
+            with self.assertRaises(PolicyDenied):
+                c._send(sender, a.id, 'duplicate')
+            await asyncio.wait_for(c.runners[a.id], 2)
+            self.assertEqual((a.status, a.summary), ('completed', 'done'))
+            self.assertEqual(c.mailboxes[sender.id][-1]['host_evidence'][0]['text'], 'one')
+        self.assertEqual(a.turns_used, 2)
+        with self.assertRaises(PolicyDenied):
+            c._send(lead, a.id, 'third request')
+
     def test_dashboard_evidence_packet_validation(self):
         config = dict(request_id='source-attachment', objective='Combine sources',
                       preset='collaborative_swarm', evidence_packets=['one', ''])

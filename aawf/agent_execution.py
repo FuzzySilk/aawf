@@ -56,6 +56,9 @@ async def run_agent(controller, agent: Agent) -> None:
     recovery_messages = controller._pending_messages.get(agent.id, [])
     try:
         for step in range(agent.turns_used, controller.task.budget.max_steps_per_agent):
+            await controller.exchange.before_turn(agent)
+            if agent.status in TERMINAL:
+                return
             async with controller.scheduler.turn(agent):
                 if controller._halt.is_set() or controller.ledger.overrun:
                     raise BudgetExceeded("Task halted at a budget boundary")
@@ -106,6 +109,8 @@ async def run_agent(controller, agent: Agent) -> None:
                 recovery_feedback = None
                 recovery_messages = []
                 try:
+                    if decision.action == 'report_blocker':
+                        controller.exchange.check_blocker(agent, context)
                     result = await controller.dispatch(agent, decision.action, copy.deepcopy(decision.arguments))
                 except (ValueError, TypeError, KeyError, PolicyDenied) as exc:
                     result = {"error": str(exc), "error_type": type(exc).__name__}
@@ -118,6 +123,8 @@ async def run_agent(controller, agent: Agent) -> None:
                         from .diagnostics import diagnose_block
                         result['diagnosis'] = diagnose_block(controller, agent, decision.action, decision.arguments, exc)
                     controller.emit("POLICY_BLOCKED" if isinstance(exc, PolicyDenied) else "ACTION_REJECTED", result, agent)
+                if agent.standby_from:
+                    controller.exchange.finish_reply(agent, 'error' not in result)
                 agent.last_result = result
                 # Keep exact arguments only for the most recent call so adapters
                 # can present a real call/output pair without duplicating old code.
@@ -154,6 +161,9 @@ async def run_agent(controller, agent: Agent) -> None:
         agent.summary = str(exc)
         controller._save_agent(agent, "BUDGET_EXHAUSTED")
     except Exception as exc:
+        if agent.standby_from and isinstance(exc, ProviderError):
+            controller.exchange.finish_reply(agent, False)
+            return
         agent.status = "failed"
         agent.summary = exc.safe_message if isinstance(exc, ProviderError) else f"Agent failed: {type(exc).__name__}"
         controller._save_agent(agent, "AGENT_FAILED")

@@ -85,6 +85,8 @@ class Controller:
         from .exploration import ExplorationPolicy
         self.exploration = ExplorationPolicy(self)
         from .waiting import PeerWaits
+        from .exchange import Exchange
+        self.exchange = Exchange(self)
         self.peer_waits = PeerWaits(self)
         from .candidate_checks import CandidateChecks
         self.candidate_checks = CandidateChecks(self, candidate_contract)
@@ -128,6 +130,8 @@ class Controller:
         return event
 
     def _save_agent(self, agent, event):
+        if agent.status in TERMINAL:
+            self.exchange.changed.set()
         if not agent.display_name:
             agent.display_name = self.agent_names()[agent.id]
         record = {k: v for k, v in asdict(agent).items() if k not in {"history", "last_result"}}
@@ -182,6 +186,9 @@ class Controller:
         rows = [{"id": a.id, "display_name": names[a.id], "parent_id": a.parent_id, "objective": a.objective,
                  "role": a.role, "status": a.status, "tools": list(a.tools), "summary": a.summary}
                 for a in self.agents.values()]
+        if self.exchange.mode == 'autonomous':
+            for row in rows:
+                row['standby'] = self.exchange.available(agent, self.agents[row['id']])
         return [visible for row in rows if (visible := self.communication.roster_row(agent, row)) is not None]
 
     def _context(self, agent, *, deliver_messages=True, focused=True):
@@ -276,6 +283,10 @@ class Controller:
                     'paraphrases or quotes from other material. Use [] when evidence is missing and '
                     'mark failed or unverified. Explain relevance in rationale. A matching phrase alone '
                     'is not proof. Correct a rejected report yourself before requesting any new work.')
+        if self.exchange.mode != 'standard' and agent.role != 'verifier':
+            context['task']['exchange_instruction'] = self.exchange.instruction(agent)
+            if agent.standby_from:
+                context['agent']['standby_from'] = agent.standby_from
         if self.task.evidence_packets and agent.role != 'verifier':
             context['task']['evidence_policy'] = (
                 'Only host_evidence attached by the host reproduces the assigned source verbatim. '
@@ -286,7 +297,8 @@ class Controller:
             if source:
                 context['task']['assigned_evidence'] = source
                 context['task']['evidence_policy'] += (
-                    ' Share your source with eligible collaborators before synthesis using message_agent '
+                    (' Optionally share your source using message_agent ' if self.exchange.mode != 'standard' else
+                     ' Share your source with eligible collaborators before synthesis using message_agent ') +
                     'or broadcast with evidence_refs containing only your assigned_evidence.id. '
                     'Use message text for deductions, not a transcription.')
         if briefs:
@@ -461,6 +473,7 @@ class Controller:
         handlers.update({name: getattr(self.recovery_actions, name) for name in RECOVERY_ACTIONS})
         if action not in handlers:
             raise ValueError(f"Unknown action: {action}")
+        self.exchange.check(agent, action, args)
         self.emit("ACTION_REQUESTED", {"action": action}, agent)
         observed_before = len(self.store.events(self.id)) if self.recovery_actions.enabled(agent) else 0
         succeeded = False
@@ -537,6 +550,7 @@ class Controller:
         self.lead_recovery.after_publication(agent, saved)
         self.work_ledger.sync()
         self.peer_waits.artifact_published(saved)
+        self.exchange.published(agent, saved)
         return saved
 
     def _spawn(self, agent, objective, metadata, context_mode="fork", role="worker", tools=None,

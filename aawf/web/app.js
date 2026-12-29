@@ -15,7 +15,7 @@ let sandboxReady = false;
 let pythonProfiles = [];
 let briefRows = [];
 const preferenceIds = ['goal', 'acceptance', 'completion-reserve', 'max-cost', 'max-agents', 'python-sandbox', 'python-profile', 'acceptance-profile', 'required-files', 'mode', 'fixed-subtasks', 'explicit-files', 'fixed-files-json', 'timeout', 'max-tokens', 'max-output', 'max-steps', 'effort', 'retries'];
-preferenceIds.push('flex-delegation', 'flex-review', 'flex-workers', 'flex-channel', 'team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
+preferenceIds.push('swarm-exchange', 'flex-delegation', 'flex-review', 'flex-workers', 'flex-channel', 'team-preset', 'solver-limit', 'verifier-slots', 'experiment-strategy', 'experiment-communication', 'team-approaches', 'artifact-only', 'reserve-final-review');
 preferenceIds.push('investigation-outcomes');
 preferenceIds.push('work-ledger');
 preferenceIds.push('lead-recovery');
@@ -161,6 +161,7 @@ $('save-provider-key').onclick = async () => {
 function syncTeam() {
   syncWorkerRows();
   const preset = $('team-preset').value, exploration = explorationPreset();
+  $('exchange-options').hidden = preset !== 'collaborative_swarm';
   $('mode').disabled = !!preset;
   $('mode').hidden = !!preset;
   $('mode-label').hidden = !!preset;
@@ -780,7 +781,7 @@ function settings() {
       ? [{worker: index + 1, text: row.text, share_with_verifiers: row.review}] : []) : [];
   const packets = preset === 'collaborative_swarm'
     ? Array.from($('worker-routes').querySelectorAll('.source-packet textarea'), field => field.value) : [];
-  return {kind: 'live', ...(packets.some(Boolean) ? {evidence_packets: packets} : {}), role_models: roleModels(), worker_models: workerModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+  return {kind: 'live', ...(preset === 'collaborative_swarm' ? {swarm_exchange: $('swarm-exchange').value} : {}), ...(packets.some(Boolean) ? {evidence_packets: packets} : {}), role_models: roleModels(), worker_models: workerModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
     ...(briefs.length ? {worker_briefs: briefs} : {}),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     ...teamSettings, artifact_only: $('artifact-only').checked, fixed_subtasks: effectiveMode() === 'fixed' && !explorationPreset() ? workerObjectives() : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,

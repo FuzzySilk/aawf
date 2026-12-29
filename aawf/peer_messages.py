@@ -36,7 +36,9 @@ def prepare(controller, agent, recipient_id, message, type="FYI", priority="norm
     if recipient_id not in controller.agents:
         raise ValueError("Unknown recipient")
     recipient = controller.agents[recipient_id]
-    if recipient.status in TERMINAL:
+    if recipient.standby_from:
+        raise PolicyDenied("Worker is already answering a standby request")
+    if recipient.status in TERMINAL and not controller.exchange.available(agent, recipient):
         raise PolicyDenied("Recipient has already stopped")
     if recipient.role == "verifier" or agent.role == "verifier":
         raise PolicyDenied("Verifier evidence is isolated from persuasive peer messages")
@@ -61,6 +63,9 @@ def deliver(controller, agent, record):
         controller.mailboxes[recipient_id].insert(0, record)
     else:
         controller.mailboxes[recipient_id].append(record)
+    recipient = controller.agents[recipient_id]
+    if recipient.status == 'completed':
+        controller.exchange.wake(recipient, record)
     controller.peer_waits.message_arrived(recipient_id)
     return record
 
@@ -93,7 +98,7 @@ def broadcast(controller, agent, message, category="finding", evidence_refs=None
     if controller.communication.config and agent.role == 'verifier':
         raise PolicyDenied('Verifier evidence is isolated from messages and broadcasts')
     attachments(controller, agent, evidence_refs)
-    recipients = [a for a in controller.agents.values() if a.id != agent.id and a.status not in TERMINAL and a.role != "verifier" and peer_allowed(controller, agent, a)]
+    recipients = [a for a in controller.agents.values() if a.id != agent.id and a.status not in TERMINAL and not a.standby_from and a.role != "verifier" and peer_allowed(controller, agent, a)]
     if not recipients:
         controller.emit("BROADCAST_NO_RECIPIENTS", {"recipient_count": 0}, agent)
         return {"recipient_count": 0, "message": "No active eligible recipients. Broadcast does not reach the human. Choose a useful task action."}

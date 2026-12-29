@@ -420,6 +420,12 @@ needs no key. Each provider receives its assigned worker's context, which
 may include shared files, messages and evidence. See the
 [mixed worker guide](docs/user-guide.md#mix-models-in-one-swarm).
 
+Under **Collaborative Swarm**, choose [Worker communication](docs/user-guide.md#worker-communication).
+**Standard** keeps the existing behavior. **Scheduled** shares every first
+finding and its assigned source with the team before workers finish.
+**Autonomous** lets workers choose when to communicate, checks for late mail
+and allows bounded direct follow-ups before review.
+
 In **Collaborative Swarm**, each card also has an optional **Evidence packet**.
 A worker can attach its exact source to a message without transcribing it.
 The host checks ownership and delivers the text separately from the agent's

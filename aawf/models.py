@@ -120,6 +120,14 @@ class Task:
             if any(not isinstance(p, str) or len(p.encode('utf-8')) > 8192 or (p and not p.strip()) for p in packets):
                 raise ValueError("Each evidence packet must be empty or contain up to 8192 UTF-8 bytes")
         object.__setattr__(self, 'evidence_packets', tuple(packets))
+        exchange = self.context.get('swarm_exchange', 'standard')
+        if exchange != 'standard':
+            from .organization import OrganizationV3
+            org = self.organization
+            if (exchange not in ('scheduled', 'autonomous') or self.features.mode != 'fixed'
+                    or not isinstance(org, OrganizationV3) or org.population != 'fixed'
+                    or org.communication != 'direct_peer'):
+                raise ValueError('Swarm exchange requires scheduled or autonomous mode and a fixed direct-peer team')
         validate_execution(self)
 
 
@@ -141,6 +149,11 @@ class Agent:
     verification_target: str | None = None
     turns_used: int = 0
     display_name: str = ''  # Host-only label; empty in historical checkpoints.
+    blocker_refreshed: bool = False
+    exchange_draft: str = ''
+    standby_summary: str = ''
+    standby_from: str = ''
+    standby_count: int = 0
     fixed_worker_number: int | None = None  # Bound by the host at fixed-team startup.
 
 

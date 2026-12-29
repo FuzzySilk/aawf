@@ -43,6 +43,15 @@ Propose non-invasive tests"></textarea>
           <option value="collaborative_swarm">Collaborative Swarm · shared problem, different approaches</option>
           <option value="controlled_experiment">Controlled Experiment · choose strategy and communication</option>
         </select>
+        <div id="exchange-options" hidden>
+          <label for="swarm-exchange">Worker communication</label>
+          <select id="swarm-exchange">
+            <option value="standard">Standard (existing behavior)</option>
+            <option value="scheduled">Scheduled exchange (share first findings and sources)</option>
+            <option value="autonomous">Autonomous (final mailbox check and standby)</option>
+          </select>
+          <small>Scheduled shares each first publication and assigned packet with the team before workers finish. Autonomous lets workers choose when to share and answer up to two direct follow-ups each within budget.</small>
+        </div>
         <div id="flex-options" hidden>
           <label for="flex-delegation">Delegation</label><select id="flex-delegation"><option value="adaptive">Lead decides</option><option value="disabled">Lead works alone</option><option value="fixed">Fixed assignments</option></select>
           <label for="flex-review">Independent review</label><select id="flex-review"><option value="required">Required</option><option value="optional">Optional</option><option value="disabled">Disabled</option></select>

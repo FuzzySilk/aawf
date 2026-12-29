@@ -111,6 +111,45 @@ For example, give a local worker the first pass at a release plan, ask Claude to
 
 **Privacy**. Each provider gets the context for its own worker. Shared artifacts, messages or file contents can travel to other workers, the lead and reviewers. Using one local worker does not keep a mixed run local. A failed request does not silently switch providers.
 
+### Worker communication
+
+In **Collaborative Swarm**, choose **Worker communication** before starting.
+The choice stays with the run when you continue it.
+
+| Mode | When to use it | What the host does |
+| --- | --- | --- |
+| Standard (default) | Keep the original behavior for existing tasks. | Active agents can communicate. Completed workers stop receiving mail. |
+| Scheduled exchange | A decision requires combining separate pieces of evidence. | Holds workers after their first publication until all have published, then sends each finding and any assigned packet to the lead and every peer. Workers can revise before completing. |
+| Autonomous | Test whether the team recognizes information gaps on its own. | Leaves timing, recipients and evidence sharing to the agents. Checks for new mail before worker completion and permits direct follow-ups on standby. |
+
+For **Scheduled**, ask each worker to publish a concise first assessment and
+review incoming evidence before submitting its conclusion. The host sends
+the first 1,900 characters with a reference to the full artifact. Any assigned
+packet travels in full, including to other providers. Three workers use nine
+recipient deliveries for the round. The team still has normal message and byte
+limits. A missing first publication or insufficient message capacity can block
+the round. The waiting workers hold no solver slots. The round does not hide
+shared artifacts or prohibit earlier voluntary messages.
+
+For **Autonomous**, avoid prescribing who should contact whom if you want to
+observe self-organization. A message arriving during a completion call sends
+the worker back to review its inbox. A completed worker marked **standby**
+in the model roster can receive up to two direct requests before the first
+verifier starts. Each request allows one reply to the sender using the same
+worker and budget. The original submission stands. Broadcasts skip sleeping
+workers, and a reply cannot wake another sleeping worker. Standby uses no
+model calls while idle. If the requester stops before the reply, the host can
+reject delivery. A worker may also run out of turns or fail to answer.
+
+If the lead reports a blocker while a worker finishes or new mail arrives,
+Autonomous allows one fresh assessment per run when turns remain. The lead
+can still stop. This refresh uses the usual budget and records `BLOCKER_REFRESHED`.
+
+Look for `FINAL_MAIL_PENDING`, `STANDBY_REQUESTED`, `STANDBY_ANSWERED`,
+`STANDBY_UNANSWERED` or `SCHEDULED_EXCHANGE` in the trace. Delivery alone
+does not prove that a model used the information correctly. Compare the
+answer with the original sources and the independent review.
+
 ### Sharing original evidence
 
 Choose **Collaborative Swarm** and expand **Models by worker**. Paste one original
@@ -126,8 +165,8 @@ Try this goal in a new run.
 > Distinguish observations from deductions. Compare each claim with the attached
 > source. Cite source IDs, flag contradictions, and list any missing evidence.
 
-Only the assigned worker gets its packet initially. The worker chooses when
-to send it. The host copies the original text into each permitted message,
+Only the assigned worker gets its packet initially. Scheduled exchange shares
+it automatically in the first round. Otherwise the worker decides when to send it. The host copies the original text into each permitted message,
 along with the worker number, source ID and SHA-256 digest. Normal recipient
 permissions, verifier isolation and message byte limits apply. A long message
 preview can truncate the commentary while retaining the original attachment.
