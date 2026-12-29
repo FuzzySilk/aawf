@@ -164,7 +164,8 @@ function syncTeam() {
   $('exchange-options').hidden = preset !== 'collaborative_swarm';
   $('completion-options').hidden = $('exchange-options').hidden || $('swarm-exchange').value !== 'autonomous';
   $('swarm-completion').disabled = $('completion-options').hidden ||
-    ['python-sandbox', 'investigation-outcomes', 'work-ledger', 'lead-recovery', 'simple-recovery'].some(id => $(id).checked);
+    ($('python-sandbox').checked && $('explicit-files').checked) ||
+    ['investigation-outcomes', 'work-ledger', 'lead-recovery', 'simple-recovery'].some(id => $(id).checked);
   if ($('swarm-completion').disabled && !$('completion-options').hidden) $('swarm-completion').value = 'strict';
   $('mode').disabled = !!preset;
   $('mode').hidden = !!preset;

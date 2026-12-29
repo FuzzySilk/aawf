@@ -24,6 +24,26 @@ class ReviewProtocolTests(unittest.TestCase):
         return self.provider._parse_response(response(output=[{'type': 'function_call',
             'name': 'aawf_verification_report', 'arguments': json.dumps(arguments)}]))
 
+    def test_numbered_review_resolves_only_the_assigned_draft(self):
+        target = "Intro\r\n\r\n    return amounts\n"
+        ctx = dict(self.context, snapshot={'artifact': {'content': target}}, target_quote_policy='required')
+        payload = self.provider._payload(ctx, 2048)
+        self.assertEqual(json.loads(payload['input'])['snapshot']['artifact']['content'],
+                         {'L1': 'Intro', 'L3': '    return amounts'})
+        self.assertEqual(ctx['snapshot']['artifact']['content'], target)
+        def parse(ids):
+            self.report['criterion_checks'][0]['target_quotes'] = ids
+            return self.provider._parse_response(response(output=[{'type': 'function_call',
+                'name': 'aawf_verification_report', 'arguments': json.dumps(self.report)}]), ctx)
+        decision = parse(['L3'])
+        self.assertEqual(decision.arguments['criterion_checks'][0]['target_quotes'], ['    return amounts'])
+        for ids in (['L2'], ['L99'], ['Intro'], [1], None):
+            with self.assertRaises(ProviderError):
+                parse(ids)
+        from aawf.review_protocol import line_catalog
+        for large in ('x' * 1001, 'x\n' * 201):
+            self.assertFalse(line_catalog(dict(ctx, snapshot={'artifact': {'content': large}})))
+
     def test_schema_uses_visible_own_evidence_and_is_verifier_only(self):
         payload = self.provider._payload(self.context, 2048)
         review = next(t for t in payload['tools'] if t['name'] == 'aawf_verification_report')

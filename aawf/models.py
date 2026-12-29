@@ -139,9 +139,9 @@ class Task:
                     or (self.context.get('execution_preset') or {}).get('name') not in (None, 'collaborative_swarm')
                     or isinstance(self.organization, OrganizationV6)
                     or not self.require_verification or not self.features.verification
-                    or self.context.get('python_sandbox') or self.context.get('fixed_file_assignments')):
+                    or self.context.get('fixed_file_assignments') is not None):
                 raise ValueError('Accounted completion requires an autonomous, independently reviewed swarm '
-                                 'without programming assignments or mandatory investigation reports')
+                                 'without fixed file assignments or mandatory investigation reports')
         validate_execution(self)
 
 

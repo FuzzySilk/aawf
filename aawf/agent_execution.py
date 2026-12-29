@@ -13,29 +13,30 @@ from .tools import PolicyDenied
 
 def repeated_rejection(controller, agent, decision, result):
     """Count consecutive host rejections, ignoring changes to the prose of a draft."""
-    if controller.exchange.mode != 'autonomous' or agent.role != 'worker' or agent.standby_from:
+    review = agent.role == 'verifier' and decision.action == 'verification_report'
+    if not review and (controller.exchange.mode != 'autonomous' or agent.role != 'worker' or agent.standby_from):
         return
     count = 1
     for entry in reversed(agent.history):
         prior = entry.get('result')
         if (entry.get('before_continuation') or entry.get('action') != decision.action
                 or not isinstance(prior, dict) or prior.get('error_type') != result['error_type']
-                or prior.get('error') != result['error']):
+                or (not review and prior.get('error') != result['error'])):
             break
         count += 1
     if count < 2:
         return
     guidance = ('Change the rejected arguments or choose another permitted action. '
-                'A third consecutive rejection for this reason stops this worker.')
+                f'A third consecutive rejection stops this {agent.role}.')
     if decision.action == 'publish_artifact':
         guidance += (' Use type, title and content. Only attach your own assigned source ID in '
                      'evidence_refs. Use evidence for artifact IDs only.')
     result['repeat_warning'] = guidance
-    controller.emit('WORKER_REPEATED_REJECTION', {'action': decision.action, 'count': count,
+    controller.emit('VERIFIER_REPEATED_REJECTION' if review else 'WORKER_REPEATED_REJECTION', {'action': decision.action, 'count': count,
                     'error_type': result['error_type'], 'limit': 3}, agent)
     if count >= 3:
         agent.status = 'blocked'
-        agent.summary = f'{decision.action} rejected three times for the same reason. Inspect the last action error.'
+        agent.summary = f'{decision.action} rejected three consecutive times. Inspect the last action error.'
         controller._save_agent(agent, 'AGENT_STALLED')
 
 

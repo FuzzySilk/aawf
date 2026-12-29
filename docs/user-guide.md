@@ -180,7 +180,24 @@ the exceptions in the report and the `SWARM_COMPLETION_ACCOUNTED` event.
 A failed worker remains failed. Continuing the same run preserves its policy
 and leaves already accounted workers stopped.
 
-Use Strict for programming, formal investigation reports, work ledgers and
+For programming, select **Collaborative Swarm**, **Autonomous**, **Accounted**
+and the Python sandbox. Leave explicit worker file assignments off. Specify
+required files separately. The lead integrates the work and publishes the
+program. A worker exception cannot replace required files, a passing full
+test suite, independent source inspection, verifier tests and assertions, or
+configured host acceptance checks. Changes to reviewed bytes require fresh
+tests and review.
+
+For evidence-packet tasks with a text deliverable, the OpenAI reviewer can
+select numbered lines from the assigned draft. The host stores the original
+quotes and checks them against that draft. Blank lines are skipped. Drafts
+over 200 nonblank lines or with a line over 1,000 characters use literal
+excerpts. The reviewer still decides whether the evidence supports each
+requirement. After two consecutive report rejections of the same error type
+the host warns the verifier. A third blocks that verifier without granting
+approval. Inspect the last rejection before continuing.
+
+Use Strict for explicit worker file assignments, formal investigation reports, work ledgers and
 recovery workflows that require a submission from every worker. For a fixed
 direct-peer team using the Python API, set `swarm_exchange` to `autonomous`
 and `swarm_completion` to `accounted` in the task context to opt in.

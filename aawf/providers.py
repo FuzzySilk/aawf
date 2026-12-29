@@ -510,7 +510,9 @@ class OpenAIProvider:
         return canonical({**context, "recent_history": history, "response_instruction": "Return ONE advertised function call, with JSON arguments matching its typed schema. Use aawf_verification_report for independent review when advertised. The last call/output pair has already executed; choose the NEXT useful action."})
 
     def _payload(self, context, max_output_tokens):
-        payload = {"model": self.model, "instructions": PROTOCOL, "input": self._input(context),
+        from .review_protocol import numbered_review
+        transport = numbered_review(context)
+        payload = {"model": self.model, "instructions": PROTOCOL, "input": self._input(transport),
                    "store": False, "max_output_tokens": max_output_tokens,
                    "text": {"format": ACTION_FORMAT}}
         advertised = {t.get("name") for t in context.get("tools", []) if isinstance(t, dict)}
@@ -640,7 +642,7 @@ class OpenAIProvider:
             # Stateless API requests still carry the actual last executed call and
             # output. IDs are host-local; no provider state or automatic replay.
             call_id = "aawf_previous_call"
-            payload["input"] = [{"role": "user", "content": self._input(context, (previous.get('result'), call_id))},
+            payload["input"] = [{"role": "user", "content": self._input(transport, (previous.get('result'), call_id))},
                 {"type": "function_call", "call_id": call_id, "name": name, "arguments": canonical(parameters)},
                 {"type": "function_call_output", "call_id": call_id, "output": canonical(previous.get("result"))}]
         if self.reasoning_effort is not None:
@@ -869,6 +871,8 @@ class OpenAIProvider:
             args = decode(texts[0], 'function_arguments')
             try:
                 validate_review_shape(args)
+                from .review_protocol import resolve_lines
+                resolve_lines(args, context or {})
             except ValueError as exc:
                 reject(str(exc))
             action = {'action': 'verification_report'}

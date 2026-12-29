@@ -428,7 +428,9 @@ packets. It lets workers choose when to communicate, checks for late mail
 and allows bounded direct follow-ups before review. The optional
 [Accounted completion policy](docs/user-guide.md#completion-policy) permits
 documented worker failures with prior contributions and an independently
-approved lead answer. Controlled experiments stay strict.
+approved lead answer. Python sandbox projects can use Accounted when the
+lead integrates the program without explicit worker file assignments. Tests
+and independent program checks remain required. Controlled experiments stay strict.
 
 In **Collaborative Swarm**, each card also has an optional **Evidence packet**.
 A worker can attach its exact source to a message or published finding.

@@ -36,6 +36,33 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 validate_request({**request, 'swarm_completion': 'accounted', **change})
 
+    def test_accounted_program_settings(self):
+        request = dict(request_id='program-policy', objective='Fix ledger',
+                       preset='collaborative_swarm', swarm_exchange='autonomous',
+                       python_sandbox=True, swarm_completion='accounted')
+        task = validate_request(request)[2]
+        self.assertTrue(task.require_verification)
+        self.assertTrue(task.context['python_sandbox'])
+        with self.assertRaisesRegex(ValueError, 'fixed file assignments'):
+            validate_request(dict(request, fixed_file_assignments=[[] for _ in range(task.organization.workers)]))
+
+    def test_rejected_reviews_stop_even_if_the_missing_quote_changes(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from aawf.agent_execution import repeated_rejection
+        controller = Mock()
+        agent = SimpleNamespace(role='verifier', status='running', history=[])
+        action = SimpleNamespace(action='verification_report')
+        for i in range(3):
+            result = dict(error_type='PolicyDenied', error=f'criterion_{i}: target_quotes item {i} absent')
+            repeated_rejection(controller, agent, action, result)
+            agent.history.append(dict(action=action.action, result=result))
+            if i == 1:
+                self.assertIn('repeat_warning', result)
+                self.assertEqual(agent.status, 'running')
+        self.assertEqual(agent.status, 'blocked')
+        controller._save_agent.assert_called_once_with(agent, 'AGENT_STALLED')
+
     async def test_accounted_requires_work_before_final_and_independent_review(self):
         c, lead, a, b = self.exchange_team('autonomous')
         await asyncio.gather(*c.runners.values(), return_exceptions=True)

@@ -917,6 +917,9 @@ class Controller:
             self.lead_recovery.require_closed(agent)
             from .recovery_finalization import require as require_recovery_final
             require_recovery_final(self, agent, artifact_ids)
+            if self.exchange.accounted and self.task.context.get('python_sandbox') and (
+                    not self.program_delivery or not self.acceptance or not self.verification_gate):
+                raise PolicyDenied('Accounted Python delivery requires the host program workflow')
             self._completion_preflight(agent, artifact_ids, unresolved)
             if self.task.context.get("reviewed_program_summary"):
                 candidate = self._artifact(artifact_ids[0]) if len(artifact_ids) == 1 else {}

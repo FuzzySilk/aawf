@@ -8,7 +8,44 @@ def obj(properties):
     return {'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False}
 
 
+def line_catalog(context):
+    """Bound the repeated inline schema enums. Keep literal mode for large targets."""
+    if not context.get('target_quote_policy'):
+        return {}
+    content = context.get('snapshot', {}).get('artifact', {}).get('content')
+    if not isinstance(content, str):
+        return {}
+    lines = {f'L{i}': line for i, line in enumerate(content.splitlines(), 1) if line.strip()}
+    if len(lines) > 200 or any(len(line) > 1000 for line in lines.values()):
+        return {}
+    return lines
+
+
+def numbered_review(context):
+    lines = line_catalog(context)
+    if not lines:
+        return context
+    snapshot = context['snapshot']
+    return {**context, 'snapshot': {**snapshot, 'artifact': {**snapshot['artifact'], 'content': lines}},
+            'target_quote_policy': 'For every criterion select target_quotes by line ID from the numbered '
+            'snapshot.artifact.content. Select 1-8 distinct supporting lines for a pass, covering every part. '
+            'Explain relevance in rationale. Mark missing support failed or unverified with []. '
+            'The host resolves labels verbatim. A matching phrase alone is insufficient.'}
+
+
+def resolve_lines(report, context):
+    lines = line_catalog(context)
+    if not lines:
+        return
+    for row in report['criterion_checks']:
+        ids = row.get('target_quotes')
+        if not isinstance(ids, list) or any(not isinstance(i, str) or i not in lines for i in ids):
+            raise ValueError('review_line_reference')
+        row['target_quotes'] = [lines[i] for i in ids]
+
+
 def review_schema(context):
+    lines = line_catalog(context)
     agent = context.get('agent', {})
     own = [a['id'] for a in context.get('artifact_index', []) if a.get('author') == agent.get('id')]
     research = (context.get('research_workflow') or {}).get('submission')
@@ -36,8 +73,10 @@ def review_schema(context):
             'evidence': evidence,
             'tool_event_ids': tool_refs,
             **({'target_quotes': {'type': 'array', 'maxItems': 8,
-                'items': {'type':'string', 'minLength':1, 'maxLength':1000},
-                'description':'Exact substrings of the assigned content. Required to pass.'}}
+                'items': ({'type': 'string', 'enum': list(lines)} if lines else
+                          {'type':'string', 'minLength':1, 'maxLength':1000}),
+                'description': ('Select supporting line IDs from the assigned content.' if lines else
+                                'Exact substrings of the assigned content. Required to pass.')}}
                if context.get('target_quote_policy') else {}),
         }))
     return obj({

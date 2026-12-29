@@ -39,6 +39,45 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
     def delivery(self):
         return self.c.context_provider(self.root)['delivery']
 
+    async def test_accounted_program_requires_current_tests_and_review(self):
+        import time
+        from tests.test_communication import team
+        task = replace(team(), context={'swarm_exchange': 'autonomous', 'swarm_completion': 'accounted',
+                                        'python_sandbox': True, 'required_files': ['app.py']})
+        for runner in self.c.runners.values():
+            runner.cancel()
+        await asyncio.gather(*self.c.runners.values(), return_exceptions=True)
+        self.c = c = Controller(task, IdleProvider(), self.store, tools=Registry(self.files.tools()))
+        c.started = time.monotonic()
+        self.root = c._new_agent('Build', role='lead')
+        c.root_id = self.root.id
+        enable_program_workflow(c, self.files)
+        a, b = [c._new_agent('Inspect', self.root, fixed_worker_number=n) for n in (1, 2)]
+        for runner in c.runners.values():
+            runner.cancel()
+        await asyncio.gather(*c.runners.values(), return_exceptions=True)
+        a.turns_used = b.turns_used = 1
+        c._send(a, self.root.id, 'The observed failure affects retries.')
+        c._block(a, 'Cannot implement this branch')
+        finding = c._publish(b, 'finding', 'Evidence', 'Inspected source')
+        await c._complete(b, 'done', [finding['id']])
+        self.assertIn(a.id, c.exchange.exceptions())
+        with self.assertRaises(PolicyDenied):
+            await self.publish()
+        self.passed_tests(self.root)
+        candidate = await self.publish()
+        args = {'artifact_id': candidate['id'], 'summary': 'Done'}
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(self.root, 'complete_program', args)
+        await self.approve(candidate)
+        self.files.write('app.py', 'print(2)')
+        with self.assertRaises(PolicyDenied):
+            await c.dispatch(self.root, 'complete_program', args)
+        self.files.write('app.py', 'print(1)')
+        await c.dispatch(self.root, 'complete_program', args)
+        self.assertEqual(c.final['artifacts'], [candidate['id']])
+        self.assertEqual(a.status, 'blocked')
+
     async def test_reviewed_summary_requires_independent_program_review(self):
         from aawf.gui import validate_request
         from examples.import_handoff_repair import request
