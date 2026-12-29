@@ -426,6 +426,10 @@ The host checks ownership and delivers the text separately from the agent's
 interpretation. Use only material suitable for the whole team and its model
 providers. See [sharing original evidence](docs/user-guide.md#sharing-original-evidence).
 
+For independent review of text from an evidence-packet team, AAWF checks
+cited packet IDs and requires exact excerpts from the reviewed artifact for
+each passing criterion. See [automatic quote checks](docs/user-guide.md#automatic-quote-checks-during-review).
+
 The CLI accepts the same role overrides. For example, preview a GPT-5.5 verifier
 with a GPT-5.4 lead configured as above:
 

@@ -48,6 +48,10 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(original, canonical(c._context(root)))
         self.assertNotIn(original, canonical(c._context(b)))
         refs = [source['id']]
+        from aawf.validation import check_packet_references
+        citation = {'author':root.id,'content':'Evidence ' + refs[0]}
+        with self.assertRaises(PolicyDenied):
+            check_packet_references(c, citation)
         source['text'] = 'tampered'
         with self.assertRaises(PolicyDenied):
             c._message(b, a.id, 'forged', evidence_refs=refs)
@@ -65,6 +69,9 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
             m, = c._context(recipient)['recent_messages']
             self.assertEqual(m['host_evidence'][0]['text'], original)
             self.assertEqual(c._read_message(recipient, m['id'])['host_evidence'], m['host_evidence'])
+        check_packet_references(c, citation)
+        with self.assertRaises(PolicyDenied):
+            check_packet_references(c, dict(citation,content='source-2-000000000000'))
         self.assertNotIn(original, canonical(c._context(verifier)))
         self.assertGreater(c.communication.usage()['bytes'], 2*len(original))
         c.communication.restore_check()

@@ -43,6 +43,15 @@ class ReviewProtocolTests(unittest.TestCase):
         other = self.provider._payload({**self.context, 'agent': {'role': 'lead'}}, 2048)
         self.assertEqual([t['name'] for t in other['tools']], ['aawf_publish_artifact', 'aawf_read_artifacts', 'aawf_action'])
 
+    def test_quote_policy_is_propagated_to_native_review_and_parse(self):
+        ctx = dict(self.context, target_quote_policy='Quote the assigned text')
+        payload = self.provider._payload(ctx, 2048)
+        review = next(t for t in payload['tools'] if t['name'] == 'aawf_verification_report')
+        for schema in review['parameters']['properties']['criterion_checks']['items']['anyOf']:
+            self.assertIn('target_quotes',schema['required'])
+        self.report['criterion_checks'][0]['target_quotes'] = ['Exact text']
+        self.assertEqual(self.parse(self.report).arguments,self.report)
+
     def test_typed_report_is_accounted_and_replayed_as_history_only(self):
         decision = self.parse(self.report)
         self.assertEqual(decision.action, 'verification_report')

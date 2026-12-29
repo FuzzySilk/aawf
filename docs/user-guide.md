@@ -145,6 +145,33 @@ source ID on `message_agent` or `broadcast`. The host supplies `host_evidence`
 on delivered messages. A recipient cannot reattach another worker's packet by
 ID. Inspect the saved message records for exact delivery details.
 
+### Automatic quote checks during review
+
+When an evidence-packet team requests independent review of a text artifact,
+AAWF checks the exact candidate before recording an approval.
+
+- Full host source IDs cited in the text must belong to the author or come
+  from messages delivered to that author. A bad ID goes back to the producer.
+- Every passing criterion requires one to eight verbatim excerpts from the
+  assigned artifact's content. The host checks each excerpt separately,
+  including punctuation and case. The title, other drafts, worker notes and
+  source packets cannot fill a gap in the memo.
+- A mismatched quotation goes back to the same verifier for correction. No
+  verdict is recorded from that request. If the candidate lacks the required
+  statement, the verifier should mark it failed or unverified. The lead can
+  publish a new version and request a fresh review. The normal budget, turn
+  and lifetime agent limits still apply.
+- Open the report checklist to see the matched excerpts alongside the
+  verifier's explanation. Matching text establishes that the wording exists.
+  The reviewer still judges relevance, completeness and factual accuracy.
+
+Custom reviewers should honor `target_quote_policy` and include a
+`target_quotes` list on every criterion. Use an empty list for an omission.
+Keep citing the verifier's independent evidence artifacts. Structured program
+and research submissions retain their specialized checks. For a release memo,
+choose a text deliverable and put each release requirement on a separate line
+in the success criteria.
+
 ### Local CLI example
 
 For local inference, start your local Ollama daemon and install a suitable model. The CLI's tested local path is single-agent artifact delivery:

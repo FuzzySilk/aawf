@@ -228,6 +228,9 @@ def report_markdown(data):
                     '**Assessment:** ' + str(row.get('rationale', 'No rationale recorded.')),
                     '**Evidence artifacts:** ' + (', '.join(row.get('evidence', [])) or 'None'),
                     '**Execution events:** ' + (', '.join(row.get('tool_event_ids', [])) or 'None')]
+            if row.get('target_quotes'):
+                out.append('**Host-matched excerpts from the reviewed artifact**')
+                out.extend('> ' + q.replace('\n', '\n> ') for q in row['target_quotes'])
     repairs = {}
     for event in data.get('events', []):
         if event.get('event_type') == 'REPAIR_RECORDED':

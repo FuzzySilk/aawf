@@ -46,6 +46,86 @@ class ValidationTests(unittest.IsolatedAsyncioTestCase):
     def report(self, rows, verdict='passed'):
         return self.c._report(self.verifier, verdict, ['Requirement assessment'], [self.evidence], criterion_checks=rows)
 
+    async def test_target_quotes_require_exact_current_content_and_owned_sources(self):
+        from tests.test_communication import team
+        from aawf.review_protocol import review_schema, validate_review_shape
+        from aawf.validation import report_covers_contract
+        self.c.task = replace(team(), evidence_packets=['Reinstall 2.3 changes binaries only', ''])
+        rows = self.checks()
+        ctx = self.c._context(self.verifier)
+        schema = review_schema(ctx)
+        self.assertIn('target_quotes',schema['properties']['criterion_checks']['items']['anyOf'][0]['required'])
+        with self.assertRaises(PolicyDenied):
+            self.report(rows)
+        for invalid in ([], ['  '], ['Candidate', 'Candidate'], ['Reinstall 2.3 changes binaries only'],
+                        ['Independent inspection'], ['candidate under review'], ['Candidate','prior draft']):
+            with self.assertRaisesRegex(PolicyDenied,'objective'):
+                self.report([dict(rows[0],target_quotes=invalid)])
+        self.assertEqual(self.store.records(self.c.id,'verification'),[])
+        rows[0]['target_quotes'] = ['Candidate', 'under review']
+        validate_review_shape(dict(verdict='passed', findings=['Checked'], confidence=None,
+                                   evidence=[self.evidence],criterion_checks=rows))
+        report = self.report(rows)
+        self.assertTrue(self.c._verified(self.candidate['id']))
+        md = report_markdown({'verification':[report], 'artifacts':[], 'agents':[]})
+        self.assertIn('Host-matched excerpts',md)
+        self.assertIn('> under review',md)
+        self.assertFalse(report_covers_contract(self.c.task, report, 'different content'))
+
+    async def test_rejected_source_quote_reviewer_correction_and_fresh_review(self):
+        from aawf import Decision
+        from tests.test_communication import team
+        from aawf.providers import Usage
+
+        source = 'Reinstall 2.3 changes binaries only'
+        first = 'Hold the release.'
+        corrected = first + ' ' + source + '.'
+        task = replace(team(), objective='Explain the reinstall', evidence_packets=[source, ''])
+        class Fixture(IdleProvider):
+            async def next(self, ctx, limit):
+                a, last = ctx['agent'], ctx['last_result'] or {}
+                def act(action, **args):
+                    return Decision(action, args, Usage(1,1))
+                def publish(body):
+                    return act('publish_artifact', type='finding', title='Inspection', content=body)
+                if a['role'] == 'worker':
+                    if a['step'] == 0:
+                        return publish('Notes')
+                    return act('complete_agent', summary='Done', artifacts=[last['id']])
+                if a['role'] == 'verifier':
+                    if a['step'] == 0:
+                        return publish(source)
+                    own = [r['id'] for r in ctx['artifact_index'] if r['author'] == a['id']]
+                    rows = inspection_checks(task, own)
+                    if 'error' in last:
+                        assert 'target_quotes' in last['error']
+                        rows[0].update(status='failed', target_quotes=[], rationale='Reinstall omitted')
+                    else:
+                        rows[0].update(target_quotes=[source])
+                    return act('verification_report', verdict=rows[0]['status'], findings=['Checked'],
+                               criterion_checks=rows, evidence=own)
+                if a['step'] == 0:
+                    return publish(first)
+                if last.get('type') == 'finding':
+                    return act('request_verification', artifact_id=last['id'])
+                status = [v for v in ctx['verification_status'] if v['status']=='passed']
+                if status:
+                    return act('complete_agent', summary='Reviewed', artifacts=[status[0]['artifact_id']])
+                if any(v['status']=='failed' for v in ctx['verification_status']):
+                    if not any(v['status']=='pending' for v in ctx['verification_status']):
+                        return publish(corrected)
+                return act('wait', agent_ids=[r['id'] for r in ctx['agents'] if r['role']=='verifier'])
+
+        controller = Controller(task, Fixture(), self.store)
+        result = await controller.run()
+        reports = self.store.records(controller.id, 'verification')
+        self.assertTrue(result.verified)
+        self.assertEqual([r['verdict'] for r in reports], ['failed','passed'])
+        self.assertEqual(len({r['author'] for r in reports}),2)
+        self.assertEqual(len({r['artifact_id'] for r in reports}),2)
+        self.assertEqual(sum(e['event_type']=='POLICY_BLOCKED' for e in self.store.events(controller.id)),1)
+        self.assertTrue(self.store.verify_integrity())
+
     async def test_native_report_still_requires_independent_owned_evidence(self):
         from aawf.providers import OpenAIProvider
         from tests.test_action_protocol import response

@@ -35,6 +35,10 @@ def review_schema(context):
             'rationale': {'type': 'string', 'minLength': 1, 'maxLength': 4000},
             'evidence': evidence,
             'tool_event_ids': tool_refs,
+            **({'target_quotes': {'type': 'array', 'maxItems': 8,
+                'items': {'type':'string', 'minLength':1, 'maxLength':1000},
+                'description':'Exact substrings of the assigned content. Required to pass.'}}
+               if context.get('target_quote_policy') else {}),
         }))
     return obj({
         'verdict': {'type': 'string', 'enum': (['failed','unresolved'] if research is not None and not scoped_reviews
@@ -66,7 +70,8 @@ def validate_review_shape(value):
     except (TypeError, ValueError): raise ValueError('review_confidence') from None
     if not isinstance(value['criterion_checks'], list): raise ValueError('review_criteria')
     for row in value['criterion_checks']:
-        if not isinstance(row, dict) or set(row) != {'criterion_id', 'status', 'method', 'rationale', 'evidence', 'tool_event_ids'}:
+        keys = {'criterion_id', 'status', 'method', 'rationale', 'evidence', 'tool_event_ids'}
+        if not isinstance(row, dict) or set(row) not in (keys, keys | {'target_quotes'}):
             raise ValueError('review_criterion_fields')
         if (not isinstance(row['criterion_id'], str) or not row['criterion_id']
                 or row['status'] not in ('passed', 'failed', 'unverified')

@@ -1,5 +1,6 @@
 """Host-owned requirement identity and evidence provenance; not an LLM truth oracle."""
 import hashlib
+import re
 from .store import canonical
 from .tools import PolicyDenied
 from .dependencies import execution_matches
@@ -23,6 +24,46 @@ def contract_hash(task):
     return hashlib.sha256(canonical(requirements(task)).encode('utf-8')).hexdigest()
 
 
+def check_target_quotes(target, quotes, status, criterion_id):
+    """Only the reviewed content is eligible, never titles, sources or reviewer notes."""
+    if (not isinstance(quotes, list) or len(quotes) > 8 or
+            any(not isinstance(q, str) or not q.strip() or len(q) > 1000 for q in quotes)
+            or len(set(quotes)) != len(quotes) or (status == 'passed' and not quotes)):
+        raise PolicyDenied(f'{criterion_id}: provide target_quotes as up to eight distinct exact excerpts '
+                           'from the assigned content. A pass requires at least one. Mark missing support failed or unverified.')
+    for index, quote in enumerate(quotes, 1):
+        if quote not in target:
+            raise PolicyDenied(f'{criterion_id}: target_quotes item {index} is absent from the reviewed content. '
+                               'Correct the quote or withhold credit. Do not quote the source packet, '
+                               'prior drafts or reviewer notes. Resubmit this report.')
+
+
+def requires_quotes(task, target):
+    return bool(task.evidence_packets) and isinstance(target, str) and task.validation_version != 0
+
+
+def check_packet_references(controller, artifact):
+    """Check full AAWF source IDs against the author's assigned and delivered packets."""
+    if not requires_quotes(controller.task, artifact['content']):
+        return
+    refs = set(re.findall(r'(?<![\w-])source-[0-9]+-[A-Za-z0-9_-]+', artifact['content']))
+    if not refs:
+        return
+    from .peer_messages import packet
+    author = controller.agents[artifact['author']]
+    own = packet(controller, author)
+    allowed = {own['id']} if own else set()
+    delivered = {m for e in controller.store.events(controller.id)
+                 if e['agent_id'] == author.id and e['event_type'] == 'MESSAGES_DELIVERED'
+                 for m in e['payload']['ids']}
+    for message in controller.store.records(controller.id, 'message'):
+        if message['to'] == author.id and message['id'] in delivered:
+            allowed.update(s['id'] for s in message.get('host_evidence', []))
+    if refs - allowed:
+        raise PolicyDenied('Unrecognized or undelivered source reference. Correct the candidate using '
+                           'only full IDs of assigned or delivered host evidence before requesting review.')
+
+
 def validate_checks(controller, agent, verdict, checks, report_evidence):
     expected = requirements(controller.task)
     if not expected:
@@ -37,8 +78,9 @@ def validate_checks(controller, agent, verdict, checks, report_evidence):
     digest = target.get('source_snapshot_sha256') if isinstance(target, dict) else None
     rows = {}
     keys = {'criterion_id', 'status', 'method', 'rationale', 'evidence', 'tool_event_ids'}
+    strict = requires_quotes(controller.task, target)
     for row in checks:
-        if not isinstance(row, dict) or set(row) != keys:
+        if not isinstance(row, dict) or set(row) not in (keys, keys | {'target_quotes'}):
             raise ValueError('Each criterion check needs criterion_id, status, method, rationale, evidence and tool_event_ids')
         id_ = row['criterion_id']
         if not isinstance(id_, str) or id_ not in criteria or id_ in rows:
@@ -46,6 +88,10 @@ def validate_checks(controller, agent, verdict, checks, report_evidence):
         status, method = row['status'], row['method']
         if status not in ('passed', 'failed', 'unverified') or method not in ('inspection', 'execution', 'not_checked'):
             raise ValueError('Use passed/failed/unverified and inspection/execution/not_checked')
+        if strict or 'target_quotes' in row:
+            if not isinstance(target, str):
+                raise PolicyDenied('Target quotes require a text artifact')
+            check_target_quotes(target, row.get('target_quotes'), status, id_)
         if not isinstance(row['rationale'], str) or not row['rationale'].strip() or len(row['rationale']) > 4000:
             raise ValueError('Every criterion needs a specific rationale of 1 to 4000 characters')
         for key in ('evidence', 'tool_event_ids'):
@@ -96,11 +142,21 @@ def validate_checks(controller, agent, verdict, checks, report_evidence):
     return [rows[r['id']] for r in expected]
 
 
-def report_covers_contract(task, report):
+def report_covers_contract(task, report, target=None):
     if task.validation_version == 0:
         return True
     expected = requirements(task)
     checks = report.get('criterion_checks', [])
+    if requires_quotes(task, target) or any('target_quotes' in r for r in checks):
+        if not isinstance(target, str):
+            return False
+        try:
+            for row in checks:
+                if not requires_quotes(task, target) and 'target_quotes' not in row:
+                    continue
+                check_target_quotes(target, row.get('target_quotes'), 'passed', row.get('criterion_id'))
+        except PolicyDenied:
+            return False
     return (report.get('validation_contract_sha256') == contract_hash(task)
             and len(checks) == len(expected)
             and [r.get('criterion_id') for r in checks] == [r['id'] for r in expected]

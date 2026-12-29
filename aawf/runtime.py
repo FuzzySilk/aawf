@@ -267,6 +267,15 @@ class Controller:
                 'suggested_cost_per_worker': round(max(0, min(root_cost, pool_cost)) / shares, 8),
                 'basis': 'Equal share of available worker tokens and cost across unfinished planned slots. '
                          'Workers share the pool; actual context and output sizes determine admission.'}
+        if agent.role == 'verifier' and agent.verification_target:
+            from .validation import requires_quotes
+            if requires_quotes(self.task, self._artifact(agent.verification_target)['content']):
+                context['target_quote_policy'] = (
+                    'Include target_quotes on EVERY criterion. Use one to eight exact verbatim substrings '
+                    'from snapshot.artifact.content for a pass. Cover every part separately. No ellipses, '
+                    'paraphrases or quotes from other material. Use [] when evidence is missing and '
+                    'mark failed or unverified. Explain relevance in rationale. A matching phrase alone '
+                    'is not proof. Correct a rejected report yourself before requesting any new work.')
         if self.task.evidence_packets and agent.role != 'verifier':
             context['task']['evidence_policy'] = (
                 'Only host_evidence attached by the host reproduces the assigned source verbatim. '
@@ -386,7 +395,7 @@ class Controller:
         artifact = self._artifact(artifact_id)
         reports = [r for r in self.store.records(self.id, "verification") if r["artifact_id"] == artifact_id]
         return bool(reports) and all(r["verdict"] == "passed" and r["author"] != artifact["author"]
-                                    and report_covers_contract(self.task, r) for r in reports)
+                                    and report_covers_contract(self.task, r, artifact['content']) for r in reports)
 
     def _review_status(self, artifact_id):
         """Host-derived state for one immutable artifact, not its title or siblings."""
@@ -622,6 +631,8 @@ class Controller:
             raise ValueError("Unknown verification type")
         artifact = self._artifact(artifact_id)
         self.communication.require_artifact(agent, artifact)
+        from .validation import check_packet_references
+        check_packet_references(self, artifact)
         self.lead_recovery.require_deliverable([artifact_id])
         self.lead_recovery.require_closed(agent)
         from .recovery_finalization import require as require_recovery_final

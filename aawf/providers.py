@@ -387,6 +387,7 @@ a list with one entry for EVERY host requirement ID. Each entry has exactly
 criterion_id, status (passed|failed|unverified), method (inspection|execution|not_checked),
 rationale (specific explanation), evidence (your own artifact IDs also cited in the report),
 tool_event_ids (execution_evidence event IDs for execution, otherwise []).
+When target_quote_policy is present, also supply target_quotes on every check as instructed.
 Example: {"criterion_id":"acceptance_1","status":"passed","method":"inspection",
 "rationale":"README specifies sample input and matching output for each command.",
 "evidence":["artifact_actual_id"],"tool_event_ids":[]}.
