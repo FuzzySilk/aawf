@@ -365,6 +365,13 @@ the broader modularization commitment remains in section 6.
 
 ## 2. Better verification and acceptance
 
+### Future enhancements
+
+- [ ] **Optional mutation testing** (added 2026-12-29, deferred). In disposable sandbox copies,
+  introduce small changes to reviewed code and check whether the submitted tests catch them.
+  Report surviving changes for investigation and distinguish equivalent behavior from missing
+  coverage. Keep this opt-in, with bounded execution costs and no edits to the submitted project.
+
 - [x] Expand independent acceptance cases for code, documentation, research and
   writing. Keep model approval distinct from host/human acceptance. The eight controls in `python -m examples.acceptance_matrix` accepted the four references and rejected their planted defects. The research control distinguishes valid source IDs from a citation that supports the specific claim; the writing control covers the factual decision, not general prose quality.
 - [x] **October 28, 2026 — CLI error-path acceptance exercised:** independent Docker
