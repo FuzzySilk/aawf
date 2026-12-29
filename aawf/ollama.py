@@ -19,13 +19,14 @@ INSTRUCTIONS = ("Act as one AAWF agent. Return exactly one JSON object with acti
 
 
 class OllamaProvider:
-    def __init__(self, model, timeout=90):
+    def __init__(self, model, timeout=90, *, worker=False):
         if not re.fullmatch(r"[A-Za-z0-9_./:-]{1,200}",model) or "cloud" in model.lower():
             raise ValueError("Choose an installed local Ollama model.")
         if not math.isfinite(timeout) or not 0 < timeout <= 300:
             raise ValueError("Request timeout must be positive and at most 300 seconds.")
         self.model = model
         self.timeout = timeout
+        self.context_window = 32768 if worker else CONTEXT_WINDOW
 
     def post(self, endpoint, body):
         conn = http.client.HTTPConnection("127.0.0.1", 11434, timeout=self.timeout)
@@ -42,7 +43,7 @@ class OllamaProvider:
             conn.close()
 
     def estimate(self, context, max_output_tokens):
-        return Usage(CONTEXT_WINDOW, max_output_tokens)
+        return Usage(self.context_window, max_output_tokens)
 
     async def next(self, context, max_output_tokens):
         return await asyncio.to_thread(self.generate, context, max_output_tokens)
@@ -50,18 +51,26 @@ class OllamaProvider:
     def generate(self, context, max_output_tokens):
         from .context import artifact_transport_context
         prompt = canonical(artifact_transport_context(context))
-        if len(prompt.encode()) + len(INSTRUCTIONS.encode()) + max_output_tokens + 512 > CONTEXT_WINDOW:
+        required = len(prompt.encode()) + len(INSTRUCTIONS.encode()) + max_output_tokens + 512
+        if required > self.context_window:
             raise ProviderError("Local context limit", Usage(), details="The local prompt exceeds the conservative context limit.")
         try:
             info = self.post("/api/show", {"model":self.model})
             if not isinstance(info,dict) or not info.get("model_info") or info.get("remote_model") or info.get("remote_host"):
                 raise ValueError("Local model metadata required")
+            window = CONTEXT_WINDOW
+            if required > window:
+                metadata = info["model_info"]
+                capacity = metadata.get(str(metadata.get("general.architecture")) + ".context_length")
+                if type(capacity) is not int or capacity < required:
+                    raise ProviderError("Local context limit", Usage(), details="Choose a local model with a larger context window.")
+                window = min(self.context_window, capacity)
         except (OSError, ValueError, http.client.HTTPException):
             raise ProviderError("Local model unavailable", Usage(), details="Check that Ollama is running and the local model is installed.") from None
         try:
             reply = self.post("/api/chat", {"model":self.model, "stream":False, "format":SCHEMA,
                 "messages":[{"role":"system","content":INSTRUCTIONS},{"role":"user","content":prompt}],
-                "options":{"temperature":0,"num_ctx":CONTEXT_WINDOW,"num_predict":max_output_tokens}})
+                "options":{"temperature":0,"num_ctx":window,"num_predict":max_output_tokens}})
         except (OSError, ValueError, http.client.HTTPException):
             raise ProviderError("Local generation failed", details="Check the local daemon and socket timeout.") from None
         if not isinstance(reply,dict) or any(type(reply.get(k)) is not int or reply[k]<0 for k in ("prompt_eval_count","eval_count")):

@@ -38,6 +38,9 @@ Edit `.env` in a text editor. Use your own key and the rates applicable to your 
 | Setting | What to enter |
 | --- | --- |
 | `OPENAI_API_KEY` | Key for live OpenAI calls. By default all roles share the configured model. |
+| `ANTHROPIC_API_KEY` | Optional Claude worker credential. |
+| `XAI_API_KEY` | Optional xAI Grok worker credential. |
+| `GROQ_API_KEY` | Optional Groq worker credential. |
 | `AAWF_MODEL` | Model ID. The project has tested full `gpt-5.4` with medium reasoning. |
 | `AAWF_INPUT_PRICE`, `AAWF_OUTPUT_PRICE` | USD per million tokens. AAWF uses these amounts for reservations and accounting. Update both when changing the model or billing tier. |
 | `AAWF_REASONING_EFFORT` | A setting supported by your model, such as `medium`. An empty setting uses its default. |
@@ -94,6 +97,21 @@ The command previews the organization. Supply the release evidence before launch
 ## Models and budgets
 
 Under **Models by agent role**, override model, prices and effort for the lead, worker, synthesizer or verifier when needed. A role route takes effect when that role actually runs. CLI equivalents are `--role-model ROLE MODEL INPUT_PRICE OUTPUT_PRICE` and `--role-effort ROLE EFFORT`. Trusted CLI hosts can use installed Python provider factories globally or per role. These plugins execute with host privileges.
+
+### Mix models in one swarm
+
+For example, give a local worker the first pass at a release plan, ask Claude to find a counterexample and have Grok design a rollback drill. An OpenAI lead can compare the results and request independent review.
+
+1. Configure OpenAI as usual for the dashboard. Add the keys for your chosen providers to `.env` as `NAME=value` lines. Alternatively, open **Provider API keys** below the start button, select a provider and save its key. This replaces that provider's entry in the local plaintext `.env`. The dashboard never displays saved values. For other environment filenames or process overrides, edit settings directly. Keep credentials out of goals, model names and version control.
+2. Choose **Collaborative Swarm** and enter one approach per line. For separate assignments, use a fixed team. Allow enough agent slots for the lead, every worker and the planned verifiers.
+3. Open **Models by worker**. Each numbered card shows its assignment. Select a provider and **Scan models**, then pick a candidate or type its ID. Scanning does not run a prompt. A listed model can still lack tool support or account access. Groq and xAI are separate services.
+4. For each paid override, enter input and output prices in USD per million tokens for your billing tier. Use conservative rates if pricing varies. Recheck them after changing models. OpenAI workers can also override reasoning effort. Ollama uses the local daemon at `127.0.0.1:11434` and counts tokens at zero API cost. Install a local model first. Large worker prompts may need a model supporting a 32,768-token window and sufficient memory.
+5. Check the assignments before starting. Numbers follow line order. Unassigned workers inherit **Models by agent role**, then the run default. Individual selections apply to fixed workers only. Adaptive spawns use the worker role. Refreshing the page clears individual overrides for new runs. Continuing a saved run keeps its assignments and rates and loads credentials afresh.
+6. Check the session routes in the run report. Dollar and token ceilings cover the whole team. Usage totals by role combine workers. The budget uses your configured prices and provider usage, so check actual charges with each provider.
+
+**Privacy**. Each provider gets the context for its own worker. Shared artifacts, messages or file contents can travel to other workers, the lead and reviewers. Using one local worker does not keep a mixed run local. A failed request does not silently switch providers.
+
+### Local CLI example
 
 For local inference, start your local Ollama daemon and install a suitable model. The CLI's tested local path is single-agent artifact delivery:
 

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .models import positive
 
-SETTINGS = ("OPENAI_API_KEY", "AAWF_MODEL", "AAWF_INPUT_PRICE", "AAWF_OUTPUT_PRICE", "AAWF_REASONING_EFFORT",
+SETTINGS = ("GROQ_API_KEY", "ANTHROPIC_API_KEY", "XAI_API_KEY", "OPENAI_API_KEY", "AAWF_MODEL", "AAWF_INPUT_PRICE", "AAWF_OUTPUT_PRICE", "AAWF_REASONING_EFFORT",
             "AAWF_REQUEST_TIMEOUT", "BRAVE_SEARCH_API_KEY", "AAWF_BRAVE_COST_PER_SEARCH")
 
 
@@ -98,6 +98,8 @@ def openai_settings(args):
         raise ValueError("Set OPENAI_API_KEY in .env (or your environment), then rerun the command")
     if any(c.isspace() for c in key) or not key.isascii():
         raise ValueError("OPENAI_API_KEY must be a single ASCII value without whitespace")
+    if key.startswith(('sk-ant-', 'gsk_', 'xai-')):
+        raise ValueError("OPENAI_API_KEY appears to belong to another provider")
     result = {"model": model.strip(), "input_price": prices[0], "output_price": prices[1], "api_key": key}
     timeout = getattr(args, 'request_timeout', None)
     timeout = settings.get('AAWF_REQUEST_TIMEOUT') if timeout is None else timeout

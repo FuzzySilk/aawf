@@ -27,16 +27,25 @@ def model_routes(value):
 
 
 class RoleProvider:
-    def __init__(self, default, overrides):
+    def __init__(self, default, overrides, workers=None):
         if set(overrides) - set(ROLES):
             raise ValueError('Unknown model route role')
         self.routes = {role: overrides.get(role, default) for role in ROLES}
+        self.workers = workers or {}
 
     def manifest_routes(self):
-        return dict(self.routes), None
+        return {**self.routes, **{f'Worker {n}': backend for n, backend in self.workers.items()}}, None
+
+    def backend(self, context):
+        agent = context['agent']
+        if agent['role'] == 'worker' and self.workers:
+            number = str(agent['fixed_worker_number'])
+            if number in self.workers:
+                return self.workers[number]
+        return self.routes[agent['role']]
 
     def estimate(self, context, max_output_tokens):
-        return self.routes[context['agent']['role']].estimate(context, max_output_tokens)
+        return self.backend(context).estimate(context, max_output_tokens)
 
     async def next(self, context, max_output_tokens):
-        return await self.routes[context['agent']['role']].next(context, max_output_tokens)
+        return await self.backend(context).next(context, max_output_tokens)

@@ -71,7 +71,92 @@ function effectiveMode() {
 }
 function explorationPreset() { return $('team-preset').value === 'collaborative_swarm' || ($('team-preset').value === 'controlled_experiment' && $('experiment-strategy').value !== 'decomposition'); }
 function workerObjectives() { return $(explorationPreset() ? 'team-approaches' : 'fixed-subtasks').value.split('\n').map(s => s.trim()).filter(Boolean); }
+function workerRow(number) {
+  const row = $('worker-route').content.firstElementChild.cloneNode(true);
+  row.querySelector('legend').textContent = 'Worker ' + number;
+  const [provider, model, input, output, effort] = row.querySelectorAll('[data-field]');
+  for (const option of $('effort').options) effort.add(option.cloneNode(true));
+  effort.options[0].textContent = 'Model default';
+  const scan = row.querySelector('button'), status = row.querySelector('[role=status]');
+  const list = row.querySelector('select[aria-label]');
+  model.parentElement.before(list);
+  let revision = 0;
+  function resetPrices() {
+    input.value = output.value = effort.value = '';
+    list.value = model.value;
+  }
+  model.oninput = resetPrices;
+  list.onchange = () => { model.value = list.value; resetPrices(); };
+  provider.onchange = () => {
+    revision++;
+    scan.disabled = false;
+    list.hidden = true;
+    list.replaceChildren();
+    model.value = status.textContent = '';
+    resetPrices();
+    row.querySelector('div').hidden = !provider.value;
+    input.closest('div').hidden = provider.value === 'ollama';
+    effort.closest('label').hidden = provider.value !== 'openai';
+  };
+  scan.onclick = async () => {
+    const version = ++revision;
+    status.textContent = 'Checking available models...';
+    scan.disabled = true;
+    try {
+      const {models} = await api('/api/models', 'POST', {provider:provider.value});
+      if (version !== revision) return;
+      list.replaceChildren(new Option('Select a model', ''), ...models.map(id => new Option(id, id)));
+      list.hidden = !models.length;
+      if (models.includes(model.value)) list.value = model.value;
+      status.textContent = models.length ? models.length + ' candidates found' : 'No matching models found.';
+    } catch (e) {
+      if (version === revision) status.textContent = e.message;
+    } finally {
+      if (version === revision) scan.disabled = false;
+    }
+  };
+  return row;
+}
+function syncWorkerRows() {
+  const parent = $('worker-routes');
+  const tasks = effectiveMode() === 'fixed' ? workerObjectives().slice(0, 32) : [];
+  $('worker-hint').hidden = tasks.length > 0;
+  while (parent.children.length > tasks.length) parent.lastElementChild.remove();
+  tasks.forEach((task, i) => {
+    if (!parent.children[i]) parent.append(workerRow(i + 1));
+    parent.children[i].querySelector('p').textContent = task;
+  });
+}
+function workerModels() {
+  const routes = {};
+  Array.from($('worker-routes').children).forEach((row, i) => {
+    const [provider, model, input, output, effort] = Array.from(row.querySelectorAll('[data-field]'), el => el.value.trim());
+    if (!provider) return;
+    if (!model || (provider !== 'ollama' && !(Number(input) > 0 && Number(output) > 0))) {
+      $('worker-picker').open = true;
+      throw new Error('Check model ID and paid rates for Worker ' + (i+1));
+    }
+    const spec = routes[i+1] = {provider, model};
+    if (provider !== 'ollama') Object.assign(spec, {input_price:Number(input), output_price:Number(output)});
+    if (provider === 'openai' && effort) spec.reasoning_effort = effort;
+  });
+  return routes;
+}
+$('key-provider').onchange = () => { $('provider-secret').value = $('key-status').textContent = ''; };
+$('save-provider-key').onclick = async () => {
+  const button = $('save-provider-key'), provider = $('key-provider').value;
+  const key = $('provider-secret').value.trim();
+  $('provider-secret').value = '';
+  button.disabled = $('key-provider').disabled = true;
+  try {
+    await api('/api/provider-key', 'POST', {provider, key});
+    $('key-status').textContent = 'Key saved. Scan models to check access.';
+    if (provider === 'openai') await config();
+  } catch (e) { $('key-status').textContent = e.message; }
+  finally { button.disabled = $('key-provider').disabled = false; }
+};
 function syncTeam() {
+  syncWorkerRows();
   const preset = $('team-preset').value, exploration = explorationPreset();
   $('mode').disabled = !!preset;
   $('mode').hidden = !!preset;
@@ -690,7 +775,7 @@ function settings() {
   const briefs = effectiveMode() === 'fixed' && !explorationPreset() && $('python-sandbox').checked
     ? briefRows.flatMap((row, index) => row.text.trim()
       ? [{worker: index + 1, text: row.text, share_with_verifiers: row.review}] : []) : [];
-  return {kind: 'live', role_models: roleModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
+  return {kind: 'live', role_models: roleModels(), worker_models: workerModels(), completion_reserve_percent: effectiveMode() === 'single' ? 0 : numeric('completion-reserve'), objective: $('goal').value.trim(), acceptance: $('acceptance').value.split('\n').map(x => x.trim()).filter(Boolean),
     ...(briefs.length ? {worker_briefs: briefs} : {}),
     ...fileSettings, ...(Object.keys(inputFiles).length ? {project_files: inputFiles} : {}),
     ...teamSettings, artifact_only: $('artifact-only').checked, fixed_subtasks: effectiveMode() === 'fixed' && !explorationPreset() ? workerObjectives() : [], reasoning_effort: $('effort').value, python_sandbox: $('python-sandbox').checked,

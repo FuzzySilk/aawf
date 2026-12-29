@@ -17,6 +17,8 @@ async def prepare_model_call(controller, agent, recovery_feedback, recovery_mess
         if controller._halt.is_set() or controller.ledger.overrun:
             raise BudgetExceeded("Task halted at a budget boundary")
         context = controller._context(agent)
+        if agent.fixed_worker_number is not None:
+            context['agent']['fixed_worker_number'] = agent.fixed_worker_number
         messages.extend(context['messages'])
         context['messages'] = list(messages)
         controller._pending_messages[agent.id] = list(messages)

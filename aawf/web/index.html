@@ -152,9 +152,44 @@ Seek counterexamples and alternatives</textarea>
           <label for="retries">Malformed-response retries</label><input id="retries" type="number" min="0" max="5" step="1" value="2" required>
           <p class="field-note">Retries count toward the same budget and turn limit.</p>
         </details>
+        <details id="worker-picker">
+          <summary>Models by worker</summary>
+          <p class="field-note" id="worker-hint">Choose a swarm or fixed team and enter one approach or assignment per worker.</p>
+          <p class="field-note">Overrides follow line numbers. Check them after reordering. Each provider receives its worker’s task context. Scanning lists candidates without testing compatibility. Enter current USD prices per million tokens for paid models.</p>
+          <div id="worker-routes"></div>
+        </details>
         <button class="button primary" id="start" type="submit">Start live run <span>↗</span></button>
         <p class="model-note" id="model-note">Checking your local configuration…</p>
       </form>
+      <template id="worker-route">
+        <fieldset>
+          <legend></legend>
+          <p class="field-note"></p>
+          <label>Provider
+            <select data-field="provider"><option value="">Use worker role default</option><option value="openai">OpenAI</option><option value="ollama">Ollama · local</option><option value="anthropic">Anthropic · Claude</option><option value="xai">xAI · Grok</option><option value="groq">Groq</option></select>
+          </label>
+          <div hidden>
+            <button class="text-button" type="button">Scan models</button>
+            <p class="field-note" role="status"></p>
+            <label>Model ID<input data-field="model" autocomplete="off" placeholder="Scan or enter a model ID"></label>
+            <select aria-label="Available models" hidden></select>
+            <div class="field-row">
+              <label>Input $ / 1M<input type="number" min="0" step="any" data-field="input_price"></label>
+              <label>Output $ / 1M<input type="number" min="0" step="any" data-field="output_price"></label>
+            </div>
+            <label>Reasoning effort<select data-field="reasoning_effort"></select></label>
+          </div>
+        </fieldset>
+      </template>
+      <details>
+        <summary>Provider API keys</summary>
+        <p class="field-note">Save or replace a key in the dashboard’s local .env file. Saved keys are never displayed. Ollama needs no key.</p>
+        <label for="key-provider">Provider</label>
+        <select id="key-provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic · Claude</option><option value="xai">xAI · Grok</option><option value="groq">Groq</option></select>
+        <label for="provider-secret">API key</label><input id="provider-secret" type="password" autocomplete="new-password" maxlength="1024">
+        <button class="text-button" type="button" id="save-provider-key">Save key to .env</button>
+        <p class="field-note" role="status" id="key-status"></p>
+      </details>
       <button class="button demo" id="demo" type="button">Try a scripted demo <span>FREE</span></button>
       <div class="form-error" id="form-error" role="alert" hidden></div>
     </section>

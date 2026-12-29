@@ -406,7 +406,21 @@ An empty effort on an overridden model uses that model's default. Other roles
 retain the run settings. Dashboard continuations keep the saved routes and
 prices. Credentials are loaded locally.
 
-The CLI accepts the same overrides. For example, preview a GPT-5.5 verifier
+For a mixed swarm, choose **Collaborative Swarm**, enter one approach per
+line, and open **Models by worker** above **Start live run**. Pick a provider
+and **Scan models** for each numbered worker you want to override. OpenAI,
+Anthropic (Claude), xAI (Grok), Groq and installed local Ollama models can
+work together. Paid overrides require both USD prices per million tokens.
+The dashboard still uses OpenAI for the lead and independent review.
+
+Use **Provider API keys** or edit the local `.env` file. Grok uses
+`XAI_API_KEY`, Groq uses `GROQ_API_KEY`, and Claude uses `ANTHROPIC_API_KEY`.
+Keep `OPENAI_API_KEY` and your default model and prices configured. Ollama
+needs no key. Each provider receives its assigned worker's context, which
+may include shared files, messages and evidence. See the
+[mixed worker guide](docs/user-guide.md#mix-models-in-one-swarm).
+
+The CLI accepts the same role overrides. For example, preview a GPT-5.5 verifier
 with a GPT-5.4 lead configured as above:
 
 ```text

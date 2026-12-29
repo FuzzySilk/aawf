@@ -517,6 +517,27 @@ class DashboardHTTPTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_model_settings_require_local_session_and_never_return_keys(self):
+        path = self.dashboard.env_file = Path(self.tmp.name) / '.env'
+        payload = {'provider':'groq', 'key':'gsk_fixture-token'}
+        with patch.dict('os.environ', {}, clear=True):
+            self.assertEqual(self.request('POST', '/api/provider-key', payload)[0], 403)
+            status, _, body = self.request('POST', '/api/provider-key', dict(payload, provider='xai'), authenticated=True)
+            self.assertEqual(status, 400)
+            self.assertNotIn(payload['key'], body)
+            self.assertFalse(path.exists())
+            status, _, body = self.request('POST', '/api/provider-key', payload, authenticated=True)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), {'saved':True})
+            self.assertEqual(path.read_text().strip(), 'GROQ_API_KEY=' + payload['key'])
+            with patch('aawf.worker_models.request', return_value={'data':[{'id':'sample'}]}) as lookup:
+                args = ('POST', '/api/models', {'provider':'groq'})
+                self.assertEqual(self.request(*args)[0], 403)
+                result = self.request(*args, authenticated=True)
+                self.assertEqual(json.loads(result[2]), {'models':['sample']})
+                lookup.assert_called_once_with('groq', '/v1/models', payload['key'])
+            self.assertNotIn(payload['key'], self.request('GET','/api/config',authenticated=True)[2])
+
     def test_rejected_posts_return_complete_json_without_starting_runs(self):
         for headers in ({}, {"Origin": "https://elsewhere.example", "X-AAWF-Token": self.token}):
             for _ in range(12):

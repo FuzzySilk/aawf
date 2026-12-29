@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from html import escape
 from .acceptance_profiles import PROFILES as ACCEPTANCE_PROFILES
 from .role_models import ROLES, RoleProvider, model_routes
+from . import worker_models
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -70,7 +71,7 @@ def check_execution_request(task):
 
 
 def validate_request(data):
-    if not isinstance(data, dict) or set(data) - {"private_source_files", "reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
+    if not isinstance(data, dict) or set(data) - {"worker_models", "private_source_files", "reference_documents", "role_models", "completion_reserve_percent", "reviewed_program_summary", "request_id", "kind", "objective", "acceptance", "budget", "mode", "fixed_subtasks", "fixed_file_assignments", "worker_briefs", "reasoning_effort", "python_sandbox", "required_files", "project_files", "python_profile", "web_research", "research_questions", "research_requirements", "acceptance_profile", "organization", "preset", "team", "artifact_only"}:
         raise ValueError("Unrecognized run settings")
     request_id = data.get("request_id", "")
     if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", request_id):
@@ -83,7 +84,7 @@ def validate_request(data):
             raise RunSettingsError('Private sources require a configured team')
         if 'reference_documents' in data:
             raise RunSettingsError('Shared reference documents require a live task')
-        if data.get("role_models"):
+        if data.get("role_models") or data.get("worker_models"):
             raise RunSettingsError("Role models require a live run")
         if data.get('worker_briefs'):
             raise RunSettingsError('Worker briefs require a live Python build request')
@@ -161,6 +162,12 @@ def validate_request(data):
         context['reference_documents'] = reference_documents(data['reference_documents'])
     if 'reviewed_program_summary' in data:
         context['reviewed_program_summary'] = data['reviewed_program_summary']
+    try:
+        workers = worker_models.worker_routes(data.get('worker_models', {}), worker_count if mode == 'fixed' else 0)
+    except ValueError as exc:
+        raise RunSettingsError(str(exc)) from None
+    if workers:
+        context['worker_models'] = workers
     routes = model_routes(data.get('role_models', {}))
     if routes:
         context['role_models'] = routes
@@ -230,6 +237,7 @@ class Dashboard:
         self.load_settings = settings_loader or (lambda: openai_settings(Namespace(
             env_file=env_file, model=None, input_price=None, output_price=None, reasoning_effort=None)))
         self.live_factory = live_factory
+        self.env_file = Path(env_file or '.env').absolute()
         self.load_search_settings = search_settings_loader or (lambda: brave_settings(env_file))
         self.demo_delay = demo_delay
         self.sandbox_probe = sandbox_probe
@@ -363,9 +371,9 @@ class Dashboard:
                     sandbox = self._sandbox(task)
                 if effort is not None:
                     settings = {**settings, "reasoning_effort": effort}
-                if task.context.get('role_models'):
+                if task.context.get('role_models') or task.context.get('worker_models'):
                     default = {key: settings.get(key) for key in ('model', 'input_price', 'output_price', 'reasoning_effort')}
-                    task.context['role_models'] = model_routes({role: task.context['role_models'].get(role, default)
+                    task.context['role_models'] = model_routes({role: task.context.get('role_models', {}).get(role, default)
                                                               for role in ROLES})
             id_ = existing or "gui_" + uuid4().hex
             run = reserved or Run(id_, self.root / id_, objective=task.objective if task else "Scripted parallel research demo",
@@ -376,6 +384,12 @@ class Dashboard:
                                 input_files=data.get('project_files'), search_settings=search_settings)
 
     def _launch(self, key, fingerprint, run, task, settings, *, checkpoint_anchor=None, reserved=False, **kwargs):
+        if task and task.context.get('worker_models'):
+            try:
+                kwargs['worker_backends'] = worker_models.backends(
+                    task.context['worker_models'], self.env_file, settings, self.live_factory)
+            except ValueError as exc:
+                raise RunSettingsError(str(exc)) from None
         try:
             lease = self.journal.lease()
         except RequestConflict:
@@ -488,6 +502,7 @@ class Dashboard:
                 if saved_context.get('role_providers'):
                     raise RunSettingsError('Custom Python provider routes require their trusted CLI host')
                 request['role_models'] = saved_context.get('role_models', {})
+                request['worker_models'] = saved_context.get('worker_models', {})
                 if request['role_models'] and data.get('reasoning_effort'):
                     raise RunSettingsError('Role-routed runs preserve the saved effort for each role')
                 preset = saved_context.get('execution_preset', {})
@@ -533,7 +548,8 @@ class Dashboard:
             return self._launch(key, fingerprint, run, task, settings, checkpoint_anchor=anchor,
                                 continuation=state, note=note, search_settings=search_settings)
 
-    async def _execute(self, run, task, settings, continuation=None, note='', input_files=None, search_settings=None):
+    async def _execute(self, run, task, settings, continuation=None, note='', input_files=None, search_settings=None,
+                       worker_backends=None):
         store = None
         try:
             if continuation is None:
@@ -560,10 +576,10 @@ class Dashboard:
                 registry = Registry(case.tools())
             else:
                 routes = task.context.get('role_models', {})
-                if routes:
+                if routes or worker_backends:
                     backends = {role: self.live_factory(**{**settings, **spec}) for role, spec in model_routes(routes).items()}
                     default = None if set(backends) == set(ROLES) else self.live_factory(**settings)
-                    provider = RoleProvider(default, backends)
+                    provider = RoleProvider(default, backends, worker_backends)
                 else:
                     provider = self.live_factory(**settings)
                 workspace = FileWorkspace(run.directory / "files")
@@ -1067,7 +1083,23 @@ def make_server(dashboard, port=8765, *, caller_token=None):
                 if not 0 < length <= limit or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                     raise ValueError("Send a bounded JSON request")
                 data = json.loads(self.rfile.read(length))
-                if path == '/api/project-preview':
+                if caller_token is None and path in ('/api/models', '/api/provider-key'):
+                    saving = path == '/api/provider-key'
+                    fields = {'provider','key'} if saving else {'provider'}
+                    if not isinstance(data, dict) or set(data) != fields or data['provider'] not in (*worker_models.KEYS, 'ollama'):
+                        raise RunSettingsError('Choose a supported provider.')
+                    try:
+                        if saving:
+                            worker_models.save_key(dashboard.env_file, data['provider'], data['key'])
+                            response = {'saved': True}
+                        else:
+                            response = {'models': worker_models.discover(data['provider'], dashboard.env_file)}
+                    except worker_models.ProviderError as exc:
+                        raise RunSettingsError(exc.safe_message) from None
+                    except (ValueError, OSError, TypeError):
+                        raise RunSettingsError('Check the provider key and local service. Saving requires a writable .env file and no process override.') from None
+                    self.send(200, response)
+                elif path == '/api/project-preview':
                     if not isinstance(data, dict) or set(data) != {'project_files'}:
                         raise ProjectInputError('Preview needs only the selected source files.')
                     self.send(200, preview_project(data['project_files']))
