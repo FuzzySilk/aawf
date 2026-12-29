@@ -434,6 +434,86 @@ class CommunicationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(PolicyDenied):
             c._send(lead, a.id, 'third request')
 
+    def test_dashboard_relay_requires_explicit_autonomous_permission(self):
+        config = dict(request_id='relay-test', objective='Combine', preset='collaborative_swarm',
+                      evidence_packets=['one', 'two'], swarm_exchange='autonomous')
+        self.assertFalse(validate_request(config)[2].context.get('relay_evidence'))
+        self.assertTrue(validate_request(dict(config, relay_evidence=True))[2].context['relay_evidence'])
+        for changes in (dict(swarm_exchange='scheduled'), dict(evidence_packets=[]), dict(relay_evidence='yes')):
+            with self.assertRaises(ValueError):
+                validate_request({**config, 'relay_evidence': True, **changes})
+
+    async def test_relay_preserves_privacy_lineage_and_limits_across_restart(self):
+        from aawf.continuation import checkpoint_state
+        from aawf.validation import check_packet_references
+        c, lead, a, b = self.exchange_team('autonomous', max_messages=2)
+        c.task.context.update(relay_evidence=True, swarm_completion='accounted')
+        source = c._context(a)['task']['assigned_evidence']
+        m = c._send(a, b.id, 'private peer note', evidence_refs=[source['id']])
+        self.assertEqual(c._context(lead)['lead_overview']['workers'][0]['packet'], 'not_received')
+        c._context(b)
+        c._publish(b, 'finding', 'Use', source['id'])
+        c._context(lead, deliver_messages=False)
+        first = c._publish(lead, 'finding', 'Draft', source['id'])
+        self.assertEqual(first['citation_readiness']['missing'], [source['id']])
+        with self.assertRaises(PolicyDenied):
+            check_packet_references(c, first)
+        a.status, a.turns_used, a.summary = 'failed', 1, 'stopped'
+        c._save_agent(a, 'AGENT_FAILED')
+        view = c._context(lead)
+        self.assertNotIn('private peer note', canonical(view))
+        self.assertEqual(view['lead_overview']['workers'][0]['host_evidence'], [source])
+        self.assertIn(a.id, view['worker_exceptions'])
+        self.assertNotIn(a.id, c.exchange.exceptions([first['id']]))
+        final = c._publish(lead, 'finding', 'Final', source['id'])
+        self.assertTrue(final['citation_readiness']['ready'])
+        check_packet_references(c, final)
+        lineage = [e['payload'] for e in c.store.events(c.id) if e['event_type']=='SOURCE_LINEAGE']
+        self.assertEqual(lineage[0]['citations'][source['id']], {'message': m['id']})
+        self.assertEqual(lineage[-1]['citations'][source['id']], {'relay': m['id']})
+        state = checkpoint_state(c, 0, 'blocked')
+        restored = self.controller(c.task)
+        restore_controller(restored, state, c.task.budget)
+        restored._context(restored.agents[lead.id])
+        self.assertEqual(restored.communication.usage()['messages'], 2)
+        self.assertEqual(len(c.store.records(c.id, 'relay')), 1)
+        check_packet_references(restored, final)
+        with self.assertRaisesRegex(ValueError, 'relay policy'):
+            restore_controller(self.controller(replace(c.task, context=dict(c.task.context, relay_evidence=False))),
+                               state, c.task.budget)
+        self.assertTrue(c.store.verify_integrity())
+
+    async def test_visible_attachment_avoids_relay_and_forged_relay_fails_restore(self):
+        c, lead, a, b = self.exchange_team('autonomous')
+        c.task.context['relay_evidence'] = True
+        source = c._context(a)['task']['assigned_evidence']
+        m = c._send(a, b.id, 'original', evidence_refs=[source['id']])
+        c._context(b)
+        c._publish(a, 'finding', 'Published', 'summary', evidence_refs=[source['id']])
+        c._context(lead)
+        self.assertEqual(c.communication.usage()['messages'], 1)
+        self.assertFalse(c.store.records(c.id, 'relay'))
+        bad = dict(id=source['id'], owner=a.id, to=lead.id, message_id=m['id'],
+                   host_evidence=[dict(source, text='forged')])
+        c.store.put(c.id, 'relay', bad, 'INVALID_FIXTURE', lead.id)
+        with self.assertRaisesRegex(ValueError, 'relay'):
+            c.communication.restore_check()
+
+    async def test_relay_requires_real_attachment_permission_and_budget(self):
+        from aawf.validation import check_packet_references
+        for enabled, cap, attach in [(False, 4, True), (True, 1, True), (True, 4, False)]:
+            c, lead, a, b = self.exchange_team('autonomous', max_messages=cap)
+            c.task.context['relay_evidence'] = enabled
+            ref = c._context(a)['task']['assigned_evidence']['id']
+            c._send(a, b.id, ref, evidence_refs=[ref] if attach else [])
+            c._context(b)
+            c._context(lead)
+            self.assertFalse(c.store.records(c.id, 'relay'))
+            draft = c._publish(lead, 'finding', 'Unsupported', ref+' source-9-forged')
+            self.assertEqual(draft['citation_readiness']['missing'], sorted([ref,'source-9-forged']))
+            with self.assertRaises(PolicyDenied):
+                check_packet_references(c, draft)
+
     def test_dashboard_evidence_packet_validation(self):
         config = dict(request_id='source-attachment', objective='Combine sources',
                       preset='collaborative_swarm', evidence_packets=['one', ''])

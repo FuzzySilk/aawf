@@ -38,6 +38,8 @@ class Exchange:
                 record = event['payload'].get('record', {})
                 if kind == 'ARTIFACT_CREATED' and record['id'] in targets:
                     break
+                if kind == 'SOURCE_RELAY_DELIVERED' and record['owner'] == worker.id:
+                    refs.append(record['id'])
                 if event['agent_id'] != worker.id:
                     continue
                 if kind == 'AGENT_RUNNING':

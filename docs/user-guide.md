@@ -166,8 +166,10 @@ Choose **Collaborative Swarm** and **Autonomous** to see **Completion policy**.
 * **Strict** is the default. Every requested worker must execute and complete.
   Controlled experiments always use this rule.
 * **Accounted** lets the lead finish if a worker fails or reports a blocker
-  after publishing a visible artifact or sending the lead a message. The host
-  requires an executed turn, a recorded stop reason and traceable contributions
+  after publishing a visible artifact, sending the lead a message or contributing
+  an original packet delivered to the lead through an authorized relay before
+  the final draft. The host requires an executed turn, a recorded stop reason
+  and traceable contributions
   before the lead publishes its final answer. This tracks participation. It
   does not establish that a contribution was correct or useful.
 
@@ -295,13 +297,44 @@ that worker even if it rephrased the draft. A successful correction breaks
 the streak. Continuation starts a fresh count. Standby replies have separate
 limits. All model calls still count toward the budget.
 
+### Getting peer evidence to the lead
+
+In **Collaborative Swarm**, choose **Autonomous**, enter the workers' evidence
+packets and enable **Share peer evidence with lead**. Leave it off when a
+private attachment should stay between its original participants. This
+setting also authorizes sending the original to the lead's model provider.
+It is off by default and cannot be changed by continuing a saved run.
+
+After a worker receives an original attachment from its owner, the host can
+copy that packet into the lead's next overview. This works even if the owner
+has stopped. The lead sees the original, without the private conversation.
+A quoted ID, an unread message or an unshared packet cannot authorize the
+copy. The host checks both routes. Each extra delivery counts once against
+the message and byte limits. If the limits prevent retrieval, the overview
+reports `communication_limit`. Direct deliveries and published attachments
+remain available independently.
+
+Python hosts can set `Task.context["relay_evidence"]` to `True` at creation
+for an autonomous direct-peer team with visible agents and evidence packets.
+Look for `SOURCE_RELAY_DELIVERED` in the audit trail. `SOURCE_LINEAGE` links
+each cited full source ID to assignment, message delivery, artifact access
+or a relay. It records unsupported references separately. Receipt and citation
+alone cannot establish that a claim follows from its source.
+
+For autonomous packet tasks the lead's publication result includes
+`citation_readiness`. When `missing` contains IDs, inspect the latest overview,
+request the originals or publish a corrected draft within the remaining
+budget. The host still checks the submitted draft before independent review.
+A ready result covers full source IDs only. Reviewers must still assess
+the facts and conclusions.
+
 ### Automatic quote checks during review
 
 When an evidence-packet team requests independent review of a text artifact,
 AAWF checks the exact candidate before recording an approval.
 
 - Full host source IDs cited in the text must belong to the author or come
-  from messages, artifact reads or overview attachments delivered to that
+  from messages, artifact reads, authorized relays or overview attachments delivered to that
   author. A bad ID goes back to the producer.
 - Every passing criterion requires one to eight verbatim excerpts from the
   assigned artifact's content. The host checks each excerpt separately,

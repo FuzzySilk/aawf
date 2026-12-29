@@ -267,6 +267,8 @@ class Controller:
                              for ref in event['payload']['artifact_ids']}
                     if current - prior:
                         self.emit('OVERVIEW_EVIDENCE_DELIVERED', {'artifact_ids': sorted(current - prior)}, agent)
+            from .evidence_lineage import populate
+            populate(self, context['lead_overview'], deliver_messages, names)
             if self.exchange.accounted:
                 context['worker_exceptions'] = self.exchange.exceptions()
         briefs = [{'worker': b.worker, 'text': b.text} for b in self.task.worker_briefs
@@ -585,7 +587,8 @@ class Controller:
         self.work_ledger.sync()
         self.peer_waits.artifact_published(saved)
         self.exchange.published(agent, saved)
-        return saved
+        from .evidence_lineage import publication
+        return publication(self, agent, saved)
 
     def _spawn(self, agent, objective, metadata, context_mode="fork", role="worker", tools=None,
                budget=None, snapshot=None, duplication_mode="prohibited", files=None, recover_worker_id=None, research_question_id=None):

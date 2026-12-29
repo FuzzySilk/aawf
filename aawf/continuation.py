@@ -81,6 +81,8 @@ def restore_controller(controller, state, budget, *, python_sandbox=None, note='
     """Host-supplied total limits; all previous charges, IDs and verdicts survive."""
     old = Budget(**state['task']['budget'])
     from .recovery_finalization import validate as validate_finalization
+    if state['task']['context'].get('relay_evidence', False) != controller.task.context.get('relay_evidence', False):
+        raise ValueError('Cannot change evidence relay policy on continuation')
     if state['task']['context'].get('swarm_completion', 'strict') != controller.task.context.get('swarm_completion', 'strict'):
         raise ValueError('Cannot change swarm completion policy on continuation')
     if state['task']['context'].get('swarm_exchange', 'standard') != controller.task.context.get('swarm_exchange', 'standard'):

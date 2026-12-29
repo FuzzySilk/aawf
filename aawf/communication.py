@@ -100,6 +100,8 @@ class CommunicationPolicy:
 
     def usage(self):
         messages = self.c.store.records(self.c.id, 'message')
+        if self.c.task.context.get('relay_evidence'):
+            messages.extend(self.c.store.records(self.c.id, 'relay'))
         return {'messages': len(messages), 'bytes': sum(len(canonical(m).encode('utf-8')) for m in messages)}
 
     def admit_messages(self, records):
@@ -115,6 +117,8 @@ class CommunicationPolicy:
         if self.config:
             self.validate_host()
             self.admit_messages([])
+            from .evidence_lineage import restore_check
+            restore_check(self.c)
             from .peer_messages import packet
             for artifact in self.c.store.records(self.c.id, 'artifact'):
                 if 'host_evidence' in artifact:

@@ -433,6 +433,9 @@ approved lead answer. Controlled experiments stay strict.
 In **Collaborative Swarm**, each card also has an optional **Evidence packet**.
 A worker can attach its exact source to a message or published finding.
 In Autonomous mode the lead sees published attachments in its overview.
+Enable [Share peer evidence with lead](docs/user-guide.md#getting-peer-evidence-to-the-lead)
+to deliver original packets shared between workers without forwarding private
+message text. The host flags unsupported source IDs when the lead publishes.
 The [request tracker](docs/user-guide.md#tracking-autonomous-requests) reminds
 agents about unanswered questions and repeated messages. The lead sees
 which peers are waiting without receiving their private exchange.

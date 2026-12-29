@@ -128,6 +128,10 @@ class Task:
                     or not isinstance(org, OrganizationV3) or org.population != 'fixed'
                     or org.communication != 'direct_peer'):
                 raise ValueError('Swarm exchange requires scheduled or autonomous mode and a fixed direct-peer team')
+        relay = self.context.get('relay_evidence', False)
+        if type(relay) is not bool or (relay and (exchange != 'autonomous' or not any(packets)
+                                                  or not self.features.agent_visibility)):
+            raise ValueError('Lead evidence retrieval requires an autonomous swarm with visible agents and evidence packets')
         policy = self.context.get('swarm_completion', 'strict')
         if policy != 'strict':
             from .organization import OrganizationV6

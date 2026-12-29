@@ -46,27 +46,11 @@ def check_packet_references(controller, artifact):
     """Check full AAWF source IDs against the author's assigned and delivered packets."""
     if not requires_quotes(controller.task, artifact['content']):
         return
-    refs = set(re.findall(r'(?<![\w-])source-[0-9]+-[A-Za-z0-9_-]+', artifact['content']))
+    from .evidence_lineage import citations, routes
+    refs = citations(artifact['content'])
     if not refs:
         return
-    from .peer_messages import packet
-    author = controller.agents[artifact['author']]
-    own = packet(controller, author)
-    allowed = {own['id']} if own else set()
-    delivered = {m for e in controller.store.events(controller.id)
-                 if e['agent_id'] == author.id and e['event_type'] == 'MESSAGES_DELIVERED'
-                 for m in e['payload']['ids']}
-    for message in controller.store.records(controller.id, 'message'):
-        if message['to'] == author.id and message['id'] in delivered:
-            allowed.update(s['id'] for s in message.get('host_evidence', []))
-    seen = {ref for event in controller.store.events(controller.id)
-            if event['agent_id'] == author.id and event['event_type'] in ('ARTIFACTS_READ', 'OVERVIEW_EVIDENCE_DELIVERED')
-            for ref in event['payload']['artifact_ids']}
-    for item in controller.store.records(controller.id, 'artifact'):
-        if item['id'] in seen and item.get('host_evidence'):
-            original = packet(controller, controller.agents[item['author']])
-            if original and item['host_evidence'] == [original]:
-                allowed.add(original['id'])
+    allowed = routes(controller, controller.agents[artifact['author']]).keys()
     if refs - allowed:
         raise PolicyDenied('Unrecognized or undelivered source reference. Correct the candidate using '
                            'only full IDs of assigned or delivered host evidence before requesting review.')
