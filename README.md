@@ -530,6 +530,8 @@ The lead must record how every failed or unchecked requirement was addressed bef
 spending another verifier slot. Repair claims appear in the human-readable report;
 fresh independent verification still decides acceptance. See
 [repair coordination and review-budget guidance](docs/repair-coordination.md).
+Program adapters can also use the [bounded automatic repair loop](docs/user-guide.md#automatic-recovery-in-programmed-swarm-workflows)
+to retest changes and obtain a fresh review without rerunning workers.
 
 The adapter also uses phase-aware response parsing, sanitized
 diagnostics, and bounded recovery. Live smoke and investigation runs have now been

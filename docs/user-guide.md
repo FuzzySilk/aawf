@@ -442,6 +442,28 @@ Agents save deliverable files into the workspace. Test execution uses disposable
 
 A host acceptance profile such as `release_sort_v1` runs checks against a predefined contract. Select one only when the task implements that contract. An unrelated profile can correctly reject a program that satisfies your own goal. [Sandbox details](python-sandbox.md) · [Host acceptance](host-acceptance.md)
 
+### Automatic recovery in programmed swarm workflows
+
+A Python adapter can opt into `aawf.program_recovery.review_program` after
+the integrated project passes its initial suite. This is the workflow used by
+the warehouse experiment. The GUI's ordinary lead still manages its own
+repair checklist.
+
+Set `max_repairs` from 0 to 5 (default 2). Zero stops on the first rejection.
+Allow one verifier slot initially plus one for each possible revision, with
+matching lifetime agent slots. Model calls, tool calls, time and cost remain
+subject to the original shared budget. A malformed plan or failed retest
+uses an attempt. The count limits proposals in this loop, not provider
+transport retries, which have a separate budgeted limit.
+
+The lead receives failed and unchecked requirements, findings, current files
+and any failed retest output. It can replace explicitly permitted files and
+add a separate regression test. Existing test files are protected. A bad
+expectation in a protected test can therefore require a separate review.
+The controller checks a new program snapshot, verifies evidence for each
+repair note and requires a fresh independent pass. An exhausted limit, missing
+report or unavailable reviewer slot cannot grant approval.
+
 ### Start from existing code
 
 Use **Start from an existing project** to select and preview input files. Agents work in a confined copy. **Changes** shows the diff, including added and deleted paths. Download the changes ZIP for review or the full project ZIP for the entire working copy. For a public GitHub repository, `project-fetch` can fetch explicitly named files at a full immutable commit SHA.

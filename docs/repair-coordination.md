@@ -5,6 +5,57 @@ but the lead sometimes repaired only the function before spending another review
 slot. A different source hash proved that something changed, not that every
 finding had been addressed.
 
+## Bounded automatic review for program adapters (2026-12-29)
+
+The warehouse adapter calls `aawf.program_recovery.review_program` from the
+lead after its first passing full suite. This example assumes a generator
+adapter that already dispatches AAWF decisions and sends the next lead context
+back into the generator.
+
+```python
+yield from review_program(
+    context, title="Sensor pipeline", summary=delivery_summary,
+    files=current_files, editable=["wire.py", "alarm.py", "calibration.py",
+                                   "station.py", "README.md"],
+    propose=propose_repair, max_repairs=2,
+)
+```
+
+Pass the complete current path-to-text mapping, including the existing tests.
+Supply explicit editable production and documentation paths. The proposal
+generator receives the report, outstanding items, current files, editable
+paths, a fresh test filename and prior attempt feedback. Yield the adapter's
+usual metered model request, then return the JSON text of the plan. Keep model
+reservation and settlement in the provider, including malformed proposals.
+Each model call must have its own reservation.
+
+For example, a documentation-only rejection with one outstanding requirement
+might produce the following plan. File values are full replacements.
+
+```json
+{
+  "changes": {"README.md": "Run python -m unittest discover -v in the project directory."},
+  "notes": {
+    "acceptance_4": {
+      "summary": "Documented the test command and working directory.",
+      "files": ["README.md"]
+    }
+  }
+}
+```
+
+The loop checks all plan entries before the first write. Individual writes
+remain separate audited actions. A failed later action can leave a partially
+edited workspace. The controller checks the actual changed paths, binds
+producer evidence to successful suite events and enforces independent review.
+A new verifier reads all submitted files, including added tests. It must judge
+the full contract independently of the previous verdict.
+
+The attempt limit applies to one invocation. The host retains its cumulative
+budgets and rejected snapshots across restarts. Adapter generators are not
+serialized. A continuation must inspect the saved state and account for prior
+attempts before starting another loop.
+
 ## Implemented behavior
 
 Python program mode now gives the lead a persistent `host_workflow.repair_checklist`.

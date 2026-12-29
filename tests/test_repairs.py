@@ -341,6 +341,97 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.c.agents), 3)
         self.assertTrue(self.store.verify_integrity())
 
+    async def drive_recovery(self, verdicts, limit=2):
+        from aawf.program_recovery import review_program
+        from aawf.store import canonical
+        await self.suite()
+        before = self.files.read('test_app.py')
+        requests = []
+
+        def propose(request):
+            requests.append(request)
+            yield from ()
+            changes = {'app.py': 'def absolute(x): return abs(x)\n',
+                       'README.md': 'Use absolute(-3) to obtain 3.',
+                       request['new_test']: 'import unittest\nfrom app import absolute\nclass Negative(unittest.TestCase):\n def test_negative(self): self.assertEqual(absolute(-3), 3)\n'}
+            return canonical({'changes': changes, 'notes': {
+                row['criterion_id']: {'summary': 'Fix negatives, example and negative test', 'files': list(changes)}
+                for row in request['issues']}})
+
+        context = self.c._context(self.root)
+        cycle = review_program(context, title='Absolute', summary='Program', max_repairs=limit,
+                               files=source_snapshot(self.files.root)[0], editable=['app.py','README.md'],
+                               propose=propose)
+        decision = next(cycle)
+        reviews = []
+        for _ in range(25):
+            if decision.action == 'report_blocker':
+                self.assertIsNone(self.c.final)
+                break
+            result = await self.c.dispatch(self.root, decision.action, decision.arguments)
+            if decision.action == 'request_verification':
+                reviewer = self.c.agents[result['agent_id']]
+                self.c.runners[reviewer.id].cancel()
+                verdict = verdicts[len(reviews)]
+                if verdict == 'passed':
+                    for path in source_snapshot(self.files.root)[0]:
+                        await self.c._tool(reviewer, 'read_file', {'path': path})
+                    await self.suite(reviewer)
+                    await self.c._tool(reviewer, 'run_check', {'code': 'assert True'})
+                ref = self.c._publish(reviewer, 'review', 'Review', 'Inspection')['id']
+                reviews.append(self.c._report(reviewer, verdict, ['checked'], [ref],
+                               criterion_checks=inspection_checks(self.c.task, [ref], status=verdict)))
+            if decision.action == 'complete_program':
+                self.assertTrue(self.c.final)
+                break
+            self.root.last_result = result
+            decision = cycle.send(self.c._context(self.root))
+        else:
+            self.fail('Unbounded recovery')
+        self.assertEqual(self.files.read('test_app.py'), before)
+        self.assertTrue(self.store.verify_integrity())
+        return requests, reviews
+
+    async def test_automatic_repair_gets_fresh_verifier(self):
+        requests, reviews = await self.drive_recovery(['failed','passed'])
+        self.assertEqual(len(requests), 1)
+        self.assertNotEqual(reviews[0]['author'], reviews[1]['author'])
+        self.assertNotEqual(reviews[0]['artifact_id'], reviews[1]['artifact_id'])
+        self.assertEqual(self.c.final['artifacts'], [reviews[1]['artifact_id']])
+        notes = self.store.records(self.c.id, 'repair')
+        self.assertEqual(len(notes), len(requests[0]['issues']))
+        self.assertTrue(all(n['verification_id'] == reviews[0]['id'] and n['tool_event_ids'] for n in notes))
+
+    async def test_automatic_repair_stops_after_limit(self):
+        requests, reviews = await self.drive_recovery(['failed','failed'], limit=1)
+        self.assertEqual((len(requests),len(reviews)), (1,2))
+        self.assertIsNone(self.c.final)
+
+    async def test_automatic_repair_skips_already_approved_program(self):
+        requests, reviews = await self.drive_recovery(['passed'])
+        self.assertFalse(requests)
+        self.assertEqual(self.c.final['artifacts'], [reviews[0]['artifact_id']])
+
+    async def test_automatic_repair_requires_fresh_slot(self):
+        self.c.task = replace(self.c.task, budget=replace(self.c.task.budget, max_agents=2))
+        requests, reviews = await self.drive_recovery(['failed'])
+        self.assertFalse(requests)
+        self.assertEqual(len(reviews), 1)
+        self.assertIsNone(self.c.final)
+
+    async def test_automatic_repair_disabled(self):
+        requests, reviews = await self.drive_recovery(['failed'], limit=0)
+        self.assertEqual((len(requests),len(reviews)), (0,1))
+
+    def test_repair_plan_protects_tests_and_paths(self):
+        from aawf.program_recovery import repair_plan
+        from aawf.store import canonical
+        files = {'app.py':'original','test_app.py':'original'}
+        for path in ('test_app.py', '../bad.py', 'unexpected.py'):
+            plan = {'changes': {path:'replacement'}, 'notes': {'a':{'summary':'changed','files':[path]}}}
+            with self.assertRaises(ValueError):
+                repair_plan(canonical(plan), files, list(files), [{'criterion_id':'a'}], 'test_repair_1.py')
+
     async def test_complete_reject_partial_repair_full_repair_and_independent_review_cycle(self):
         await self.complete_cycle()
 
