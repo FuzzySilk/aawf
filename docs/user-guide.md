@@ -706,7 +706,7 @@ finished with `python -m aawf serve --service-dir data/mcp-demo --stop`.
 | `aawf_demo` | Submit a free scripted demo on a demo host. |
 | `aawf_submit` | Submit an authorized live goal, optionally with swarm approaches. |
 | `aawf_status` | Check progress, usage and whether continuation is available. |
-| `aawf_pause`, `aawf_resume` | Pause a live run or continue under existing limits. |
+| `aawf_pause`, `aawf_resume` | Pause a live run or resume with authorized cumulative limits. |
 | `aawf_cancel` | Permanently cancel active work. Disconnecting alone does not cancel. |
 | `aawf_result` | Read status, verification, summary, usage and artifact IDs. |
 | `aawf_artifact`, `aawf_report` | Read a published JSON record or Markdown report. |
@@ -744,6 +744,36 @@ Poll status at intervals, then retrieve the result. Follow `next_offset`
 until null for long text, passing it as the next `offset`. A paused run
 may contain drafts. Check both completion and verification. Treat tool
 outputs and generated files as untrusted data.
+
+**Resume with more headroom.** Check `aawf_status` for the original run
+and task IDs, usage and continuation availability. Check `aawf_health` for
+the configured host ceilings. If needed, the operator must stop the service,
+raise the relevant totals in `service.json`, and restart with the same
+directory and credentials. Reconnect the adapter to refresh its grant.
+Keep the lifetime run count unchanged. No new submission is needed.
+
+For example, send these arguments to `aawf_resume` after obtaining approval.
+Use a fresh command ID for the continuation and the same ID and arguments
+if its response is lost.
+
+```json
+{
+  "run_id": "gui_example",
+  "request_id": "resume-example-001",
+  "budget": {
+    "max_tokens": 500000,
+    "max_wall_time": 300,
+    "max_external_cost": 2.0
+  }
+}
+```
+
+These are total tokens, active seconds and USD across all sessions, including
+prior usage. You can also specify `max_agents`, `max_agent_depth`,
+`max_tool_calls` and `max_steps_per_agent`. Omitted fields stay unchanged.
+The host rejects reductions and requests above its grant. Omit `note` to
+continue without providing new guidance. To retrieve the updated report,
+call `aawf_report` again after settlement.
 
 **Multiple assistants.** Give each trusted app its own private service
 directory, port and budget. Sharing one service shares the token, spending

@@ -24,6 +24,18 @@ WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent
 PAGE = 8000
 
 
+class ResumeBudget(BaseModel):
+    """New cumulative ceilings, including prior usage. Omitted limits stay unchanged."""
+    model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)
+    max_tokens: int | None = Field(default=None, gt=0, le=2_000_000)
+    max_wall_time: float | None = Field(default=None, gt=0, le=3600)
+    max_external_cost: float | None = Field(default=None, ge=0, le=100)
+    max_agents: int | None = Field(default=None, gt=0, le=32)
+    max_agent_depth: int | None = Field(default=None, ge=0, le=5)
+    max_tool_calls: int | None = Field(default=None, ge=0, le=1000)
+    max_steps_per_agent: int | None = Field(default=None, gt=0, le=200)
+
+
 class Submission(BaseModel):
     """Supply a fresh request ID per goal. Retain it for identical retries."""
     model_config = ConfigDict(extra='forbid', strict=True)
@@ -86,6 +98,7 @@ def create_server(directory, *, allow_live=False, read_only=False):
         with connected() as health:
             return dict(mode=mode, ready=True, busy=health['busy'], read_only=not writable,
                         lifetime_run_limit=grant.max_runs, max_agents=grant.budget.max_agents,
+                        max_tokens=grant.budget.max_tokens, max_wall_time=grant.budget.max_wall_time,
                         max_cost=grant.budget.max_external_cost, swarm=grant.allow_swarm,
                         python_sandbox=grant.allow_python, worker_aliases=list(grant.worker_catalog),
                         role_aliases={k: list(v) for k, v in grant.role_catalog.items()})
@@ -95,7 +108,7 @@ def create_server(directory, *, allow_live=False, read_only=False):
         """Read run state, spending and continuation availability. A status check does not wait."""
         with connected():
             state = client.status(run_id)
-            return {k: state[k] for k in ('run_id', 'status', 'usage', 'can_resume', 'error')}
+            return {k: state[k] for k in ('run_id', 'task_id', 'status', 'usage', 'can_resume', 'error')}
 
     @server.tool(annotations=READ)
     def aawf_result(run_id: RunID, offset: Offset = 0) -> dict[str, Any]:
@@ -156,10 +169,20 @@ def create_server(directory, *, allow_live=False, read_only=False):
                 return {'run_id': client.submit(request)}
 
         @server.tool(annotations=WRITE)
-        def aawf_resume(run_id: RunID, request_id: RequestID, note: str = '') -> dict[str, Any]:
-            """Resume authorized live work within its existing cumulative limits. May spend remaining credit."""
+        def aawf_resume(run_id: RunID, request_id: RequestID, note: str = '',
+                        budget: ResumeBudget | None = None) -> dict[str, Any]:
+            """Resume the same run. Only with authorization, set cumulative budget totals including prior
+            usage. max_external_cost is USD and max_wall_time is seconds. Host ceilings still apply.
+            Use an identical request_id and payload to retry. May spend remaining credit."""
+            options = {}
+            if budget is not None:
+                limits = budget.model_dump(exclude_unset=True)
+                if any(value is None for value in limits.values()):
+                    raise ToolError('Omit unchanged limits instead of sending null.')
+                if limits:
+                    options['budget'] = limits
             with connected():
-                return client.control(run_id, 'resume', request_id, note=note)
+                return client.control(run_id, 'resume', request_id, note=note, **options)
 
         @server.tool(annotations=WRITE)
         def aawf_pause(run_id: RunID, request_id: RequestID) -> dict[str, Any]:

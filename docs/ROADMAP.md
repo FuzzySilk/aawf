@@ -1394,6 +1394,10 @@ deliverable without managing agent conversations themselves.
   [free example](../examples/mcp_demo.py) and [integration tests](../tests/test_mcp.py).
   The official Python client exercised a scripted run and simulated live
   controls. Legacy discovery also passed. No external assistant was configured.
+  - [x] **December 30, 2026** — MCP resume accepts authorized cumulative
+    limits on the existing run. Tested grant increases across service
+    restart, rejected reductions and excess limits, and checked that a
+    repeated command returns the same handle.
 - [ ] **9.5 — Reusable roles and team templates.** Save named expert roles,
   briefs, approved model choices and team layouts. Recheck grants on use.
 - [ ] **9.6 — Application notifications.** Deliver completion, pause and
