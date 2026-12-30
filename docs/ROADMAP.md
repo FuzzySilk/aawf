@@ -1,6 +1,6 @@
 # AAWF roadmap and progress
 
-Updated December 2, 2026. This consolidates the open work in the detailed TODO,
+Updated December 30, 2026. This consolidates the open work in the detailed TODO,
 reliability plan and owner-confirmed design commitments. It is an ordered backlog,
 not a promise that every research idea must ship before the harness is useful.
 
@@ -27,6 +27,12 @@ lessons library are documented there. Implementation and experiments remain open
 this design record does not mark existing milestones complete or relax final verification.
 
 ## What comes next
+
+**December 30, 2026** — [Section 9](#9-aawf-as-a-reusable-agent-execution-service)
+is the current implementation track. See also [future enhancements](#additional-future-enhancements).
+The earlier sequence below records how the harness developed.
+
+### Earlier priorities
 
 1. **Minimal reliable baseline achieved:** the saved repair completed independent
    review and host acceptance. A subsequent fresh two-worker trial passed strict
@@ -1354,6 +1360,60 @@ preserve the strict profile, and explicitly select review/delegation policies.
   controls covered an unreviewed dashboard draft, retained negative findings,
   rejected and corrected artifacts, unsupported tool combinations and legacy presets.
   [Run instructions](team-presets.md#proposed-flexible-harness-profile).
+
+## 9. AAWF as a reusable agent execution service
+
+Added December 30, 2026. Build on the local v1 contract in section 6A.
+Keep the CLI, dashboard, controller and verification boundaries intact.
+Applications should be able to delegate a bounded task and retrieve a checked
+deliverable without managing agent conversations themselves.
+
+- [x] **9.1 — Scoped swarm configuration, December 30, 2026.** Add explicit
+  host grants for dashboard swarm presets, team settings, exchange and
+  completion modes, evidence routing, worker assignments and model aliases.
+  Keep prices, credentials, review and ceilings host-controlled. Check
+  retries and revalidate model grants on continuation. See the
+  [caller guide](architecture.md#swarm-settings-for-scoped-callers) and
+  [offline tests](../tests/test_caller_swarm.py). External providers were
+  simulated for the HTTP lifecycle check.
+- [ ] **9.2 — Simplified Python SDK.** Build on LocalClient with a short
+  submission API, typed outcomes, waiting, cancellation and artifact export.
+- [ ] **9.3 — Headless local service.** Package the existing loopback server
+  with a standalone launcher, configuration, health checks and clean shutdown.
+- [ ] **9.4 — MCP server.** Expose scoped submission, status, controls and
+  retrieval as discoverable tools for compatible AI clients.
+- [ ] **9.5 — Reusable roles and team templates.** Save named expert roles,
+  briefs, approved model choices and team layouts. Recheck grants on use.
+- [ ] **9.6 — Application notifications.** Deliver completion, pause and
+  failure events with authenticated callbacks, bounded retries and deduplication.
+- [ ] **9.7 — Integration developer guide.** Provide runnable examples for
+  Python, HTTP and MCP, including failures, budgets and safe retries.
+- [ ] **9.8 — Independent application trial.** Have an external application
+  delegate a realistic task, retrieve the reviewed result and handle a pause
+  or failure. Keep any specific project integration separately authorized.
+
+## Additional future enhancements
+
+Recorded December 30, 2026. These extend completed work. Existing optional
+items retain their original scope and dates in sections 2 and 5.
+
+- [ ] Validate isolated test adjudication on a real disputed expectation and
+  a correct test that must survive a challenge. Scripted controls already pass.
+- [ ] Extend bounded automatic verification recovery from adapters into
+  routine dashboard and CLI programming workflows.
+- [ ] Compare mixed-model role assignments for quality, latency and cost.
+  Reusable agent personas are tracked once under 9.5.
+- [ ] Test larger autonomous swarms for coordination overhead and useful output.
+- [ ] Improve the learned scheduler against the heuristic on more held-out tasks.
+- [ ] Retrieve relevant reviewed lessons automatically with provenance and
+  caller isolation. Keep private histories separate.
+- [ ] Expand sandbox language and dependency support with reproducible checks.
+- [ ] Study peer challenge, correction and synthesis with matched evidence trials.
+- [ ] Consolidate superseded TODOs and older roadmap summaries while preserving history.
+
+Deferred options remain mutation testing (section 2), blinded human confidence
+calibration (section 2) and remote multi-user hosting (section 5). The local
+service in 9.3 does not require a remote deployment.
 
 ## Suggested sequence
 

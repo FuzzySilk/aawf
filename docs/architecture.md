@@ -192,6 +192,71 @@ Generate each request key before sending it and save it with the submission.
 `python -m examples.local_lifecycle` exercises the client against a disposable
 local host with scripted model responses and no paid API calls.
 
+### Swarm settings for scoped callers
+
+The host opts in with `allow_swarm=True`. Existing grants retain their
+previous behavior. For example, a host can offer a local worker and a named
+OpenAI lead using settings it already validated. Replace the example Ollama
+model with an installed model. The host supplies actual OpenAI pricing per
+million tokens and credentials through its normal configuration.
+
+```python
+from aawf import Budget
+from aawf.caller_host import CallerGrant, caller_server
+
+def serve(private_token, openai_model, input_price, output_price):
+    grant = CallerGrant(
+        Budget(max_agents=6, max_external_cost=1.00), allow_swarm=True,
+        worker_catalog={"local": {"provider": "ollama", "model": "qwen2.5:7b"}},
+        role_catalog={"lead": {"primary": {
+            "model": openai_model, "input_price": input_price,
+            "output_price": output_price, "reasoning_effort": "medium",
+        }}},
+    )
+    with caller_server("caller-data", "planner", private_token, grant, port=8766) as server:
+        server.serve_forever()
+```
+
+Use a model that supports the configured effort. Share the token privately
+with the local client. This example starts a **paid** task when called. Save
+the request ID before submission and reuse it only for an identical retry.
+
+```python
+from aawf.local_client import LocalClient
+
+def plan_release(private_token, request_id):
+    client = LocalClient(8766, private_token)
+    return client.submit({
+        "request_id": request_id,
+        "objective": "Draft a release plan with rollback triggers and a rehearsal.",
+        "acceptance": ["Name the rollback owner and give a measurable stop condition."],
+        "preset": "collaborative_swarm",
+        "team": {"approaches": ["Operator workflow", "Failure cases", "Rollback drill"]},
+        "swarm_exchange": "autonomous", "swarm_completion": "accounted",
+        "worker_models": {"2": "local"}, "role_models": {"lead": "primary"},
+    })
+```
+
+Worker numbers are one-based strings. The worker catalog supports OpenAI,
+Anthropic, xAI, Groq and Ollama. Remote entries require host-supplied model
+IDs and prices. Role choices are OpenAI routes scoped separately to lead,
+worker, synthesizer or verifier. Omitted choices inherit the host defaults.
+A numbered worker override takes precedence over the worker role. Each
+approved remote route can receive task data, so grant only appropriate routes.
+On resume, the saved routes must still match the grant or the current default
+for that role. A changed price requires attention before continuation.
+
+Scoped callers may use `collaborative_swarm`, `coordinated_team` or
+`controlled_experiment` with the dashboard's team validation. Independent
+review stays required. Scheduled exchange uses strict completion. Accounted
+completion requires an eligible autonomous swarm. Evidence packets, relay,
+review access and completion reserves follow the dashboard rules. File
+assignments and Python briefs still require their underlying permissions.
+Granting swarm configuration alone enables neither file tools nor Python.
+A caller with file access can narrow a run with `artifact_only=True`.
+Raw provider settings, keys, arbitrary organization declarations, web access
+and verification overrides remain outside this interface.
+
 ## From goal to deliverable
 
 ```mermaid

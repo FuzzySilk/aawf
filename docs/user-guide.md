@@ -555,6 +555,11 @@ Save the returned run ID. Retrieve the settled result with `GET /api/v1/runs/{ru
 
 For narrower permissions, a host can register a scoped local caller with its own token, workspace, run count and budget grant. For embedding in Python, construct a `Task`, `Budget`, provider and `Controller`, supply a store, and await `controller.run()`. A host can register tools, permissions, approval callbacks, custom context and deterministic acceptance checks. Use a fresh controller per task and trusted plugins. The default dashboard serves one active local run at a time; the agents within it can work concurrently. Remote multi-user hosting remains optional future work. [Request and result formats, lifecycle operations and scoped caller example](architecture.md#local-task-and-result-contract-v1)
 
+For a mixed team from another app, have the host enable `allow_swarm` and
+name the available models. The caller chooses aliases for individual workers
+and roles. See [the scoped swarm example](architecture.md#swarm-settings-for-scoped-callers)
+for a three-worker Autonomous run with Accounted completion.
+
 ### Reuse findings from earlier agents
 
 Use the private lessons library to record an incident or discovery, what happened, supporting evidence and advice. Run `python -m aawf lessons --library data/my-project search` to find entries. Use the library's `add`, `show`, `review` and `export` subcommands to record and check one. Export a reviewed entry as Markdown and explicitly attach it to a future task. This gives a team reusable experience with a known source and keeps unrelated histories separate.
