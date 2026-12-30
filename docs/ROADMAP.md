@@ -1388,8 +1388,12 @@ deliverable without managing agent conversations themselves.
   live modes, a directory lease and graceful shutdown. [Process tests](../tests/test_service.py)
   verified retry and restart, including pausing active work with a simulated
   provider and resuming the original run. [Setup guide](user-guide.md#headless-local-service).
-- [ ] **9.4 — MCP server.** Expose scoped submission, status, controls and
-  retrieval as discoverable tools for compatible AI clients.
+- [x] **9.4 — MCP server, December 30, 2026.** Optional stdio adapter for
+  scoped submission, status, pause, resume, cancellation and paged results,
+  artifacts, reports and verified source. [Client setup](user-guide.md#connecting-an-mcp-client),
+  [free example](../examples/mcp_demo.py) and [integration tests](../tests/test_mcp.py).
+  The official Python client exercised a scripted run and simulated live
+  controls. Legacy discovery also passed. No external assistant was configured.
 - [ ] **9.5 — Reusable roles and team templates.** Save named expert roles,
   briefs, approved model choices and team layouts. Recheck grants on use.
 - [ ] **9.6 — Application notifications.** Deliver completion, pause and

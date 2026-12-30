@@ -24,7 +24,7 @@ raise SystemExit(main())
 """
 
 
-class ServiceTests(unittest.TestCase):
+class ServiceFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -81,6 +81,8 @@ class ServiceTests(unittest.TestCase):
         self.assertNotIn((self.root / 'caller.key').read_text().strip(), output)
         self.process = None
 
+
+class ServiceTests(ServiceFixture):
     def test_real_cli_demo_health_and_restart(self):
         self.command('--init', '--port', str(self.port))
         original = (self.root / 'caller.key').read_bytes()

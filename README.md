@@ -10,7 +10,7 @@ Version 0.1.0 remains under active development. This overview was checked agains
 the implementation on **December 29, 2026**. The original specification describes a broader design; implemented
 capabilities and remaining work are distinguished below.
 
-**No third-party runtime dependencies.** The offline demo needs no credentials.
+**The core has no third-party runtime dependencies.** The offline demo needs no credentials.
 Windows, macOS, and Linux are supported; this build was validated on Windows with
 Python 3.10. The implementation includes a library, CLI, local browser dashboard,
 and offline HTML debugger. See the [remaining roadmap](docs/ROADMAP.md)
@@ -49,6 +49,11 @@ without sharing provider keys. Run `python -m examples.local_lifecycle` for a fr
 In another terminal, use `python -m aawf serve --check` or
 `python -m aawf serve --stop`. See [headless setup](docs/user-guide.md#headless-local-service)
 for SDK access, live configuration and background operation.
+
+**Connect a local AI assistant.** The optional [MCP server](docs/user-guide.md#connecting-an-mcp-client)
+lets a stdio client discover AAWF, submit a bounded job and retrieve its work.
+Install with `python -m pip install -e ".[mcp]"`. Live runs are read-only through
+this adapter until you explicitly enable paid operations.
 
 ## How AAWF works
 

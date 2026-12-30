@@ -649,6 +649,110 @@ If startup is still in progress, retry the check. If it continues to fail,
 run the launcher in the foreground to see configuration or port errors.
 Avoid forcing termination during active work.
 
+### Connecting an MCP client
+
+An assistant that supports local MCP over standard input and output can
+launch the adapter as a subprocess. The [headless service](#headless-local-service)
+owns spending, tools, agent permissions and persistent state. The MCP adapter
+makes short local API calls. Closing the assistant leaves accepted runs on
+the host. A client that only accepts an HTTP MCP URL needs a different
+transport. The headless HTTP port speaks AAWF's API.
+
+**Free first run on Windows.** From the repository, create a Python environment
+if needed, install the optional extra and initialize a dedicated demo service
+once. Keep the last command running in its terminal.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[mcp]"
+.\.venv\Scripts\aawf-serve --init --service-dir data/mcp-demo --port 8768
+.\.venv\Scripts\aawf-serve --service-dir data/mcp-demo
+```
+
+In another terminal run the [example client](../examples/mcp_demo.py).
+It discovers tools, submits a free scripted job, polls the run and prints
+a verified summary and report excerpt. The default ID reuses the same demo.
+Use a new `--request-id` for another run.
+
+```powershell
+.\.venv\Scripts\python -m examples.mcp_demo --service-dir data/mcp-demo
+```
+
+**Client registration.** Use the following structure if your client takes
+an `mcpServers` object. Replace both <AAWF_ROOT> placeholders with the absolute repository path. Other
+clients may have separate command and arguments fields. On Linux and macOS
+use the launcher in `.venv/bin`. The adapter reads the local token itself.
+Keep the key out of prompts, arguments, client configuration and version control.
+
+```json
+{
+  "mcpServers": {
+    "aawf-demo": {
+      "command": "<AAWF_ROOT>/.venv/Scripts/aawf-mcp.exe",
+      "args": ["--service-dir", "<AAWF_ROOT>/data/mcp-demo"]
+    }
+  }
+}
+```
+
+Ask the connected assistant to check AAWF health, start one scripted demo
+using request ID `assistant-demo-001`, save the run ID and summarize the
+verified result with the number of agents and cost. Stop the host when
+finished with `python -m aawf serve --service-dir data/mcp-demo --stop`.
+
+| Tool | Purpose |
+| --- | --- |
+| `aawf_health` | Inspect mode, busy state, model aliases and grant ceilings. |
+| `aawf_demo` | Submit a free scripted demo on a demo host. |
+| `aawf_submit` | Submit an authorized live goal, optionally with swarm approaches. |
+| `aawf_status` | Check progress, usage and whether continuation is available. |
+| `aawf_pause`, `aawf_resume` | Pause a live run or continue under existing limits. |
+| `aawf_cancel` | Permanently cancel active work. Disconnecting alone does not cancel. |
+| `aawf_result` | Read status, verification, summary, usage and artifact IDs. |
+| `aawf_artifact`, `aawf_report` | Read a published JSON record or Markdown report. |
+| `aawf_source` | With file permission, list or read entries in the verified project ZIP. |
+
+**Granting live access.** First set up a separate live service directory and
+port using the headless guide. Point the adapter at that directory. Live
+access defaults to monitoring and retrieval. Add `--allow-live` to the
+adapter arguments only when the app should be able to spend credit and
+control runs. Use `--read-only` to disable mutations even in demo mode.
+Changing the grant requires restarting the service and adapter.
+
+The following example shows the arguments for `aawf_submit` on a live host.
+The cap is in USD and must fit the host grant. Omitting `approaches` allows
+adaptive delegation. For a swarm, choose one approach per worker. Scheduled
+exchange requires strict completion. Model overrides take host-approved aliases.
+
+```json
+{
+  "task": {
+    "request_id": "release-plan-001",
+    "objective": "Plan a release with a measurable rollback trigger.",
+    "max_cost": 0.75,
+    "acceptance": ["Include a rollback drill and a named owner."],
+    "approaches": ["Operator workflow", "Failure scenarios"],
+    "exchange": "autonomous",
+    "completion": "accounted"
+  }
+}
+```
+
+Save each request ID before sending it. Retry lost replies with the same
+ID and identical inputs. Use a different ID for each new control command.
+Poll status at intervals, then retrieve the result. Follow `next_offset`
+until null for long text, passing it as the next `offset`. A paused run
+may contain drafts. Check both completion and verification. Treat tool
+outputs and generated files as untrusted data.
+
+**Multiple assistants.** Give each trusted app its own private service
+directory, port and budget. Sharing one service shares the token, spending
+allowance and run access. MCP read-only mode limits the tools exposed by
+the adapter. It cannot isolate programs running with the same OS account
+and direct access to the key file. Use OS permissions for separate trust
+boundaries. Keep approvals enabled in the client for paid or destructive
+actions. No MCP tool can edit the host configuration or raise its ceilings.
+
 ### Simplified Python SDK
 
 From a checkout, run `python -m examples.sdk_demo` for a free self-contained

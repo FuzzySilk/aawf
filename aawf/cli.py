@@ -406,6 +406,10 @@ def dashboard_main():
     return main(['gui', *sys.argv[1:]])
 
 
+def mcp_main():
+    return main(['mcp', *sys.argv[1:]])
+
+
 def service_main():
     return main(['serve', *sys.argv[1:]])
 
@@ -419,6 +423,11 @@ def main(argv=None):
     check.add_argument('--profile', choices=PROFILES, default='stdlib')
     prepare = sub.add_parser('sandbox-prepare', help='Prepare a host-approved package image; uses network, no API credits')
     prepare.add_argument('--profile', choices=PROFILES[1:], required=True)
+    mcp = sub.add_parser('mcp', help='Expose scoped AAWF tools to an MCP client over stdio')
+    mcp.add_argument('--service-dir', type=Path, default=Path('data/service'))
+    mode = mcp.add_mutually_exclusive_group()
+    mode.add_argument('--allow-live', action='store_true', help='Enable live submissions and controls for a live grant')
+    mode.add_argument('--read-only', action='store_true', help='Expose only monitoring and retrieval tools')
     from .service import add_arguments
     add_arguments(sub.add_parser('serve', help='Run the headless local SDK service'))
     gui = sub.add_parser("gui", help="Open the local goal-entry and live agent dashboard")
@@ -560,6 +569,14 @@ def main(argv=None):
     changes.add_argument('--output', type=Path, required=True, help='New ZIP path; existing files are not overwritten')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'mcp':
+            try:
+                from .mcp_server import create_server
+            except ImportError:
+                raise ValueError('Install the MCP extra with python -m pip install ".[mcp]"') from None
+            server = create_server(args.service_dir, allow_live=args.allow_live, read_only=args.read_only)
+            server.run(transport='stdio')
+            return 0
         if args.command == 'serve':
             from .service import execute_service
             return execute_service(args)
