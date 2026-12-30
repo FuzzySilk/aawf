@@ -1420,9 +1420,11 @@ deliverable without managing agent conversations themselves.
   cover the same verified job across HTTP, Python and MCP, retry after restart,
   a budget pause, an excessive request and a duplicate continuation.
   Includes failure handling, live grant examples and callback reconciliation.
-- [ ] **9.8 — Independent application trial.** Have an external application
-  delegate a realistic task, retrieve the reviewed result and handle a pause
-  or failure. Keep any specific project integration separately authorized.
+- [x] **9.8 — Independent application trial, December 30, 2026.**
+  The [standalone dispatch desk](integration-guide.md#independent-dispatch-trial)
+  recovered the original swarm after a budget pause and restart, matched two
+  signed callbacks and fetched the reviewed result and report. The allocation
+  passed separate arithmetic checks. No other project was connected.
 
 ## Additional future enhancements
 

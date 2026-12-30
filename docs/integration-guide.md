@@ -344,3 +344,87 @@ Run `python -m unittest tests.test_integration_guide` to check the walkthrough
 in isolated directories. The MCP case skips if the optional dependency is
 absent. For the complete service contract see the
 [architecture notes](architecture.md#local-task-and-result-contract-v1).
+
+## Independent dispatch trial
+
+On December 30, 2026 the [dispatch desk](../examples/dispatch_desk.py) ran as a
+separate Python process with isolated mode and site packages disabled. It used
+standard-library HTTP and a signed callback inbox. It received paths to two
+local keys and used no AAWF imports, provider credentials or direct trace reads.
+
+**Business question.** How much of three orders can a warehouse safely fill
+at noon? The synthetic ledger contains a duplicated shipment scan, quarantined
+units, a safety reserve and an unconfirmed future receipt. One worker reconciled
+stock and another checked allocation and promise risks. Both saw the same data.
+The lead synthesized one memo and a separate verifier passed all three checks.
+
+**Observed result.** The app started a live-mode swarm with a zero cost limit
+and received a signed budget pause before any model usage. Both processes
+stopped. The restarted app replayed its submission, recovered the original run
+and continued it under an explicitly authorized cumulative limit. Both original
+workers and the lead resumed. The pause and completion notifications each
+arrived on the first attempt. The app polled status and required a matching
+signed notification before acting. It downloaded the reviewed result and
+Markdown report and independently checked the numeric allocation.
+
+| Physical stock | Allocatable | Fill A | Fill B | Fill C | Backorder |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 160 | 125 | 80 | 45 | 0 | 35 |
+
+Subtracting the 20 quarantined and 15 reserved units leaves 125 to dispatch.
+The unconfirmed receipt cannot support promises. Order B still needs 15 and
+order C needs 20. No shipment was issued.
+
+**Limits of this result.** This one GPT-5.4 trial exercised autonomous exchange
+and Accounted completion. The trace showed lead coordination and separate
+worker findings without direct worker-to-worker messages. The run demonstrates
+application integration and restart before funding. It does not establish
+that a swarm outperforms one agent, or test interruption during a paid call.
+The client checks the numeric line. Human review still matters for prose.
+After the live run the example gained stricter checks for a separate reviewer,
+exact artifact identity and line format, plus a plain memo export. These were
+checked against the saved result without a second paid run.
+
+### Reproducing the dispatch trial
+
+For a free check run `python -m unittest tests.test_dispatch_desk`. This uses
+an isolated temporary host and a simulated reservation. It covers restart,
+duplicate delivery, tampering and rejection of incorrect results.
+
+For a real trial use a **fresh private directory** with the host's provider
+settings ready. The service requires the live swarm grant. Initialize once.
+
+```powershell
+python -m aawf serve --init --live --service-dir data/dispatch --port 8788
+python -m aawf callbacks --init --service-dir data/dispatch --port 8789
+```
+
+Before starting the service, edit the existing `grant.budget` fields in
+`data/dispatch/service.json`. The trial used `max_tokens=550000`,
+`max_output_tokens=4096`, `max_wall_time=600`, `max_steps_per_agent=22`
+and `max_external_cost=2`. Keep the one-run limit, six agent slots and
+artifact-only settings. Use accurate host pricing. Start the service.
+
+```powershell
+python -m aawf serve --service-dir data/dispatch --env-file .env
+```
+
+In another terminal, start the client. Its default authorization is zero.
+
+```powershell
+python -I -S examples/dispatch_desk.py --caller-key data/dispatch/caller.key --callback-key data/dispatch/callback.key --output data/dispatch-inbox
+```
+
+Expect a signed pause and a HOLD with exit code 2. Stop the service using
+`python -m aawf serve --stop --service-dir data/dispatch`. Start it again
+with the same configuration. Keep the same client output directory and keys.
+**Only if authorized to spend up to USD 2**, repeat the client command with
+`--authorize-usd 2` appended. It funds only a resumable budget pause with
+zero recorded usage. A further pause requires operator review. Keep one client
+and one output directory per trial. Replaying an existing completed job
+retrieves the same outcome.
+
+Inspect `completed.json`, `report.md` and, after the numeric and review checks
+pass, `dispatch-memo.md`. Treat the inbox and exports as private. The client
+fails closed on missing notifications or an unexpected result. Check delivery
+counts and service status before retrying. Stop the service when finished.

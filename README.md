@@ -40,6 +40,8 @@ hooks. The dashboard does not automatically rewrite failing tests.
 
 **Calling AAWF from another app?** Start with the [integration developer guide](docs/integration-guide.md).
 Run one free job through HTTP, Python and MCP, then practice recovery after a budget pause.
+The [dispatch desk trial](docs/integration-guide.md#independent-dispatch-trial)
+shows how a separate application recovered a paused swarm and checked its reviewed answer.
 Try the [simplified Python SDK](docs/user-guide.md#simplified-python-sdk)
 with `python -m examples.sdk_demo`. This free example saves the result artifacts
 and a Markdown report. For the underlying protocol, see the [local HTTP API and Python client](docs/architecture.md#scoped-local-callers).
