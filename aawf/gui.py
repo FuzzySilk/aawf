@@ -988,7 +988,8 @@ def make_server(dashboard, port=8765, *, caller_token=None):
             self.wfile.write(body)
 
         def allowed(self, api=False):
-            if caller_token is not None and not urlsplit(self.path).path.startswith('/api/v1/runs'):
+            route = urlsplit(self.path).path
+            if caller_token is not None and route != '/api/v1/health' and not route.startswith('/api/v1/runs'):
                 self.send(404, {'error': 'Not found'})
                 return False
             hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
@@ -1007,7 +1008,14 @@ def make_server(dashboard, port=8765, *, caller_token=None):
             if not self.allowed(path.startswith("/api/")):
                 return
             try:
-                if path == "/":
+                if path == '/api/v1/health':
+                    with dashboard.lock:
+                        busy = any(r.state in ACTIVE for r in dashboard.runs.values())
+                        ready = not dashboard.closed and dashboard.thread.is_alive()
+                    self.send(200, dict(version=1, ready=ready, busy=busy,
+                                        mode=getattr(self.server, 'service_mode', 'embedded'),
+                                        instance=getattr(self.server, 'service_id', None)))
+                elif path == "/":
                     options = ''.join(f'<option value="{escape(key)}">{escape(spec["label"])}</option>'
                                       for key, spec in ACCEPTANCE_PROFILES.items())
                     page = (assets / "index.html").read_text(encoding="utf-8")

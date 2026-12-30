@@ -137,6 +137,10 @@ class AAWF:
     def __init__(self, token: str, port: int = 8765, *, request_timeout: float = 10):
         self._client = LocalClient(port, token, timeout=request_timeout)
 
+    def health(self) -> dict[str, Any]:
+        """Read authenticated service readiness without submitting work."""
+        return self._client.health()
+
     def attach(self, run_id: str) -> RunHandle:
         if not isinstance(run_id, str) or not re.fullmatch('[a-z0-9_]+', run_id):
             raise ValueError('Invalid run ID')

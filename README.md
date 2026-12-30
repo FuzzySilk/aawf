@@ -44,6 +44,12 @@ and a Markdown report. For the underlying protocol, see the [local HTTP API and 
 A host can now grant [mixed-model swarm settings](docs/architecture.md#swarm-settings-for-scoped-callers)
 without sharing provider keys. Run `python -m examples.local_lifecycle` for a free integration check.
 
+**Run without a browser.** Initialize a free scripted service once with
+`python -m aawf serve --init`, then start it with `python -m aawf serve`.
+In another terminal, use `python -m aawf serve --check` or
+`python -m aawf serve --stop`. See [headless setup](docs/user-guide.md#headless-local-service)
+for SDK access, live configuration and background operation.
+
 ## How AAWF works
 
 The agents propose actions. The host controller schedules their turns, enforces

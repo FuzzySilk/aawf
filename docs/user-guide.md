@@ -560,6 +560,95 @@ name the available models. The caller chooses aliases for individual workers
 and roles. See [the scoped swarm example](architecture.md#swarm-settings-for-scoped-callers)
 for a three-worker Autonomous run with Accounted completion.
 
+### Headless local service
+
+Run AAWF as a local process for one trusted caller without a browser.
+The service accepts one active job at a time. Agents within a job can
+work concurrently. It binds only to `127.0.0.1` and serves the versioned API.
+There is no dashboard, provider-key editor, remote access or automatic startup
+at login. After installation, `aawf-serve` accepts the same flags as
+`python -m aawf serve`.
+
+**Try it free.** Run these commands from the same project directory.
+Initialize once, then start the process.
+
+```powershell
+python -m aawf serve --init
+python -m aawf serve
+```
+
+The first command creates `data/service/service.json` and a random
+`data/service/caller.key`. It refuses to replace existing settings.
+Keep the directory private to your OS account. Give the calling app only
+its token and port. The token permits access to this caller's runs.
+Never commit or paste it into a goal. Demo mode accepts only scripted
+demo submissions and starts with a lifetime allowance of ten demos.
+
+In a second terminal run `python -m aawf serve --check`. The authenticated
+response shows readiness, mode, activity and a per-process identifier.
+It checks the listener without spending money. It does not test provider
+billing, Docker availability or remaining quota. Try this in Python from
+the project directory.
+
+```python
+from pathlib import Path
+from aawf import AAWF
+
+token = Path("data/service/caller.key").read_text().strip()
+client = AAWF(token, port=8766)
+print(client.health())
+run = client.demo(request_id="first-service-demo")
+print(run.run_id)
+print(run.wait(timeout=30).summary)
+```
+
+Use `python -m aawf serve --stop` from the second terminal or press Ctrl+C
+in the first. Wait for the service to exit before restarting. Shutdown closes
+the listener and requests a pause for active work. Interrupted calls may
+carry uncertain usage. On restart use the same directory and
+`client.attach(run_id)` to inspect status. A paused live run needs explicit
+`resume()`. Scripted demos cannot resume. Repeating an identical submission
+with its original request ID returns the saved handle.
+
+**Configure live work.** Create a separate directory and token. Supply the
+usual OpenAI model, price and key settings first. These commands initialize
+and launch a live host on port 8767. Starting it makes no model calls.
+Submitting a live task can spend credit.
+
+```powershell
+python -m aawf serve --init --live --service-dir data/live --port 8767
+python -m aawf serve --service-dir data/live --env-file .env
+python -m aawf serve --service-dir data/live --check
+python -m aawf serve --service-dir data/live --stop
+```
+
+Run the last two commands in another terminal. Use the same `--service-dir`
+for every management operation. By default live mode permits one lifetime
+run with a cumulative [amount omitted] ceiling, six agent slots, swarm configuration and
+artifact-only access. With the service stopped, edit `grant` in
+`service.json` to change `max_runs`, `budget`, `allow_swarm`, `allow_files`,
+`allow_python`, `worker_catalog` or `role_catalog`. Python requires both file
+and Python grants plus the sandbox. [Model alias examples](architecture.md#swarm-settings-for-scoped-callers)
+use the same grant fields. Keep provider credentials in the host environment
+or its selected .env file. Restarting preserves lifetime counts and receipts.
+Choose a separate private directory and port per caller.
+
+**Windows background operation.** After initialization, this PowerShell
+example starts the demo host in a hidden process and records the process
+handle. Check readiness before submitting work. Use the final commands when
+you want to stop and wait for the process to exit.
+
+```powershell
+$service = Start-Process -FilePath (Get-Command python).Source -ArgumentList '-m','aawf','serve' -WorkingDirectory (Get-Location).Path -WindowStyle Hidden -PassThru
+python -m aawf serve --check
+python -m aawf serve --stop
+$service.WaitForExit()
+```
+
+If startup is still in progress, retry the check. If it continues to fail,
+run the launcher in the foreground to see configuration or port errors.
+Avoid forcing termination during active work.
+
 ### Simplified Python SDK
 
 From a checkout, run `python -m examples.sdk_demo` for a free self-contained

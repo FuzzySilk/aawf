@@ -13,6 +13,7 @@ dependencies = []
 [project.scripts]
 aawf = "aawf.cli:main"
 aawf-gui = "aawf.cli:dashboard_main"
+aawf-serve = "aawf.cli:service_main"
 
 [tool.setuptools.packages.find]
 include = ["aawf*"]

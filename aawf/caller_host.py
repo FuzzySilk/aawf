@@ -76,11 +76,17 @@ class CallerGrant:
 
 
 class CallerDashboard(Dashboard):
-    def __init__(self, root, grant, **options):
+    def __init__(self, root, grant, *, demo_only=False, **options):
+        self.demo_only = demo_only
         self.grant = grant
         super().__init__(root, **options)
 
     def start(self, data):
+        if self.demo_only:
+            if (not isinstance(data, dict) or set(data) != {'kind', 'request_id'}
+                    or data['kind'] != 'demo'):
+                raise RunSettingsError('This service accepts only scripted demos')
+            return super().start(data)
         allowed = {'request_id', 'objective', 'acceptance', 'budget', 'fixed_subtasks',
                    'reference_documents', 'required_files', 'project_files', 'python_sandbox', 'acceptance_profile'}
         if self.grant.allow_swarm:
@@ -108,6 +114,8 @@ class CallerDashboard(Dashboard):
         return super().start(request)
 
     def resume(self, id_, data):
+        if self.demo_only:
+            raise RunSettingsError('Scripted demos cannot be resumed')
         if not isinstance(data, dict) or set(data) - {'request_id', 'note', 'budget'}:
             raise RunSettingsError('Caller continuation accepts only a key, note and cumulative limits')
         self.grant.limits(data.get('budget', {}))
@@ -146,6 +154,9 @@ def caller_server(root, caller, token, grant, *, port=0, **host_options):
         try:
             yield server
         finally:
+            # Refuse late submissions before draining in-flight HTTP handlers.
+            with dashboard.lock:
+                dashboard.closed = True
             server.server_close()
     finally:
         dashboard.close()

@@ -165,6 +165,15 @@ The [simplified Python SDK](user-guide.md#simplified-python-sdk) wraps these
 operations using the existing loopback client. The dashboard's unversioned
 workspace download remains separate and can include unfinished work.
 
+### Standalone service
+
+[Headless configuration and operation](user-guide.md#headless-local-service)
+reuse the scoped listener and SDK. Authenticated `GET /api/v1/health` returns
+`version`, `ready`, `busy`, `mode` and `instance`. Local shutdown uses a
+per-instance marker in the private service directory. The HTTP caller has
+no shutdown endpoint. A separate directory lease excludes a second process
+even if the configured port changes.
+
 ### Scoped local callers
 
 A host can open a dedicated loopback listener per caller with

@@ -14,10 +14,10 @@ class LocalClient:
     def __init__(self, port, token, timeout=10):
         self.port, self.token, self.timeout = port, token, timeout
 
-    def _request(self, path, body=None):
+    def _request(self, path, body=None, *, base="/api/v1/runs"):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=self.timeout)
         try:
-            conn.request('GET' if body is None else 'POST', '/api/v1/runs' + path,
+            conn.request('GET' if body is None else 'POST', base + path,
                          json.dumps(body) if body is not None else None,
                          {'X-AAWF-Token': self.token, 'Content-Type': 'application/json'})
             response = conn.getresponse()
@@ -29,6 +29,9 @@ class LocalClient:
             return json.loads(raw) if response.getheader('Content-Type', '').startswith('application/json') else raw.decode('utf-8')
         finally:
             conn.close()
+
+    def health(self):
+        return self._request('/health', base='/api/v1')
 
     def submit(self, task):
         return self._request('', {'version': 1, 'task': task})['run_id']

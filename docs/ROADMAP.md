@@ -1382,8 +1382,12 @@ deliverable without managing agent conversations themselves.
   [SDK guide](user-guide.md#simplified-python-sdk), [free demo](../examples/sdk_demo.py)
   and [HTTP tests](../tests/test_sdk.py). Checked a saved program export
   against the original seven files. No live provider calls were needed.
-- [ ] **9.3 — Headless local service.** Package the existing loopback server
-  with a standalone launcher, configuration, health checks and clean shutdown.
+- [x] **9.3 — Headless local service, December 30, 2026.** Launch a scoped
+  loopback service with `python -m aawf serve` or installed `aawf-serve`.
+  Added private configuration, authenticated health checks, scripted and
+  live modes, a directory lease and graceful shutdown. [Process tests](../tests/test_service.py)
+  verified retry and restart, including pausing active work with a simulated
+  provider and resuming the original run. [Setup guide](user-guide.md#headless-local-service).
 - [ ] **9.4 — MCP server.** Expose scoped submission, status, controls and
   retrieval as discoverable tools for compatible AI clients.
 - [ ] **9.5 — Reusable roles and team templates.** Save named expert roles,

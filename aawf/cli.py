@@ -406,6 +406,10 @@ def dashboard_main():
     return main(['gui', *sys.argv[1:]])
 
 
+def service_main():
+    return main(['serve', *sys.argv[1:]])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="aawf", description="Bounded, observable adaptive agent collaboration")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -415,6 +419,8 @@ def main(argv=None):
     check.add_argument('--profile', choices=PROFILES, default='stdlib')
     prepare = sub.add_parser('sandbox-prepare', help='Prepare a host-approved package image; uses network, no API credits')
     prepare.add_argument('--profile', choices=PROFILES[1:], required=True)
+    from .service import add_arguments
+    add_arguments(sub.add_parser('serve', help='Run the headless local SDK service'))
     gui = sub.add_parser("gui", help="Open the local goal-entry and live agent dashboard")
     gui.add_argument("--port", type=int, default=8765)
     gui.add_argument("--runs-dir", type=Path, default=Path("runs"))
@@ -554,6 +560,9 @@ def main(argv=None):
     changes.add_argument('--output', type=Path, required=True, help='New ZIP path; existing files are not overwritten')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'serve':
+            from .service import execute_service
+            return execute_service(args)
         if args.command == "gui":
             from .gui import serve
             if not 0 <= args.port <= 65535:
