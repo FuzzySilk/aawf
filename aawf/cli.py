@@ -423,6 +423,10 @@ def main(argv=None):
     check.add_argument('--profile', choices=PROFILES, default='stdlib')
     prepare = sub.add_parser('sandbox-prepare', help='Prepare a host-approved package image; uses network, no API credits')
     prepare.add_argument('--profile', choices=PROFILES[1:], required=True)
+    callbacks = sub.add_parser('callbacks', help='Configure local callbacks or show delivery counts')
+    callbacks.add_argument('--service-dir', type=Path, default=Path('data/service'))
+    callbacks.add_argument('--init', action='store_true', help='Create a private signing key and callback settings')
+    callbacks.add_argument('--port', type=int, help='Receiver port for --init (default 8770)')
     teams = sub.add_parser('teams', help='Check and list reusable roles and team layouts without API calls')
     teams.add_argument('--service-dir', type=Path, default=Path('data/service'))
     teams.add_argument('--init', action='store_true', help='Create starter teams.json without replacing a library')
@@ -572,6 +576,9 @@ def main(argv=None):
     changes.add_argument('--output', type=Path, required=True, help='New ZIP path; existing files are not overwritten')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'callbacks':
+            from .callbacks import manage
+            return manage(args)
         if args.command == 'teams':
             from .team_templates import manage
             return manage(args)

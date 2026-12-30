@@ -649,6 +649,69 @@ If startup is still in progress, retry the check. If it continues to fail,
 run the launcher in the foreground to see configuration or port errors.
 Avoid forcing termination during active work.
 
+### Application callbacks
+
+Use this when a local app should wake up after a run settles. The headless
+service delivers events for jobs submitted through its HTTP API, SDK or MCP
+adapter. Standalone CLI and dashboard jobs use separate storage. Delivery is
+off by default. One service directory supports one local receiver.
+
+**Try a free demo.** From the repository root, use a separate demo directory
+so your existing service and live budget stay untouched. Choose unused ports.
+Run these commands once, leaving the receiver running in this terminal.
+
+```powershell
+python -m aawf serve --init --service-dir data/notify-demo --port 8768
+python -m aawf callbacks --init --service-dir data/notify-demo --port 8770
+python -m examples.callback_receiver --key data/notify-demo/callback.key --inbox data/notify-demo/inbox.sqlite
+```
+
+In a second terminal start the service.
+
+```powershell
+python -m aawf serve --service-dir data/notify-demo
+```
+
+In a third terminal submit a scripted job. No model key is needed.
+
+```powershell
+python -c "from pathlib import Path; from aawf import AAWF; print(AAWF(Path('data/notify-demo/caller.key').read_text().strip(), port=8768).demo(request_id='notify-demo-01').run_id)"
+python -m aawf callbacks --service-dir data/notify-demo
+```
+
+The receiver prints the matching run ID, `run.completed` and an event ID.
+Check the counts again after delivery. Repeating the same submission returns
+the same run without another notification. Use a new request ID for a new job.
+Stop the service with `python -m aawf serve --stop --service-dir data/notify-demo`
+and press Ctrl+C in the receiver terminal.
+
+**Connect your own app.** For an existing service, skip service initialization.
+Use `python -m aawf callbacks --init` with that service's directory and your
+receiver port. Restart the service when idle. The host reads `callbacks.json`
+at startup. Set `enabled` to false to disable delivery or change `max_attempts`
+from the default 4 to an integer from 1 through 6. Keep the directory private.
+Give a notification-only receiver just the separate `callback.key`. An app
+that also fetches reports needs its own authorized service access.
+
+Handle `POST /aawf/events` on 127.0.0.1. Follow the
+[Python receiver](../examples/callback_receiver.py) to verify the signed bytes,
+save each event ID once and acknowledge duplicates. Acknowledging means the
+event is safely stored. Do slower processing from the saved inbox.
+
+| Status | Suggested app response |
+| --- | --- |
+| `completed` | Check `verified` and retrieve the report with `client.attach(run_id).result()`. |
+| `paused` | Inspect usage and `budget_pause`. Ask before raising limits. |
+| `blocked`, `partial` | Inspect the saved work and unresolved questions. |
+| `failed`, `cancelled`, `interrupted` | Check the latest status and any uncertain usage before deciding how to proceed. |
+
+`waiting` counts launches awaiting outcomes. `pending` means a notification
+awaits delivery or retry. `delivered` records acknowledgments. For `exhausted`,
+check the receiver's inbox and query the service for any missed results.
+`other_destination` counts records for another key or port. Restoring those
+settings can reactivate unfinished deliveries. See the
+[callback contract](architecture.md#application-callback-contract) for timing and signing.
+
 ### Connecting an MCP client
 
 An assistant that supports local MCP over standard input and output can

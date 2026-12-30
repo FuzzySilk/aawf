@@ -152,16 +152,20 @@ class CallerDashboard(Dashboard):
 
 
 @contextmanager
-def caller_server(root, caller, token, grant, *, port=0, **host_options):
+def caller_server(root, caller, token, grant, *, port=0, callback_target=None, **host_options):
     """The host supplies the identity, private token, grant and provider settings."""
     if not isinstance(caller, str) or not caller.strip() or not isinstance(grant, CallerGrant):
         raise ValueError('Expected a caller name and host grant')
     workspace = FileWorkspace(Path(root).absolute())
     directory = workspace.path('caller_' + hashlib.sha256(caller.encode()).hexdigest())
     dashboard = CallerDashboard(directory, grant, **host_options)
+    dashboard.callbacks = None
     try:
         server = make_server(dashboard, port, caller_token=token)
         try:
+            if callback_target:
+                from .callbacks import Outbox
+                dashboard.callbacks = Outbox(dashboard, callback_target)
             yield server
         finally:
             # Refuse late submissions before draining in-flight HTTP handlers.
@@ -169,4 +173,8 @@ def caller_server(root, caller, token, grant, *, port=0, **host_options):
                 dashboard.closed = True
             server.server_close()
     finally:
-        dashboard.close()
+        try:
+            dashboard.close()
+        finally:
+            if dashboard.callbacks:
+                dashboard.callbacks.close()

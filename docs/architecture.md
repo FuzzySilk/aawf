@@ -184,6 +184,41 @@ per-instance marker in the private service directory. The HTTP caller has
 no shutdown endpoint. A separate directory lease excludes a second process
 even if the configured port changes.
 
+### Application callback contract
+
+The [service](user-guide.md#application-callbacks) can send an HTTP POST to
+`127.0.0.1:<port>/aawf/events`. Only the host configures the port. The sender
+uses a direct connection without proxies or redirects. It sends no caller
+credential, goal, artifact content, agent conversation or error text.
+
+The version 1 JSON body carries `version`, `event_id`, `run_id`, `event_type`
+(`run.` plus `status`), `status`, `verified`, `budget_pause`, `result_event_id`
+and cumulative `usage` (total_tokens, external_cost, uncertain_calls). Missing
+settlement evidence can produce an interrupted or failed notice with null
+usage and result ID. A budget flag marks a pause with a lead or wall-time
+budget event since the launch. Always check current state before acting.
+Retries can arrive after a later outcome for the same run.
+
+Verify `X-AAWF-Signature` as lowercase hexadecimal HMAC-SHA256 using the
+trimmed ASCII callback key. Sign the ASCII Unix seconds in `X-AAWF-Timestamp`,
+a literal period and the exact request body bytes. The reference receiver
+checks a five-minute window and compares signatures in constant time.
+Use `aawf.callbacks.verify_callback(key_bytes, raw_body, headers)` and store
+the signed event ID under a unique constraint before returning 2xx.
+
+The launch receipt transaction creates one waiting entry in the caller's
+SQLite journal. Resume creates another entry with the prior trace head as a
+boundary. The background sender checks the trace chain through the result,
+freezes the payload and reserves each attempt before transmission. Restart
+preserves the body, ID and attempt count. Changing port or key isolates old
+entries. Enabling delivery does not replay earlier runs.
+
+Any 2xx acknowledges delivery. Connection errors, socket timeouts (two seconds)
+and all other responses consume an attempt. Attempt starts are spaced by at
+least 1, 2, 4, 8 and 16 seconds as applicable. An interrupted last attempt can
+appear exhausted even if the receiver saved it. The service never resubmits
+a job on delivery failure. Use the run API to reconcile missing events.
+
 ### Scoped local callers
 
 A host can open a dedicated loopback listener per caller with

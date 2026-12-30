@@ -50,6 +50,10 @@ In another terminal, use `python -m aawf serve --check` or
 `python -m aawf serve --stop`. See [headless setup](docs/user-guide.md#headless-local-service)
 for SDK access, live configuration and background operation.
 
+**Get notified when work stops.** Enable [application callbacks](docs/user-guide.md#application-callbacks)
+to send signed run outcomes to a local app. Try the included receiver with a
+free demo. Delivery retries have a limit and the receiver ignores duplicates.
+
 **Connect a local AI assistant.** The optional [MCP server](docs/user-guide.md#connecting-an-mcp-client)
 lets a stdio client discover AAWF, submit a bounded job and retrieve its work.
 Install with `python -m pip install -e ".[mcp]"`. Live runs are read-only through

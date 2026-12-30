@@ -136,8 +136,10 @@ def execute_service(args):
     except RequestConflict:
         raise ValueError('Another service owns this directory') from None
     with _signals(stop), closing(lease):
+        from .callbacks import load_target
+        target = load_target(root, port, token)
         with caller_server(root.path('runs'), mode, token, grant, port=port, env_file=args.env_file,
-                           demo_only=mode == 'demo', demo_delay=.05, team_root=root) as server:
+                           demo_only=mode == 'demo', demo_delay=.05, team_root=root, callback_target=target) as server:
             server.service_id = secrets.token_hex(16)
             server.service_mode = mode
             marker = root.path('stop-' + server.service_id)

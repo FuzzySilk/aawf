@@ -47,7 +47,7 @@ class RequestJournal:
             raise RequestConflict('Request identifier already belongs to a different operation or payload')
         return row[1] if row else None
 
-    def record(self, key, fingerprint, run):
+    def record(self, key, fingerprint, run, *, callbacks=None, anchor=None):
         with closing(self.connect()) as db, db:
             db.execute('INSERT OR IGNORE INTO runs VALUES(?,?,?,?,?,?)',
                        (run.id, run.directory.name, run.objective, run.kind, run.created, run.task_id))
@@ -55,6 +55,9 @@ class RequestJournal:
                 db.execute('INSERT INTO requests VALUES(?,?,?)', (key, fingerprint, run.id))
             except sqlite3.IntegrityError as exc:
                 raise RequestConflict('Request was accepted concurrently; retry with the same identifier') from exc
+
+            if callbacks:
+                callbacks.register(db, run.id, anchor)
 
     def bind(self, run_id, task_id):
         with closing(self.connect()) as db, db:

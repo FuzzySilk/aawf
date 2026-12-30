@@ -1410,8 +1410,11 @@ deliverable without managing agent conversations themselves.
   [Offline controls](../tests/test_team_templates.py) covered permissions,
   template changes, duplicate requests and retained assignments on resume.
   MCP exercised discovery and submission with a simulated provider.
-- [ ] **9.6 — Application notifications.** Deliver completion, pause and
-  failure events with authenticated callbacks, bounded retries and deduplication.
+- [x] **9.6 — Application notifications, December 30, 2026.**
+  [Signed local callbacks](user-guide.md#application-callbacks) for settled
+  service runs, with durable bounded retries and a [deduplicating receiver](../examples/callback_receiver.py).
+  [Offline tests](../tests/test_callbacks.py) cover lost acknowledgments,
+  restart, pause and resume, budget signals, failure and key changes.
 - [ ] **9.7 — Integration developer guide.** Provide runnable examples for
   Python, HTTP and MCP, including failures, budgets and safe retries.
 - [ ] **9.8 — Independent application trial.** Have an external application

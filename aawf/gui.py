@@ -434,7 +434,8 @@ class Dashboard:
             if not existing:
                 if checkpoint_anchor is None and getattr(self, 'grant', None) and len(self.journal.runs()) >= self.grant.max_runs:
                     raise RunSettingsError('Caller lifetime run allowance exhausted')
-                self.journal.record(key, fingerprint, run)
+                self.journal.record(key, fingerprint, run, callbacks=getattr(self, 'callbacks', None),
+                                    anchor=checkpoint_anchor)
             run.state, run.error, run.controller, run.cancel_requested = 'starting', None, None, False
             self.runs[run.id] = run
             async def execute_with_lease():
