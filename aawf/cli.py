@@ -423,6 +423,9 @@ def main(argv=None):
     check.add_argument('--profile', choices=PROFILES, default='stdlib')
     prepare = sub.add_parser('sandbox-prepare', help='Prepare a host-approved package image; uses network, no API credits')
     prepare.add_argument('--profile', choices=PROFILES[1:], required=True)
+    teams = sub.add_parser('teams', help='Check and list reusable roles and team layouts without API calls')
+    teams.add_argument('--service-dir', type=Path, default=Path('data/service'))
+    teams.add_argument('--init', action='store_true', help='Create starter teams.json without replacing a library')
     mcp = sub.add_parser('mcp', help='Expose scoped AAWF tools to an MCP client over stdio')
     mcp.add_argument('--service-dir', type=Path, default=Path('data/service'))
     mode = mcp.add_mutually_exclusive_group()
@@ -569,6 +572,9 @@ def main(argv=None):
     changes.add_argument('--output', type=Path, required=True, help='New ZIP path; existing files are not overwritten')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'teams':
+            from .team_templates import manage
+            return manage(args)
         if args.command == 'mcp':
             try:
                 from .mcp_server import create_server

@@ -704,7 +704,8 @@ finished with `python -m aawf serve --service-dir data/mcp-demo --stop`.
 | --- | --- |
 | `aawf_health` | Inspect mode, busy state, model aliases and grant ceilings. |
 | `aawf_demo` | Submit a free scripted demo on a demo host. |
-| `aawf_submit` | Submit an authorized live goal, optionally with swarm approaches. |
+| `aawf_teams` | List saved teams, ordered roles, model aliases and slot requirements on a swarm-enabled live host. |
+| `aawf_submit` | Submit an authorized live goal with a saved template, custom approaches or adaptive delegation. |
 | `aawf_status` | Check progress, usage and whether continuation is available. |
 | `aawf_pause`, `aawf_resume` | Pause a live run or resume with authorized cumulative limits. |
 | `aawf_cancel` | Permanently cancel active work. Disconnecting alone does not cancel. |
@@ -782,6 +783,103 @@ the adapter. It cannot isolate programs running with the same OS account
 and direct access to the key file. Use OS permissions for separate trust
 boundaries. Keep approvals enabled in the client for paid or destructive
 actions. No MCP tool can edit the host configuration or raise its ceilings.
+
+### Reusable roles and team templates
+
+A host can give applications a shared vocabulary for recurring work. For
+example, an assistant can request the **investigation** team and supply a
+new objective and three records. The service supplies the same ordered worker
+briefs and verifies the approved model routes each time.
+
+**Create a library.** Use an initialized live service directory with
+`grant.allow_swarm` enabled. From the project directory run the first command
+once. Run the second after editing the library. Both commands are offline.
+
+```powershell
+python -m aawf teams --service-dir data/live --init
+python -m aawf teams --service-dir data/live
+```
+
+The first command creates `data/live/teams.json` without overwriting existing
+work. Start or restart the updated service and MCP adapter after upgrading
+AAWF. The host reads library edits on discovery and on each new submission.
+Changes to `service.json` still require a restart.
+
+| Starter template | Layout | Ordered worker roles | Lifetime agent slots |
+| --- | --- | --- | --- |
+| `investigation` | Autonomous swarm with Accounted completion | Evidence analyst, critical reviewer, operations planner | 6 including two review slots |
+| `release-plan` | Coordinated team | Operations planner, critical reviewer | 4 including one review slot |
+
+The critical reviewer is a worker who can challenge the plan. A separate
+verifier judges the final submission. Worker numbers stay stable within a run.
+Use the listed order for evidence packets or numbered assignments. Swarm
+workers receive the full goal and their own approach. Coordinated team
+workers receive their own subtask with the shared goal in context.
+
+**Edit a library.** This example uses the optional aliases `local` and
+`primary` from the [scoped grant example](architecture.md#swarm-settings-for-scoped-callers).
+Remove the `model` and `role_models` fields to inherit host defaults.
+
+```json
+{
+  "version": 1,
+  "roles": {
+    "planner": {"name": "Release planner", "brief": "Describe rollout and rollback steps."},
+    "tester": {"name": "QA specialist", "brief": "Identify failure modes and check recovery.", "model": "local"}
+  },
+  "teams": {
+    "launch": {
+      "layout": "swarm",
+      "workers": ["planner", "tester"],
+      "exchange": "autonomous",
+      "completion": "accounted",
+      "max_active_solvers": 2,
+      "verifier_slots": 1,
+      "role_models": {"lead": "primary"}
+    }
+  }
+}
+```
+
+Use distinct role IDs in each roster. Reuse a role across teams by listing
+its ID in each. For `layout` set to `team`, omit `exchange` and `completion`.
+Scheduled exchange requires strict completion. The service validates the
+whole library. Correct any rejected entry before submitting a template.
+Keep credentials, private evidence and task-specific data out of briefs.
+Agents can see assignment text and it appears in saved run records.
+
+**Select a team.** In MCP, call `aawf_teams`, then pass a template name to
+`aawf_submit` on an authorized live connection. This example can spend credit.
+
+```json
+{
+  "task": {
+    "request_id": "investigation-001",
+    "objective": "Evaluate the provided dispatch records and explain conflicting totals.",
+    "template": "investigation",
+    "evidence_packets": ["Opening stock 20. Counted 15.", "Six items dispatched.", "One dispatched item returned."],
+    "max_cost": 0.75
+  }
+}
+```
+
+In Python, use the [SDK](#simplified-python-sdk) connected to that service.
+
+```python
+print(client.teams())
+run = client.submit("Prepare a rollback checklist for a desktop app update.",
+                    template="release-plan", request_id="release-check-002",
+                    budget={"max_external_cost": 0.75})
+```
+
+Template selection is available through the scoped service, SDK and MCP.
+The browser dashboard still uses its existing manual team controls. Callers
+can set goals, acceptance criteria, inputs and lower budgets. They cannot
+combine a template with replacement worker briefs, model choices, a preset
+or exchange settings. If the resolved team changes, a retry with the same
+request ID can be rejected as a conflict. Reconnect to the original run ID
+to continue. A paused run retains its saved assignments and model routes.
+Current grants still apply on resume.
 
 ### Simplified Python SDK
 

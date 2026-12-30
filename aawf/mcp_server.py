@@ -43,6 +43,7 @@ class Submission(BaseModel):
     objective: Annotated[str, Field(min_length=1, max_length=16000)]
     max_cost: Cost
     acceptance: list[str] = Field(default_factory=list, max_length=50)
+    template: Annotated[str, Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')] | None = None
     approaches: list[str] | None = Field(default=None, min_length=2, max_length=30)
     exchange: Literal['autonomous', 'scheduled'] = 'autonomous'
     completion: Literal['accounted', 'strict'] = 'strict'
@@ -55,6 +56,10 @@ class Submission(BaseModel):
     def request(self):
         data = self.model_dump(exclude_none=True, exclude={'max_cost', 'approaches', 'exchange', 'completion'})
         data['budget'] = {'max_external_cost': self.max_cost}
+        if self.template:
+            if self.model_fields_set.intersection({'approaches', 'completion', 'exchange', 'worker_models', 'role_models'}):
+                raise ToolError('Choose a template or explicit team settings.')
+            return data
         if self.approaches:
             data.update(preset='collaborative_swarm', team={'approaches': self.approaches},
                         swarm_exchange=self.exchange, swarm_completion=self.completion)
@@ -136,6 +141,13 @@ def create_server(directory, *, allow_live=False, read_only=False):
         with connected():
             return page(client.report(run_id), offset)
 
+    if grant.allow_swarm and mode == 'live':
+        @server.tool(annotations=READ)
+        def aawf_teams() -> dict[str, Any]:
+            """List reusable team names, ordered workers, model aliases and required slots. No model calls."""
+            with connected():
+                return {'teams': client.teams()}
+
     if grant.allow_files and mode == 'live':
         @server.tool(annotations=READ)
         def aawf_source(run_id: RunID, filename: str | None = None, offset: Offset = 0) -> dict[str, Any]:
@@ -161,7 +173,7 @@ def create_server(directory, *, allow_live=False, read_only=False):
     else:
         @server.tool(annotations=WRITE)
         def aawf_submit(task: Submission) -> dict[str, Any]:
-            """Start authorized paid work. max_cost is the USD cap. Omit approaches for adaptive delegation,
+            """Start authorized paid work. max_cost is the USD cap. Choose a template from aawf_teams, omit both for adaptive delegation,
             or provide one approach per swarm worker. Use numbered worker aliases from health.
             Scheduled exchange requires strict completion. Return immediately with a durable run ID."""
             request = task.request()

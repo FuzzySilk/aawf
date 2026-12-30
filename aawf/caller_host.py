@@ -76,10 +76,17 @@ class CallerGrant:
 
 
 class CallerDashboard(Dashboard):
-    def __init__(self, root, grant, *, demo_only=False, **options):
+    def __init__(self, root, grant, *, demo_only=False, team_root=None, **options):
+        self.team_root = team_root
         self.demo_only = demo_only
         self.grant = grant
         super().__init__(root, **options)
+
+    def teams(self):
+        from .team_templates import catalog
+        if self.demo_only:
+            return []
+        return [view for _, view in catalog(self.team_root, self.grant).values()]
 
     def start(self, data):
         if self.demo_only:
@@ -87,6 +94,9 @@ class CallerDashboard(Dashboard):
                     or data['kind'] != 'demo'):
                 raise RunSettingsError('This service accepts only scripted demos')
             return super().start(data)
+        if isinstance(data, dict) and 'template' in data:
+            from .team_templates import expand
+            data = expand(data, self.team_root, self.grant)
         allowed = {'request_id', 'objective', 'acceptance', 'budget', 'fixed_subtasks',
                    'reference_documents', 'required_files', 'project_files', 'python_sandbox', 'acceptance_profile'}
         if self.grant.allow_swarm:

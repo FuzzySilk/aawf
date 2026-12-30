@@ -33,6 +33,9 @@ class LocalClient:
     def health(self):
         return self._request('/health', base='/api/v1')
 
+    def teams(self):
+        return self._request('/teams', base='/api/v1')['teams']
+
     def submit(self, task):
         return self._request('', {'version': 1, 'task': task})['run_id']
 

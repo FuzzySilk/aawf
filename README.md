@@ -55,6 +55,10 @@ lets a stdio client discover AAWF, submit a bounded job and retrieve its work.
 Install with `python -m pip install -e ".[mcp]"`. Live runs are read-only through
 this adapter until you explicitly enable paid operations.
 
+**Reuse a specialist team.** [Save roles and team layouts](docs/user-guide.md#reusable-roles-and-team-templates)
+for a scoped service. Applications can discover the roster through `client.teams()`
+or `aawf_teams` and submit a new goal with a template name.
+
 ## How AAWF works
 
 The agents propose actions. The host controller schedules their turns, enforces

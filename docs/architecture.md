@@ -165,6 +165,16 @@ The [simplified Python SDK](user-guide.md#simplified-python-sdk) wraps these
 operations using the existing loopback client. The dashboard's unversioned
 workspace download remains separate and can include unfinished work.
 
+### Named team requests
+
+On a scoped service, authenticated `GET /api/v1/teams` returns version 1 and
+a list of team previews. POST a normal v1 run with `task.template` set to a
+listed name. The host expands its local [teams.json](user-guide.md#reusable-roles-and-team-templates)
+before request fingerprinting. The expanded roster, briefs and resolved
+routes pass through normal request validation and checkpointing. A resume
+uses that saved task and rechecks current grants. The API exposes no library
+write operation.
+
 ### Standalone service
 
 [Headless configuration and operation](user-guide.md#headless-local-service)

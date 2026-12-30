@@ -496,6 +496,11 @@ the broader modularization commitment remains in section 6.
 
 ## 2A. Useful small swarms and controlled experiments — early parallel track
 
+- [x] **December 30, 2026 — [Warehouse reconciliation milestone](delegation-evidence.md#warehouse-reconciliation-milestone-december-30-2026).**
+  Worker 1 combined two peer artifacts, corrected a 175-unit estimate to
+  65 units and retained the valid IT diagnosis. The same run continued
+  without new guidance or repeating completed workers. Independent review
+  passed all nine checks. The contribution was observed through artifacts.
 - [x] **November 16, 2026 — Investigation-outcome contract and completion diagnostics:**
   opt-in V6 distinguishes accounted investigations from accepted solutions.
   Versioned reports preserve partial, negative, inconclusive and blocked work;
@@ -1398,8 +1403,13 @@ deliverable without managing agent conversations themselves.
     limits on the existing run. Tested grant increases across service
     restart, rejected reductions and excess limits, and checked that a
     repeated command returns the same handle.
-- [ ] **9.5 — Reusable roles and team templates.** Save named expert roles,
-  briefs, approved model choices and team layouts. Recheck grants on use.
+- [x] **9.5 — Reusable roles and team templates, December 30, 2026.**
+  The host saves named worker briefs, ordered rosters, model aliases,
+  review slots and team or swarm settings. Scoped HTTP, SDK and MCP clients
+  can list and select them. [Setup and examples](user-guide.md#reusable-roles-and-team-templates).
+  [Offline controls](../tests/test_team_templates.py) covered permissions,
+  template changes, duplicate requests and retained assignments on resume.
+  MCP exercised discovery and submission with a simulated provider.
 - [ ] **9.6 — Application notifications.** Deliver completion, pause and
   failure events with authenticated callbacks, bounded retries and deduplication.
 - [ ] **9.7 — Integration developer guide.** Provide runnable examples for

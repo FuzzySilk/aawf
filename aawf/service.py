@@ -137,7 +137,7 @@ def execute_service(args):
         raise ValueError('Another service owns this directory') from None
     with _signals(stop), closing(lease):
         with caller_server(root.path('runs'), mode, token, grant, port=port, env_file=args.env_file,
-                           demo_only=mode == 'demo', demo_delay=.05) as server:
+                           demo_only=mode == 'demo', demo_delay=.05, team_root=root) as server:
             server.service_id = secrets.token_hex(16)
             server.service_mode = mode
             marker = root.path('stop-' + server.service_id)

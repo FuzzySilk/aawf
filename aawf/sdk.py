@@ -141,6 +141,10 @@ class AAWF:
         """Read authenticated service readiness without submitting work."""
         return self._client.health()
 
+    def teams(self) -> list[dict[str, Any]]:
+        """List host-approved layouts. Select with submit(goal, template=name)."""
+        return self._client.teams()
+
     def attach(self, run_id: str) -> RunHandle:
         if not isinstance(run_id, str) or not re.fullmatch('[a-z0-9_]+', run_id):
             raise ValueError('Invalid run ID')

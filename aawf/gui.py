@@ -989,7 +989,7 @@ def make_server(dashboard, port=8765, *, caller_token=None):
 
         def allowed(self, api=False):
             route = urlsplit(self.path).path
-            if caller_token is not None and route != '/api/v1/health' and not route.startswith('/api/v1/runs'):
+            if caller_token is not None and route not in ('/api/v1/health', '/api/v1/teams') and not route.startswith('/api/v1/runs'):
                 self.send(404, {'error': 'Not found'})
                 return False
             hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
@@ -1008,7 +1008,12 @@ def make_server(dashboard, port=8765, *, caller_token=None):
             if not self.allowed(path.startswith("/api/")):
                 return
             try:
-                if path == '/api/v1/health':
+                if path == '/api/v1/teams' and hasattr(dashboard, 'teams'):
+                    try:
+                        self.send(200, dict(version=1, teams=dashboard.teams()))
+                    except RunSettingsError as exc:
+                        self.send(400, {'error': str(exc)})
+                elif path == '/api/v1/health':
                     with dashboard.lock:
                         busy = any(r.state in ACTIVE for r in dashboard.runs.values())
                         ready = not dashboard.closed and dashboard.thread.is_alive()

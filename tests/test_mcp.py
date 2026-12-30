@@ -67,6 +67,8 @@ class MCPTests(ServiceFixture):
         data = json.loads(config.read_text())
         data['grant']['max_runs'] = 2
         config.write_text(json.dumps(data))
+        from aawf.team_templates import STARTER
+        (self.root / 'teams.json').write_text(json.dumps(STARTER))
         self.start(live=True)
         asyncio.run(self.live_fixture())
         self.stop()
@@ -76,6 +78,8 @@ class MCPTests(ServiceFixture):
             tools = (await client.list_tools()).tools
             self.assertNotIn('aawf_submit', {t.name for t in tools})
             self.assertTrue((await self.call(client, 'health'))['read_only'])
+            templates = (await self.call(client, 'teams'))['teams']
+            self.assertEqual(templates[0]['name'], 'investigation')
         async with self.client('--allow-live') as client:
             tools = (await client.list_tools()).tools
             self.assertIn('aawf_submit', {t.name for t in tools})
@@ -115,7 +119,10 @@ class MCPTests(ServiceFixture):
             resumed = await self.wait(client, run['run_id'], 'blocked')
             self.assertEqual(resumed['task_id'], paused['task_id'])
             self.assertGreaterEqual(resumed['usage']['tokens'], paused['usage']['tokens'])
-            other = await self.call(client, 'submit', task=dict(request_id='second-mcp', objective='Wait', max_cost=0.5))
+            template = dict(request_id='second-mcp', objective='Wait', max_cost=0.5, template='investigation')
+            invalid = await client.call_tool('aawf_submit', {'task':dict(template, approaches=['a','b'])})
+            self.assertTrue(invalid.is_error)
+            other = await self.call(client, 'submit', task=template)
             await self.wait(client, other['run_id'], 'running')
             await self.call(client, 'cancel', request_id='cancel-mcp', **other)
             await self.wait(client, other['run_id'], 'cancelled')
