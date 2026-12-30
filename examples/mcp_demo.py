@@ -38,6 +38,7 @@ async def main(directory, request_id):
             raise RuntimeError('The demo did not finish with a verified result')
         report = await call('aawf_report', **run)
         print(report['text'][:400])
+        return run['run_id'], result['result_event_id']
 
 
 if __name__ == '__main__':

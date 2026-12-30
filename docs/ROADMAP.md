@@ -1415,8 +1415,11 @@ deliverable without managing agent conversations themselves.
   service runs, with durable bounded retries and a [deduplicating receiver](../examples/callback_receiver.py).
   [Offline tests](../tests/test_callbacks.py) cover lost acknowledgments,
   restart, pause and resume, budget signals, failure and key changes.
-- [ ] **9.7 — Integration developer guide.** Provide runnable examples for
-  Python, HTTP and MCP, including failures, budgets and safe retries.
+- [x] **9.7 — Integration developer guide, December 30, 2026.**
+  [Guide](integration-guide.md) and [offline checks](../tests/test_integration_guide.py)
+  cover the same verified job across HTTP, Python and MCP, retry after restart,
+  a budget pause, an excessive request and a duplicate continuation.
+  Includes failure handling, live grant examples and callback reconciliation.
 - [ ] **9.8 — Independent application trial.** Have an external application
   delegate a realistic task, retrieve the reviewed result and handle a pause
   or failure. Keep any specific project integration separately authorized.

@@ -38,7 +38,9 @@ and completion policies, sandbox setup and exporting results.
 can retest a repair and request fresh verification. These are opt-in adapter
 hooks. The dashboard does not automatically rewrite failing tests.
 
-**Calling AAWF from another app?** Try the [simplified Python SDK](docs/user-guide.md#simplified-python-sdk)
+**Calling AAWF from another app?** Start with the [integration developer guide](docs/integration-guide.md).
+Run one free job through HTTP, Python and MCP, then practice recovery after a budget pause.
+Try the [simplified Python SDK](docs/user-guide.md#simplified-python-sdk)
 with `python -m examples.sdk_demo`. This free example saves the result artifacts
 and a Markdown report. For the underlying protocol, see the [local HTTP API and Python client](docs/architecture.md#scoped-local-callers).
 A host can now grant [mixed-model swarm settings](docs/architecture.md#swarm-settings-for-scoped-callers)

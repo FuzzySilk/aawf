@@ -562,6 +562,10 @@ for a three-worker Autonomous run with Accounted completion.
 
 ### Headless local service
 
+Building an app? The [integration developer guide](integration-guide.md)
+walks through submission, safe retries, callbacks and budget recovery with
+runnable Python, HTTP and MCP examples.
+
 Run AAWF as a local process for one trusted caller without a browser.
 The service accepts one active job at a time. Agents within a job can
 work concurrently. It binds only to `127.0.0.1` and serves the versioned API.
