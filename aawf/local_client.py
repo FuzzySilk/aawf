@@ -4,6 +4,12 @@ import json
 from urllib.parse import quote
 
 
+class LocalAPIError(ValueError):
+    def __init__(self, status, message):
+        self.status = status
+        super().__init__(f'AAWF returned HTTP {status}: {message}')
+
+
 class LocalClient:
     def __init__(self, port, token, timeout=10):
         self.port, self.token, self.timeout = port, token, timeout
@@ -17,7 +23,9 @@ class LocalClient:
             response = conn.getresponse()
             raw = response.read()
             if response.status >= 400:
-                raise ValueError(f'AAWF returned HTTP {response.status}: ' + json.loads(raw)['error'])
+                raise LocalAPIError(response.status, json.loads(raw)['error'])
+            if response.getheader('Content-Type', '') == 'application/zip':
+                return raw
             return json.loads(raw) if response.getheader('Content-Type', '').startswith('application/json') else raw.decode('utf-8')
         finally:
             conn.close()
@@ -38,6 +46,9 @@ class LocalClient:
 
     def artifact(self, run, artifact_id):
         return self._request('/' + quote(run, safe='') + '/artifacts/' + quote(artifact_id, safe=''))['artifact']
+
+    def project(self, run):
+        return self._request('/' + quote(run, safe='') + '/project.zip')
 
     def report(self, run):
         return self._request('/' + quote(run, safe='') + '/report.md')

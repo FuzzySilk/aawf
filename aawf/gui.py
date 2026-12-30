@@ -880,6 +880,32 @@ class Dashboard:
         data = self.report_data(id_)
         return report_markdown(data) if markdown else report_html(data)
 
+    def verified_project(self, id_):
+        grant = getattr(self, 'grant', None)
+        if grant and not grant.allow_files:
+            raise BusyError('Project export requires file access')
+        snapshot = self.snapshot(id_, full_events=True)
+        if snapshot['state'] != 'completed':
+            raise BusyError('Project export requires a completed run')
+        try:
+            result = settled_result(snapshot)
+            if result['status'] != 'completed' or not result['verified']:
+                raise ValueError
+            programs = [a for a in result['output']['artifacts']
+                        if a['type'] == 'program' and a['id'] in result['evidence']]
+            if len(programs) != 1 or not isinstance(programs[0]['content'], dict):
+                raise ValueError
+            digest = programs[0]['content'].get('source_snapshot_sha256')
+            if not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest):
+                raise ValueError
+            run = self.runs[id_]
+            if run.directory.parent != self.root:
+                raise ValueError
+            return source_zip(run.directory / 'files', snapshot['task_context'].get('execution_environment'),
+                              expected_digest=digest)
+        except ValueError:
+            raise BusyError('A verified program matching the saved source is unavailable') from None
+
     def project_files(self, id_, archive=False):
         with self.lock:
             run = self.runs.get(id_)
@@ -1017,6 +1043,8 @@ def make_server(dashboard, port=8765, *, caller_token=None):
                         self.send(409, {'error': 'A settled, audit-verified result is unavailable'})
                         return
                     self.send(200, result)
+                elif re.fullmatch(r"/api/v1/runs/[a-z0-9_]+/project\.zip", path):
+                    self.send(200, dashboard.verified_project(path.split('/')[4]), "application/zip", download=True)
                 elif path == "/api/history":
                     try:
                         query = parse_qs(urlsplit(self.path).query, strict_parsing=True, keep_blank_values=True, max_num_fields=3)

@@ -1376,8 +1376,12 @@ deliverable without managing agent conversations themselves.
   [caller guide](architecture.md#swarm-settings-for-scoped-callers) and
   [offline tests](../tests/test_caller_swarm.py). External providers were
   simulated for the HTTP lifecycle check.
-- [ ] **9.2 — Simplified Python SDK.** Build on LocalClient with a short
-  submission API, typed outcomes, waiting, cancellation and artifact export.
+- [x] **9.2 — Simplified Python SDK, December 30, 2026.** Submit individual
+  goals and swarms, reconnect by run ID, wait for typed outcomes, pause,
+  resume, cancel and export artifacts, reports and verified program ZIPs.
+  [SDK guide](user-guide.md#simplified-python-sdk), [free demo](../examples/sdk_demo.py)
+  and [HTTP tests](../tests/test_sdk.py). Checked a saved program export
+  against the original seven files. No live provider calls were needed.
 - [ ] **9.3 — Headless local service.** Package the existing loopback server
   with a standalone launcher, configuration, health checks and clean shutdown.
 - [ ] **9.4 — MCP server.** Expose scoped submission, status, controls and

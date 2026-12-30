@@ -173,8 +173,10 @@ def source_snapshot(root):
     return files, manifest, digest
 
 
-def source_zip(root, execution_environment=None):
-    files, _, _ = source_snapshot(root)
+def source_zip(root, execution_environment=None, *, expected_digest=None):
+    files, _, digest = source_snapshot(root)
+    if expected_digest is not None and digest != expected_digest:
+        raise ValueError('Saved files differ from the reviewed project')
     metadata = export_metadata(execution_environment)
     if any(name.casefold() == p.casefold() or name.casefold().startswith(p.casefold() + '/')
            for p in metadata for name in files):

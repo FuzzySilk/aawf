@@ -560,6 +560,71 @@ name the available models. The caller chooses aliases for individual workers
 and roles. See [the scoped swarm example](architecture.md#swarm-settings-for-scoped-callers)
 for a three-worker Autonomous run with Accounted completion.
 
+### Simplified Python SDK
+
+From a checkout, run `python -m examples.sdk_demo` for a free self-contained
+example. It starts a temporary local host, runs a scripted task and saves a
+Markdown report and numbered JSON artifacts under a new folder in `runs/`.
+The temporary host and demo trace close when the example exits.
+
+For your own application, install the project with `python -m pip install -e .`
+in its Python environment. Use a running dashboard or a
+[scoped caller host](architecture.md#scoped-local-callers). In this example
+`AAWF_CALLER_TOKEN` is a private environment variable set by your application
+to the token issued by that host. It is separate from provider API keys.
+Port 8766 is the example scoped host. The dashboard defaults to 8765.
+
+The following example **uses the host's model budget**. It requires a swarm
+grant and five lifetime slots for one lead, two workers and two reviewers.
+
+```python
+import os
+from aawf import AAWF
+
+client = AAWF(os.environ["AAWF_CALLER_TOKEN"], port=8766)
+run = client.swarm(
+    "Assess release readiness and propose a rollback drill.",
+    ["Look for data-loss risks", "Plan a recovery rehearsal"],
+    completion="accounted",
+    budget={"max_external_cost": 1.00},
+    request_id="release-check-001",
+)
+print(run.run_id)
+result = run.wait(timeout=300)
+print(result.status, result.summary, result.cost)
+if result.status == "completed" and result.verified:
+    result.export_artifacts(run.run_id)
+    run.export_report(f"{run.run_id}/report.md")
+else:
+    print(result.open_questions)
+```
+
+- **Submit** with `client.submit(goal, **settings)` for standard v1 settings.
+  `client.swarm(goal, approaches, ...)` defaults to autonomous exchange and
+  strict completion. Choose `exchange="scheduled"` for scheduled exchange.
+  Pass `worker_models`, `role_models` and `team` settings as granted by the host.
+- **Retry safely.** Save a unique request ID before sending a task. Reuse it
+  only for an identical retry, including after a lost reply. A fresh ID can
+  launch another paid task. Omitted IDs are generated for each call.
+- **Reconnect** with `client.attach(saved_run_id)` on the same host. Use
+  `run.status()` for progress or `run.result()` for immediate retrieval.
+  `run.wait()` polls until settlement, including pause, block, partial delivery,
+  cancellation or failure. A polling `TimeoutError` leaves the run active.
+  Each HTTP request has its own `request_timeout` (10 seconds by default).
+- **Control** with `run.pause()`, `run.resume(note="...", budget={...})` or
+  `run.cancel()`. Each accepts a separate `request_id` for retries. Wait for
+  settlement after a control request. Budget changes are cumulative.
+- **Inspect** the typed `RunResult` for `usage`, `agents_used`, `reviews`,
+  `open_questions`, `host_acceptance`, `evidence` and `artifacts`. Incomplete
+  results can include drafts. Check both status and verification before use.
+  `UnsettledRun` means an audited result is unavailable. Inspect the host
+  before resubmitting. `LocalAPIError.status` gives the HTTP error code.
+- **Save** one published artifact with `run.export_artifact(id, path)` or
+  all returned records with `result.export_artifacts(new_directory)`.
+  Use `run.export_project("project.zip")` for actual source from a verified
+  program. The host rejects changed source or an unavailable final manifest.
+  Exports require new destinations and never execute downloaded code.
+
 ### Reuse findings from earlier agents
 
 Use the private lessons library to record an incident or discovery, what happened, supporting evidence and advice. Run `python -m aawf lessons --library data/my-project search` to find entries. Use the library's `add`, `show`, `review` and `export` subcommands to record and check one. Export a reviewed entry as Markdown and explicitly attach it to a future task. This gives a team reusable experience with a known source and keeps unrelated histories separate.

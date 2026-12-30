@@ -159,6 +159,11 @@ require separate investigation.
 | POST `resume` | Send a fresh request ID and optionally a `budget` of cumulative limits, plus a continuation `note`. Retrying the accepted command returns the same handle. |
 | GET `artifacts/{artifact_id}` | Retrieve an exact published artifact from the settled run's verified trace. |
 | GET `report.md` or `report.html` | Download the human-readable report. |
+| GET `project.zip` | Download the verified program from a completed run with file access. Requires one final program in the evidence and an exact match between the audited manifest and the source bytes used to build the ZIP. Unavailable or changed projects return 409. |
+
+The [simplified Python SDK](user-guide.md#simplified-python-sdk) wraps these
+operations using the existing loopback client. The dashboard's unversioned
+workspace download remains separate and can include unfinished work.
 
 ### Scoped local callers
 
